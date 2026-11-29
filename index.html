@@ -907,7 +907,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.62', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.63', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -6722,6 +6722,9 @@ function cpHeaderRows(b, rec, X){
 const cpHdCo = (rec, X) => X && X.scHd && rec ? X.scHd.name(rec['_'+X.scHd.col+'_value']) || str(rec['_'+X.scHd.col+'_value@OData.Community.Display.V1.FormattedValue']) : '';
 function cpDetailRows(b, d, hdCo){
   if(!d) return [];
+  /* 購買・販売の一覧 (契約 → 購買元) がまだ読めていない間は 明細を比べない — 読めたら 比べ直す。
+     先に比べると Packer ごとに比べられず「行の数・本数の合計」の違いが 10 秒ほど出ていた (ユーザー 2026-11-30) */
+  if(d.rows && d.rows.length && !coIdx()) return [];
   const live0 = b.rows.filter(a => !a.deleted), rows = [];
   /* Packer (購買元) ごとの本数 (ユーザー 2026-11-25: FUJI 3→2・MATEC 2→3 のように 合計が同じでも 違いを出す)。
      B-06 の行と COMPASS の明細が 購買元 で全部つながる時だけ (つながらない時は 合計だけ — 名前の違いで 間違った違いを出さない) */
