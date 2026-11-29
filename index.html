@@ -287,6 +287,7 @@ tr.hist-new td{background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .b6-t th .cpm{display:inline-block;margin-left:3px;padding:0 3px;border-radius:3px;font-size:8.5px;line-height:1.35;font-weight:700;vertical-align:1px;cursor:help;
   background:color-mix(in srgb,#f08c00 22%,transparent);color:#f08c00;border:1px solid color-mix(in srgb,#f08c00 45%,transparent)}
 .b6-t th .cpm.in{background:transparent;color:var(--text3);border-color:var(--border)}
+.cpco.nin,[data-theme="light"] .cpco.nin{color:#e03131;font-weight:700}   /* COMPASS未入力 の Packer (一部だけ入力 — ユーザー 2026-11-30) */
 .cpco.ng,[data-theme="light"] .cpco.ng{color:#f08c00;font-weight:700}   /* 販売契約が Invoice no.・ヘッダーと合わない */
 .pkc .pkt{flex:1 1 auto;min-width:0}
 tr.cp-sec td{background:var(--surface2);font-weight:700;font-size:12px;color:var(--text2)}
@@ -906,7 +907,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.61', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.62', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1670,6 +1671,8 @@ function cellHtml(col, b, a){
                ? ' <span class="bdg d cpk" data-cpk="1" title="COMPASS 入力済みなのに COMPASS 購買元につながっていません — クリックで選ぶ（「COMPASS差」の画面から まとめてつなぐこともできます）">🔗?</span>'
                : ' <span class="bdg w cpk" data-cpk="1" title="COMPASS 購買元にまだつながっていません — クリックで選ぶ">🔗?</span>'; }
     const co = cpContracts(b), pc = co && co.purch.get(a.id);
+    const lr = b.compass_status==='SENT' ? ((cpCmpOf(b) || {}).rows || []).find(r => r.sub==='later') : null;
+    if(lr && lr.ids && lr.ids.includes(a.id)) return '<div class="pkc">'+h+'</div><div class="cpco r nin" title="この Packer は COMPASS にまだ入力していません — 決まったら Booking no. の「COMPASS一部」→ 変更入力 で追加">COMPASS未入力</div>';
     return '<div class="pkc">'+h+'</div>' + (pc ? '<div class="cpco r'+(pc.bad ? ' bad' : '')+'" title="'+esc(pc.tip)+'">'+esc(pc.txt)+(pc.bad ? ' ⚠' : '')+'</div>' : '');
   }
   if(col.st && col.k==='customs'){
@@ -6725,7 +6728,7 @@ function cpDetailRows(b, d, hdCo){
   const per = cpPerPacker(live0, d);
   /* COMPASS にまだ入れていない Packer は 違いにしない (後で 変更入力 で追加) — 「COMPASS一部」と出す */
   const later = per && per.later ? per.later : [];
-  if(later.length) rows.push({k:'packer', sub:'later', dtl:true, soft:true, later:later.map(a => str(a.packer).trim()+' '+honOf(a)+' 本'), label:'COMPASS 未入力の Packer（後で入力）', cp:'（なし）', b06:later.map(a => str(a.packer).trim()+' '+honOf(a)+' 本').join('・')});
+  if(later.length) rows.push({k:'packer', sub:'later', dtl:true, soft:true, ids:later.map(a => a.id), later:later.map(a => str(a.packer).trim()+' '+honOf(a)+' 本'), label:'COMPASS 未入力の Packer（後で入力）', cp:'（なし）', b06:later.map(a => str(a.packer).trim()+' '+honOf(a)+' 本').join('・')});
   const live = live0.filter(a => !later.includes(a)), hon = live.reduce((t, a) => t + honOf(a), 0);
   /* 行の数: Packer ごとに比べられる時は出さない (1 つの Packer を 契約ごとに 2 行に分ける・B-06 で同じ Packer を 2 行に など — ユーザー 2026-11-26) */
   if(live.length!==d.n && !(per && !per.swap) && !later.length) rows.push({k:'packer', dtl:true, label:'Packer 行の数', cp:d.n+' 行', b06:live.length+' 行'});
