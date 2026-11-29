@@ -906,7 +906,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.60', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.61', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1623,7 +1623,9 @@ function cellHtml(col, b, a){
           + dps.map(x => '・'+cpPairTxt(x.bkgno, x.invoiceno)+'  '+str(x.port)+(x.compass_status==='SENT' ? '  COMPASS済' : '')).join('\n')+'\n— クリックで そのブッキングへ')+'">重複'+(dps.length > 1 ? ' '+(dps.length+1) : '')+'</span>'; }
       /* COMPASS済・COMPASS失敗 は Booking no. の下の行に (ユーザー 2026-11-27 — 横に出たり 下に折り返したり ばらばらだった) */
       /* COMPASS で削除された時は COMPASS済 を出さない (ユーザー 2026-11-27: 済 と 削除 が並んで 紛らわしい) — Invoice no. の方に 未入力 */
-      if(b.compass_status==='SENT' && !(cpCmpOf(b) || {}).gone) h += '<br><span class="bdg o" title="COMPASS 入力済み '+esc(fmtDT(b.compass_at))+'">COMPASS済</span>';
+      if(b.compass_status==='SENT' && !(cpCmpOf(b) || {}).gone){ const lr = ((cpCmpOf(b) || {}).rows || []).find(r => r.sub==='later');
+        h += lr ? '<br><span class="bdg w" data-cplater="1" style="cursor:pointer" title="'+esc('COMPASS に 一部の Packer だけ入力済み '+fmtDT(b.compass_at)+'\nまだ: '+lr.later.join('・')+'\n— 決まったら クリック →「変更入力」で追加')+'">COMPASS一部</span>'
+          : '<br><span class="bdg o" title="COMPASS 入力済み '+esc(fmtDT(b.compass_at))+'">COMPASS済</span>'; }
       if(b.compass_status==='ERROR') h += '<br><span class="bdg d" title="COMPASS 入力に失敗 '+esc(fmtDT(b.compass_at))+'">COMPASS失敗</span>';
       const cmp = cpCmpOf(b), cdn = cpDiffN(b);
       if(cmp && cmp.gone) h += '<br><span class="bdg d" data-cpg="1" style="cursor:pointer" title="COMPASS にこのブッキングがありません（COMPASS で削除）— クリックで 再入力">COMPASS削除</span>';
@@ -5763,6 +5765,7 @@ async function dtlLoad(R, b){
   D.rows = D.groups.map(g => dtlLine(D, g, g.target));
   const sc = R.lookups.find(L => L.kind==='saleco');
   D.rows.forEach(r => dtlAuto(D, r, sc ? sc.sel : ''));
+  dtlLaterInit(D);
   D.fS = ''; dtlFocus(D, 0);
   return D;
 }
@@ -5776,7 +5779,7 @@ function dtlGroups(b){
   const G = new Map();
   b.rows.filter(a => !a.deleted).forEach(a => { const k = dtlGKey(a); let g = G.get(k);
     if(!g){ g = {k:k, packer:str(a.packer).trim(), grade:str(a.grade).trim(), gw:gradeWants(b, a.grade), cpk:cpkOf(a), target:0, n:0}; G.set(k, g); }
-    g.target += honOf(a); g.n++; });
+    g.target += honOf(a); g.n++; if(/仮|未/.test(str(a.qty_raw))) g.tent = true; });
   return Array.from(G.values());
 }
 function dtlLine(D, g, hon){
@@ -5786,6 +5789,11 @@ function dtlLine(D, g, hon){
 }
 const dtlGOf = (D, k) => (D.groups || []).find(g => g.k===k) || null;
 const dtlGLines = (D, k) => D.rows.filter(r => r.g===k);
+/* 後で入力する Packer (ユーザー 2026-11-30): 本数・日程が まだ決まらない Packer は 今回は送らず 後で「変更入力」で追加。
+   D.later = まとまりの key (Set)。仮・未 の数量は はじめから 後で。dtlNow = 今回 送る行 */
+const dtlLater = (D, r) => !!(D.later && r && D.later.has(r.g));
+const dtlNow = D => D.rows.filter(r => !dtlLater(D, r));
+const dtlLaterInit = D => { D.later = new Set((D.groups || []).filter(g => g.tent && !D.rows.some(r => r.g===g.k && r.cp)).map(g => g.k)); };
 /* 本数の合計が B-06 と違うまとまり。only: 確かめるまとまりの key (Set) */
 function dtlGroupBad(D, only){
   return (D.groups || []).filter(g => !only || only.has(g.k)).map(g => ({g:g, sum:dtlGLines(D, g.k).reduce((t, r) => t + (+r.hon || 0), 0)}))
@@ -5978,7 +5986,8 @@ function dtlSendAsk(b, D, patch, post, foot){
 /* 選んだ行 cur に 購買アイテム x を入れると 残を超えるか → 理由の文 (超えなければ '') */
 function dtlPurNoFit(D, cur, x){
   if(!cur || !(+cur.hon > 0)) return '';
-  const oth = D.rows.filter(r => r!==cur && r.pur===x.id && +r.hon > 0);
+  if(dtlLater(D, cur)) return '';
+  const oth = dtlNow(D).filter(r => r!==cur && r.pur===x.id && +r.hon > 0);
   const oH = oth.reduce((t, r) => t + (+r.hon || 0), 0), oW = oth.reduce((t, r) => t + (+r.wt || 0), 0);
   const nm = '購買 '+[x.party, x.co].filter(Boolean).join(' ');
   const tail = ' 購買は 決まった本数（重量）を超えて COMPASS に入力できません。残りのある 別の購買契約を選ぶか、✂ で 本数を分けてください。';
@@ -6015,7 +6024,9 @@ function dtlHtml(D, coId, coName, opt){
     const uc = how => how==='auto' ? ' <span title="自動で入れた候補 — 下の表で確認して「確認 → 選ぶ」を押してください" style="display:inline-block;padding:0 6px;border-radius:8px;background:#fef3c7;color:#b45309;font-size:11px;font-weight:700">未確認</span>' : '';
     /* まとまり (同じ Packer・Grade): 2 行目からは「↳」・本数は 2 行以上の時だけ 入力 (1 行なら B-06 の本数のまま) */
     const gl = r.g ? dtlGLines(D, r.g) : [r], first = gl[0]===r, last = gl[gl.length-1]===r, g = r.g ? dtlGOf(D, r.g) : null;
-    const pk = first ? esc(r.packer || '（追加）')+' <span class="muted" style="font-size:11px">'+esc(r.grade || '')+(r.packer && !r.sup.list.length ? ' · 購買元？' : '')+'</span>'
+    const lt = dtlLater(D, r), canL = r.g && !gl.some(x => x.cp);
+    const lbox = first && canL ? '<label class="cp-lat" title="外すと 今回は COMPASS に送りません（本数・日程が まだの Packer — 後で「変更入力」で追加）" style="display:inline-flex;align-items:center;gap:2px;margin-right:4px;font-size:11px;white-space:nowrap;cursor:pointer"><input type="checkbox" class="cp-dlater" data-g="'+esc(r.g)+'"'+(lt ? '' : ' checked')+'>今回</label>' : '';
+    const pk = first ? lbox+esc(r.packer || '（追加）')+' <span class="muted" style="font-size:11px">'+esc(r.grade || '')+(r.packer && !r.sup.list.length ? ' · 購買元？' : '')+'</span>'+(lt ? ' <span style="display:inline-block;padding:0 6px;border-radius:8px;background:#e2e8f0;color:#475569;font-size:11px;font-weight:700">後で入力</span>' : '')
       : '<span class="muted" style="font-size:11px" title="同じ Packer を 別の購買契約に分けた行">↳ '+esc(r.packer || '')+'</span>';
     let hon = gl.length > 1 ? '<input class="b6-in cp-dh" data-r="'+i+'" type="number" min="0" step="1" style="width:52px;text-align:right" value="'+r.hon+'">'
       : '<span title="B-06 の本数 — 変える時は B-06 の Packer 行で（購買契約を分ける時は ✂）">'+esc(String(r.hon))+'</span>';
@@ -6025,7 +6036,7 @@ function dtlHtml(D, coId, coName, opt){
     const canX = gl.length > 1 && !r.cp;
     const btns = '<button class="b6-btn sm cp-dsplit" data-r="'+i+'" title="契約を分ける — 同じ Packer で 別の購買契約の行を足す（本数は 合計が B-06 と同じになるように分ける）">✂</button>'
       + (canX ? ' <button class="b6-btn sm cp-dx" data-r="'+i+'" title="分けた行を消す">✕</button>' : '');
-    h += '<tr class="cp-dr'+(i===D.cur ? ' cp-cur' : '')+(!si || !pi ? ' cp-need' : '')+(first ? '' : ' cp-sub')+'" data-r="'+i+'">'
+    h += '<tr class="cp-dr'+(i===D.cur ? ' cp-cur' : '')+(!lt && (!si || !pi) ? ' cp-need' : '')+(first ? '' : ' cp-sub')+'" data-r="'+i+'"'+(lt ? ' style="opacity:.55"' : '')+'>'
       + dtlSaleTds(si, uc(r.howS), coId ? dtlCoOnly(D, coId, coName) : ng) + DTL_GAP
       + dtlPurTds(pk, pi, uc(r.howP), ng)
       + dtlHonTds(hon, r.wt)
@@ -6033,8 +6044,8 @@ function dtlHtml(D, coId, coName, opt){
       + (opt ? DTL_GAP + opt.td(r, i) : '')+'</tr>';
   });
   h += '</table><div class="muted" style="font-size:11px;margin-top:3px">✂ = 同じ Packer を 別の購買契約に分ける（10 月契約 5 本 + 11 月契約 4 本 など）。Packer・本数そのものを変える時は B-06 の Packer 行で</div>';
-  { const gb = dtlGroupBad(D); if(gb.length) warns.push('<span class="bdg d">⛔</span> <b style="color:var(--danger)">'+esc(dtlGroupMsg(gb))+'</b>'); }
-  { const ov = dtlOver(D.rows, D.sale.items, D.purch.items, D.overOnly ? D.overOnly() : null);
+  { const gb = dtlGroupBad(D).filter(x => !(D.later && D.later.has(x.g.k))); if(gb.length) warns.push('<span class="bdg d">⛔</span> <b style="color:var(--danger)">'+esc(dtlGroupMsg(gb))+'</b>'); }
+  { const ov = dtlOver(dtlNow(D), D.sale.items, D.purch.items, D.overOnly ? D.overOnly() : null);
     ov.sale.forEach(w => warns.push('<span class="bdg w">⚠</span> '+esc(w)+' — 入力はできます（確認あり）'));
     ov.pur.forEach(w => warns.push('<span class="bdg d">⛔</span> <b style="color:var(--danger)">'+esc(w)+' — 購買は超えて入力できません</b>')); }
   if(warns.length) h += '<div style="margin-top:4px">'+warns.map(w => '<div>'+w+'</div>').join('')+'</div>';
@@ -6175,10 +6186,10 @@ function openCompassUI(b, R){
   const m = modal('🚢 COMPASS に入力 — '+esc(bkLabel(b)), h, [
     {label:'キャンセル', fn:c=>c()},
     {label:'送信内容を確認 →', pri:true, fn:c=>{
-      { const Dd = R.dtl, u = Dd && !Dd.err && Dd.rows ? dtlUnconf(Dd.rows) : [];
+      { const Dd = R.dtl, u = Dd && !Dd.err && Dd.rows ? dtlUnconf(dtlNow(Dd)) : [];
         if(u.length){ toast('明細 '+u.length+' 行の 販売・購買 が未確認です — 行をクリック → 下の表で「確認 → 選ぶ」を押してください（'+u.map(r => r.packer || '追加の行').join('・')+'）', 'warn'); return; }
-        { const gb = Dd && !Dd.err && Dd.rows ? dtlGroupBad(Dd) : []; if(gb.length){ toast(dtlGroupMsg(gb), 'danger'); return; } }
-        if(Dd && !Dd.err && Dd.rows){ const ov = dtlOver(Dd.rows, Dd.sale.items, Dd.purch.items); if(ov.pur.length){ toast(dtlPurOverMsg(ov.pur), 'danger'); return; } } }
+        { const gb = Dd && !Dd.err && Dd.rows ? dtlGroupBad(Dd).filter(x => !(Dd.later && Dd.later.has(x.g.k))) : []; if(gb.length){ toast(dtlGroupMsg(gb), 'danger'); return; } }
+        if(Dd && !Dd.err && Dd.rows){ const ov = dtlOver(dtlNow(Dd), Dd.sale.items, Dd.purch.items); if(ov.pur.length){ toast(dtlPurOverMsg(ov.pur), 'danger'); return; } } }
       const picks = {}; $$('.cp-pick', m.el).forEach(s => { picks[+s.dataset.i] = s.value; });
       const amc = m.el.querySelector('#cp-am'); picks.am = amc ? amc.checked : false;
       /* 手で選んだ (自動と違う) 対応を覚える */
@@ -6295,6 +6306,7 @@ function dtlWire(m, D, coId, paint){
   m.el.addEventListener('change', ev => {
     const t = ev.target;
     if(t.classList.contains('cp-dh')) paint();
+    else if(t.classList.contains('cp-dlater')){ D.later = D.later || new Set(); if(t.checked) D.later.delete(t.dataset.g); else D.later.add(t.dataset.g); paint(); }
     else if(t.classList.contains('cp-fs')){ D.fS = t.value; paint(); }
     else if(t.classList.contains('cp-fpi')){ D.fPi = t.value; if(D.fPp && !D.purch.items.some(x => x.party===D.fPp && (!D.fPi || x.item===D.fPi))) D.fPp = ''; paint(); }
     else if(t.classList.contains('cp-fpp')){ D.fPp = t.value; paint(); }
@@ -6320,7 +6332,7 @@ async function compassDtlBodies(R, bkId){
   }
   /* 同じ 販売アイテム・購買アイテム の行は 1 件にまとめる (COMPASS の決まり: 同じ購買契約・同じアイテム = 明細 1 行 — ユーザー 2026-11-25) */
   const lines = [], mk = new Map();
-  D.rows.forEach(r => { const k = r.sale && r.pur ? r.sale+'|'+r.pur : ''; const o = k && mk.get(k);
+  dtlNow(D).forEach(r => { const k = r.sale && r.pur ? r.sale+'|'+r.pur : ''; const o = k && mk.get(k);
     if(o){ o.hon += +r.hon || 0; o.wt = Math.round((o.wt + (+r.wt || 0))*100)/100; return; }
     const c = Object.assign({}, r); lines.push(c); if(k) mk.set(k, c); });
   lines.forEach((r, i) => {
@@ -6362,9 +6374,11 @@ function confirmCompass(b, R, picks){
     const scI = R.lookups.findIndex(L => L.kind==='saleco'), coId = scI>=0 ? picks[scI] : '';
     const nmS = id => { const x = D.sale.items.find(y => y.id===id); return dtlSaleTds(x, '', x || !coId ? '' : dtlCoOnly(D, coId, pickName(scI))); };
     h += '<div style="margin-top:8px;font-weight:700">明細 <span class="muted" style="font-weight:400;font-size:11px">'+(CFG.COMPASS_DTL_WRITE ? '（ヘッダーの後に作成 — 販売・購買がそろった行だけ）' : '（試験 — ヘッダーの後に 送る内容を表示するだけ）')+'</span></div><table class="b6-s cp-dg">'+dtlHead('', '', '予想重量')
-      + D.rows.map(r => '<tr>'+nmS(r.sale)+DTL_GAP+dtlPurTds(dtlDash(r.packer), D.purch.items.find(y => y.id===r.pur))+dtlHonTds(r.hon, r.wt)+'</tr>').join('')
+      + dtlNow(D).map(r => '<tr>'+nmS(r.sale)+DTL_GAP+dtlPurTds(dtlDash(r.packer), D.purch.items.find(y => y.id===r.pur))+dtlHonTds(r.hon, r.wt)+'</tr>').join('')
       + '</table>';
-    const miss = D.rows.filter(r => !D.sale.items.some(x => x.id===r.sale) || !D.purch.items.some(x => x.id===r.pur));
+    { const lt = D.rows.filter(r => dtlLater(D, r));
+      if(lt.length) h += '<div style="margin-top:6px;padding:6px 8px;border-radius:6px;background:#f1f5f9;color:#475569;font-weight:600">⏸ 後で入力（今回は送らない）: '+esc(lt.map(r => (r.packer || '?')+' '+r.hon+' 本').join('・'))+' — 決まったら「変更入力」で追加します</div>'; }
+    const miss = dtlNow(D).filter(r => !D.sale.items.some(x => x.id===r.sale) || !D.purch.items.some(x => x.id===r.pur));
     if(miss.length) h += '<div style="margin-top:6px;padding:6px 8px;border-radius:6px;background:#fef2f2;color:#b91c1c;font-weight:600">⚠ 販売（品目）・購買が未選択の明細 '+miss.length+' 行は COMPASS に作成されません — 「← 戻って直す」で 販売・購買 の表の「選ぶ」を押してください</div>';
   }
   if(R.warns.length) h += '<div style="margin-top:8px">'+R.warns.map(w=>'<div><span class="bdg w">⚠</span> '+esc(w)+'</div>').join('')+'</div>';
@@ -6408,7 +6422,7 @@ function cpProg(msg){
 async function compassDtlRecheck(R){
   const C = S.store.compass, D = R.dtl;
   if(C.demo || !C.fresh || !D || D.err || !D.rows) return true;
-  const rows = D.rows.filter(r => r.sale && r.pur && r.hon > 0);
+  const rows = dtlNow(D).filter(r => r.sale && r.pur && r.hon > 0);
   if(!rows.length) return true;
   let N;
   try{
@@ -6705,12 +6719,16 @@ function cpHeaderRows(b, rec, X){
 const cpHdCo = (rec, X) => X && X.scHd && rec ? X.scHd.name(rec['_'+X.scHd.col+'_value']) || str(rec['_'+X.scHd.col+'_value@OData.Community.Display.V1.FormattedValue']) : '';
 function cpDetailRows(b, d, hdCo){
   if(!d) return [];
-  const live = b.rows.filter(a => !a.deleted), hon = live.reduce((t, a) => t + honOf(a), 0), rows = [];
+  const live0 = b.rows.filter(a => !a.deleted), rows = [];
   /* Packer (購買元) ごとの本数 (ユーザー 2026-11-25: FUJI 3→2・MATEC 2→3 のように 合計が同じでも 違いを出す)。
      B-06 の行と COMPASS の明細が 購買元 で全部つながる時だけ (つながらない時は 合計だけ — 名前の違いで 間違った違いを出さない) */
-  const per = cpPerPacker(live, d);
+  const per = cpPerPacker(live0, d);
+  /* COMPASS にまだ入れていない Packer は 違いにしない (後で 変更入力 で追加) — 「COMPASS一部」と出す */
+  const later = per && per.later ? per.later : [];
+  if(later.length) rows.push({k:'packer', sub:'later', dtl:true, soft:true, later:later.map(a => str(a.packer).trim()+' '+honOf(a)+' 本'), label:'COMPASS 未入力の Packer（後で入力）', cp:'（なし）', b06:later.map(a => str(a.packer).trim()+' '+honOf(a)+' 本').join('・')});
+  const live = live0.filter(a => !later.includes(a)), hon = live.reduce((t, a) => t + honOf(a), 0);
   /* 行の数: Packer ごとに比べられる時は出さない (1 つの Packer を 契約ごとに 2 行に分ける・B-06 で同じ Packer を 2 行に など — ユーザー 2026-11-26) */
-  if(live.length!==d.n && !(per && !per.swap)) rows.push({k:'packer', dtl:true, label:'Packer 行の数', cp:d.n+' 行', b06:live.length+' 行'});
+  if(live.length!==d.n && !(per && !per.swap) && !later.length) rows.push({k:'packer', dtl:true, label:'Packer 行の数', cp:d.n+' 行', b06:live.length+' 行'});
   /* COMPASS 入力済みのブッキングは 全部の Packer 行が COMPASS 購買元 (緑の英名) につながっているのが正常 (ユーザー 2026-11-25) */
   if(per && per.unlinked.length) rows.push({k:'packer', sub:'link', dtl:true, label:'Packer の COMPASS 購買元（未連結）', link:per.unlinked,
     cp:per.unlinked.map(u => u.name).join('・'), b06:per.unlinked.map(u => str(u.a.packer).trim()+'（🔗?）').join('・')});
@@ -6779,7 +6797,8 @@ function cpPerPacker(live, d){
   /* 名前で合わせた行は COMPASS の購買元に つなげる (B-06 の中だけ) */
   out.unlinked = unl.filter(u => u.g.pid).map(u => ({a:u.a, id:u.g.pid, name:u.g.pname}));
   out.unlinkedNo = unl.filter(u => !u.g.pid).map(u => u.a).concat(left.filter(a => !cpkOf(a)));
-  if(left.length || gone.length) out.swap = {cp:gone.map(g => g.name+' '+g.c+' 本').join('・'), b06:left.map(a => pkName(a)+' '+honOf(a)+' 本').join('・')};
+  if(left.length && !gone.length) out.later = left;   /* COMPASS にまだ入れていない Packer (一部だけ入力 — ユーザー 2026-11-30) */
+  else if(left.length || gone.length) out.swap = {cp:gone.map(g => g.name+' '+g.c+' 本').join('・'), b06:left.map(a => pkName(a)+' '+honOf(a)+' 本').join('・')};
   return out;
 }
 /* 比べる画面の 横並び表: B-06 の Packer 行 ⇄ COMPASS の明細 を 購買元・品目・本数 で組にする (ユーザー 2026-11-25 — 何が違うか 一目で) */
@@ -7214,6 +7233,7 @@ async function compassDtlUpdate(b){
     if(!L.length){ const r = dtlLine(D, g, g.target); setCp(r, null); D.rows.push(r); return; }
     /* 明細が 1 つなら 本数は B-06 (違えば「変更」)。2 つ以上なら COMPASS の本数のまま (合計が違えば 直してもらう) */
     L.forEach(cp => { const r = dtlLine(D, g, L.length===1 ? g.target : cp.hon); setCp(r, cp); D.rows.push(r); }); });
+  dtlLaterInit(D);
   D.fS = ''; dtlFocus(D, 0);
 
   const nmS = id => { const x = D.sale.items.find(y => y.id===id); return x ? [x.item, x.co].filter(Boolean).join(' ') : id ? '（一覧にない）' : '（なし）'; };
@@ -7221,7 +7241,7 @@ async function compassDtlUpdate(b){
   const cpName = cp => '#'+(cps.indexOf(cp)+1)+' '+nmS(cp.s)+' / '+nmP(cp.p)+' / '+cp.hon+' 本';
   /* 残を確かめるのは 変える行 (追加・販売/購買の変更・本数を増やす) が使うアイテムだけ */
   D.overOnly = () => { const sale = new Set(), pur = new Set();
-    D.rows.forEach(r => { if(r.cp && r.sale===r.cp.s && r.pur===r.cp.p && !(r.hon > r.cp.hon)) return; if(r.sale) sale.add(r.sale); if(r.pur) pur.add(r.pur); });
+    dtlNow(D).forEach(r => { if(r.cp && r.sale===r.cp.s && r.pur===r.cp.p && !(r.hon > r.cp.hon)) return; if(r.sale) sale.add(r.sale); if(r.pur) pur.add(r.pur); });
     return {sale:sale, pur:pur}; };
   const chg = r => { if(!r.cp) return null; const o = [];
     if(r.sale!==r.cp.s) o.push('販売: '+nmS(r.cp.s)+' → '+nmS(r.sale));
@@ -7231,12 +7251,13 @@ async function compassDtlUpdate(b){
   /* 見やすく (ユーザー 2026-11-24「알기쉽게」): 手順 3 つ・表は 1 つ (対応・送る内容 を右に)・販売・購買 の表は「変える時だけ」 */
   const tag = (bg, fg, t) => '<span style="display:inline-block;padding:1px 8px;border-radius:10px;background:'+bg+';color:'+fg+';font-weight:700;font-size:12px;white-space:nowrap">'+t+'</span>';
   const what = r => { const c = chg(r);
+    if(dtlLater(D, r)) return tag('#e2e8f0', '#475569', '後で入力（送らない）');
     if(!r.cp) return r.sale && r.pur && r.hon>0 ? tag('#dbeafe', '#1d4ed8', '＋ 追加') : tag('#fee2e2', '#b91c1c', '＋ 追加 — 販売・購買を選んで');
     return c.length ? tag('#ffedd5', '#c2410c', '変更')+'<div style="font-size:11px;margin-top:2px">'+c.map(esc).join('<br>')+'</div>' : tag('#f1f5f9', '#64748b', '変更なし'); };
   const html = () => {
     let h = '';
     if(test) h += '<div class="b6-demo" style="border-radius:6px;margin-bottom:8px">試験モード: 「COMPASS に送る」を押しても COMPASS には書き込みません（送る内容の表示まで）</div>';
-    const nP = D.rows.filter(r => r.cp && chg(r).length).length, nA = D.rows.filter(r => !r.cp).length;
+    const nP = D.rows.filter(r => r.cp && chg(r).length).length, nA = dtlNow(D).filter(r => !r.cp).length;
     h += '<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;margin-bottom:8px">'
       + '<div><b>① 右端の「送る内容」を確認</b></div><div><b>② 違う時だけ</b> 行をクリック → 下の 販売・購買 で「選ぶ」・本数を直す</div><div><b>③ 「COMPASS に送る」</b></div></div>';
     h += '<div style="font-size:13px;margin-bottom:4px">送るもの: '+(nP ? tag('#ffedd5', '#c2410c', '変更 '+nP+' 件')+' ' : '')+(nA ? tag('#dbeafe', '#1d4ed8', '追加 '+nA+' 件') : '')+(!nP && !nA ? '<span class="muted">なし（COMPASS と同じ）</span>' : '')+'</div>';
@@ -7261,7 +7282,7 @@ async function compassDtlUpdate(b){
     }}], true);
   /* 送るものがない時は「COMPASS に送る」を押せないように (ユーザー 2026-11-25) */
   const sendBt = Array.from(m.el.querySelectorAll('.ft .b6-btn')).find(x => x.classList.contains('pri'));
-  const sync = () => { if(!sendBt) return; const n = D.rows.filter(r => !r.cp || chg(r).length).length;
+  const sync = () => { if(!sendBt) return; const n = dtlNow(D).filter(r => !r.cp || chg(r).length).length;
     sendBt.disabled = !n; sendBt.textContent = n ? (test ? 'COMPASS に送る（試験: 送る内容の表示だけ）' : 'COMPASS に送る（'+n+' 件）') : '送るものはありません';
     sendBt.title = n ? '' : 'COMPASS と同じです — 本数・販売・購買を変えると 送れます'; };
   const paint = () => { const y = m.body.scrollTop; m.body.innerHTML = html(); m.body.scrollTop = y; sync(); };
@@ -7278,7 +7299,7 @@ async function compassDtlUpdate(b){
   async function sendDtlUpdate(){
     const c = D.cols, kb = col => col && col.rel ? (col.rel.nav || col.col)+'@odata.bind' : null;
     const patch = [], post = [], skip = [];
-    const sendRows = D.rows.filter(r => !r.cp || chg(r).length);
+    const sendRows = dtlNow(D).filter(r => !r.cp || chg(r).length);
     { const gb = dtlGroupBad(D, new Set(sendRows.map(r => r.g))); if(gb.length){ toast(dtlGroupMsg(gb), 'danger'); return false; } }
     { const z = D.rows.filter(r => r.cp && !(r.hon > 0)); if(z.length){ toast('COMPASS にある明細を 0 本にはできません — 削除は COMPASS で（'+z.map(r => r.packer || '?').join('・')+'）', 'danger'); return false; } }
     { const seen = new Map(), dup = [];
@@ -7287,12 +7308,12 @@ async function compassDtlUpdate(b){
     const u = dtlUnconf(sendRows);
     if(u.length){ toast('送る行の 販売・購買 が未確認です — 行をクリック → 下の表で「確認 → 選ぶ」を押してください（'+u.map(r => r.packer || '追加の行').join('・')+'）', 'warn'); return false; }
     /* 残 (この画面を開いた時の COMPASS。今の明細の分は戻してある): 購買は 超えたら送らない・販売は 確認して送れる (ユーザー 2026-11-24) */
-    { const ov = dtlOver(D.rows, D.sale.items, D.purch.items, D.overOnly());
+    { const ov = dtlOver(dtlNow(D), D.sale.items, D.purch.items, D.overOnly());
       if(ov.pur.length){ toast(dtlPurOverMsg(ov.pur), 'danger'); return false; }
       if(ov.sale.length && !test && !(await dtlSaleOverAsk(ov.sale))) return false; }
     for(const r of D.rows){
       const ch = chg(r);
-      if(r.cp && !ch.length) continue;
+      if(dtlLater(D, r) || (r.cp && !ch.length)) continue;
       const X = await compassDtlBodies({dtl:Object.assign({}, D, {b:null, rows:[r]})}, b.compass_id);
       if(X.err){ skip.push(X.err); continue; }
       if(!X.list.length){ skip.push(X.skip.join('、') || (r.packer || '行')); continue; }
@@ -8114,6 +8135,8 @@ function initUI(){
     }
     const bh = ev.target.closest('[data-bkh]');
     if(bh){ const b = S.bk.get(bh.closest('tr').dataset.k); if(b) openBkHist(b); return; }
+    const cpl = ev.target.closest('[data-cplater]');
+    if(cpl){ const b = S.bk.get(cpl.closest('tr').dataset.k); if(b) compassDtlUpdate(b); return; }
     const cpd = ev.target.closest('[data-cpd]');
     if(cpd){ const b = S.bk.get(cpd.closest('tr').dataset.k); if(b) compassUpdate(b); return; }
     const bd = ev.target.closest('[data-bkdup]');
@@ -8152,7 +8175,7 @@ function initUI(){
   });
   $('#b6-board').addEventListener('dblclick', ev => {
     const td = ev.target.closest('td.ed');
-    if(td && !td.classList.contains('stcell') && td.dataset.f!=='customs' && td.dataset.f!=='approval' && !td.querySelector('input,textarea,select') && !ev.target.closest('[data-cmemo],[data-bkh],[data-bkdup],[data-cpd],[data-cpg],[data-am],[data-bq],[data-cpk],[data-memo],.tg,.ob')) startEdit(td);
+    if(td && !td.classList.contains('stcell') && td.dataset.f!=='customs' && td.dataset.f!=='approval' && !td.querySelector('input,textarea,select') && !ev.target.closest('[data-cmemo],[data-bkh],[data-bkdup],[data-cpd],[data-cplater],[data-cpg],[data-am],[data-bq],[data-cpk],[data-memo],.tg,.ob')) startEdit(td);
   });
   /* 表の外を押したら選択を外す (選んだまま ほかで文字を打って書き換わらないように) */
   document.addEventListener('mousedown', ev => { if(S.cellSel && !S.editing && !ev.target.closest('#b6-board')) setCellSel(null); });
