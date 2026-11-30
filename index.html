@@ -910,7 +910,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.74', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.75', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -6699,7 +6699,7 @@ async function interofficeOpen(b){
   const day = v => str(v).slice(0, 10);
   const V = {title:'新規', bkgno:firstLine(b.bkgno), inv:firstLine(b.invoiceno), imp:'', cn:'', dep:str(b.port).trim(),
     des:firstLine(b.pod).split(/→|->/).pop().trim(), carrier:carrierKey(b.carrier), vessel:vesselForCompass(b.vessel),
-    cyopen:day(b.cyopen), cycut:day(b.cycut), etd:day(b.etd), eta:day(b.eta), otsu:customsOf(b),
+    cyopen:day(b.cyopen), cycut:day(b.cycut)+(cutAM(b) ? ' AM' : ''), etd:day(b.etd), eta:day(b.eta), otsu:customsOf(b),
     cntr:hon ? String(hon) : '', lc:'', agent:'', vo:'', cot:false, note:''};
   /* NOTICE の代わりに B-06 の Grade・Packer・購買契約・本数 (ユーザー 2026-11-30) */
   const pkName = a => { const c = cpkOf(a), o = c && S.cpkName && S.cpkName.get(c.id); return str((o && o.name) || (c && c.name) || a.packer).trim(); };
@@ -6724,19 +6724,29 @@ async function interofficeOpen(b){
       X.fcols.forEach(x => { const raw = rec[x.col]; if(!HK[x.f.k] || raw==null || raw==='') return; V[HK[x.f.k]] = x.f.date ? jstDay(raw) : str(raw).trim(); });
       X.lks.forEach(x => { const k = {port:'dep', pod:'des', carrier:'carrier'}[x.f.k], n = nameIn(x.o, rec['_'+x.col+'_value']); if(k && n) V[k] = n.split('|')[0].trim(); });
       indo = IO_INDO.test(V.des) || IO_INDO.test(str(b.pod));
+      /* CY CUT の AM (ユーザー 2026-11-30): COMPASS の AM → なければ B-06 */
+      if(X.amCol ? rec[X.amCol] : cutAM(b)) V.cycut = (V.cycut+' AM').trim();
       if(X.otsu){ const n = nameIn(X.otsu.o, rec['_'+X.otsu.col+'_value']); if(n) V.otsu = n.split('|')[0].trim(); }
       const [cps, D] = C.detailRows ? await Promise.all([C.detailRows(b.compass_id).catch(() => []), C.details ? C.details().catch(() => null) : null]) : [[], null];
       const all = (L, id) => { const xs = D && D[L] ? (D[L].every || D[L].items || []) : []; return xs.find(y => y.id===id) || null; };
       const sis = cps.map(cp => all('sale', cp.s)).filter(Boolean);
       V.imp = Array.from(new Set(sis.map(x => str(x.party).trim()).filter(Boolean))).join(' / ');
       if(cps.length) V.cntr = String(cps.reduce((t, x) => t + (+x.hon || 0), 0));
-      /* IMPORTER: 販売先の 略称 (COMPASS の INTEROFFICE と同じ — 「PT. ○○」でなく 短い名前) */
-      { const bid = buyerCol ? rec['_'+buyerCol+'_value'] : '', bt = buyerCol ? M.rels.get(buyerCol).target : '';
+      /* IMPORTER: 販売先の 名前 ＋ 略称 (例「Cheng Loong Corporation　CLC(Y)」— ユーザー 2026-11-30)。
+         販売先は ブッキングの列 → なければ 販売アイテムの販売先 */
+      { let bid = buyerCol ? rec['_'+buyerCol+'_value'] : '', bt = buyerCol ? M.rels.get(buyerCol).target : '';
+        if(!bid && sis[0] && sis[0].partyId && D && D.sale.cols.party && D.sale.cols.party.rel){ bid = sis[0].partyId; bt = D.sale.cols.party.rel.target; }
         if(bid && bt){ try{ const R = await ioRec(bt, bid);
-          const sc = R.E.cols.filter(c => c.type==='String' && /略称|略名|SHORT|ABBR/i.test(c.label));
-          let v = ''; for(const c of sc){ v = await R.val(c); if(v) break; }
-          if(!v){ const o = await C.options(bt).catch(() => null); v = nameIn(o, bid).split('|')[0].trim(); }
-          if(v) V.imp = v; }catch(e){} } }
+          const o = await C.options(bt).catch(() => null), on = nameIn(o, bid).split('|')[0].trim();
+          const pn = R.E.entity.PrimaryNameAttribute, prim = pn ? str(R.rec[pn]).trim() : '';
+          let ab = ''; for(const c of R.E.cols.filter(c => c.type==='String' && /略称|略名|略号|SHORT|ABBR/i.test(c.label))){ ab = await R.val(c); if(ab) break; }
+          const strs = R.E.cols.filter(c => c.type==='String' && c.col!==pn).map(c => str(R.rec[c.col]).trim()).filter(Boolean);
+          const full = [V.imp, on, prim].concat(strs.filter(v => /[a-z]/.test(v) && /\s/.test(v) && v.length <= 60 && !/@|\d{3}/.test(v)))
+            .filter(v => v && !/^\d+$/.test(v)).sort((x, y) => y.length - x.length)[0] || '';
+          if(!ab) ab = [on, prim].concat(strs).find(v => v && v!==full && /^[A-Z0-9][A-Z0-9&.\- ]{1,11}(\([A-Z0-9]{1,3}\))?$/.test(v) && !/^\d+$/.test(v) && !/^(JAPAN|TAIWAN|CHINA|KOREA|INDONESIA|VIETNAM|THAILAND|MALAYSIA|INDIA|PHILIPPINES|BANGLADESH|USA|CIF|FOB|CFR|CNF|LC|TT|DP|DA|AT SIGHT)$/.test(v)) || '';
+          const nm = full || on;
+          if(nm) V.imp = nm + (ab && cpNorm(ab)!==cpNorm(nm) ? '　'+ab : '');
+        }catch(e){} } }
       /* 販売CO: ヘッダー → なければ 明細の販売アイテムの契約 */
       let coId = X.scHd ? rec['_'+X.scHd.col+'_value'] : '', coNm = coId && X.scHd ? X.scHd.name(coId) : '';
       if(!coId && sis[0]){ coId = sis[0].coId || ''; coNm = str(sis[0].co); }
