@@ -918,7 +918,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.89', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.90', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -8307,25 +8307,21 @@ async function openInfo(){
   const sec = (no, title, body, open) => '<details class="b6-info-sec"'+(open?' open':'')+' style="border:1px solid var(--border);border-radius:8px;padding:6px 10px;margin-bottom:8px">'
     + '<summary style="cursor:pointer;font-weight:600">'+no+'. '+title+'</summary><div style="margin-top:8px">'+body+'</div></details>';
   const bk = '<table style="border-collapse:collapse;font-size:13px">'
-    + '<tr><td '+INFO_TD+'>保存先</td><td>SharePoint（LEENAI マスターと同じ ドキュメント ライブラリ）</td></tr>'
-    + '<tr><td '+INFO_TD+'>フォルダ</td><td><code>古紙</code> › <code>-. AI 活用</code> › <code>B-06_MEMO</code> › <code>backup</code></td></tr>'
-    + '<tr><td '+INFO_TD+'>ファイル名</td><td><code>BOOKING_SCHEDULE_20261201.xlsx</code>（1 日 1 つ）</td></tr>'
-    + '<tr><td '+INFO_TD+'>保存時間</td><td>毎日 18:00 以降、B-06 の画面を開いている PC のどれか 1 台が 1 回だけ保存</td></tr>'
-    + '<tr><td '+INFO_TD+'>内容</td><td>「出力」ボタンのエクセルと同じ</td></tr>'
-    + '<tr><td '+INFO_TD+'>保存期間</td><td>90 日（過ぎたファイルは自動で削除）</td></tr>'
+    + '<tr><td '+INFO_TD+'>保存先</td><td>SharePoint <code>B-06_MEMO › backup</code></td></tr>'
+    + '<tr><td '+INFO_TD+'>時間</td><td>毎日 18:00 以降 1 回（B-06 を開いている時）</td></tr>'
+    + '<tr><td '+INFO_TD+'>期間</td><td>90 日</td></tr>'
     + '<tr><td '+INFO_TD+'>最新</td><td id="info-last">読込中…</td></tr>'
     + '</table>'
-    + '<div class="muted" style="margin-top:8px;font-size:12px">⚠ 18:00 以降に B-06 を開いている人がいない日は 保存されません。<br>フォルダの <code>last.json</code> は 二重保存を防ぐ記録です。消さないでください。</div>'
-    + '<div style="margin-top:6px"><a id="info-open" target="_blank" rel="noopener" style="display:none;color:var(--accent)">📂 backup フォルダを開く</a></div>';
+    + '<div style="margin-top:6px"><a id="info-open" target="_blank" rel="noopener" style="display:none;color:var(--accent)">📂 フォルダを開く</a></div>';
   const man = '<div id="info-man">読込中…</div>'
-    + '<div style="margin-top:8px;font-size:12px" class="muted">保存先: <code>B-06_MEMO</code> › <code>manual</code>　'
-    + '<label class="b6-btn sm" style="cursor:pointer">⬆ マニュアルを追加・差し替え<input type="file" id="info-up" accept=".pdf,.html,.htm,.docx,.xlsx,.pptx" multiple style="display:none"></label></div>';
-  const md = modal('ℹ INFO', sec(1, '📦 自動バックアップ（エクセル）', bk) + sec(2, '📘 操作マニュアル', man), null, true);
+    + '<div style="margin-top:8px;font-size:12px">'
+    + '<label class="b6-btn sm" style="cursor:pointer">⬆ 追加<input type="file" id="info-up" accept=".pdf,.html,.htm,.docx,.xlsx,.pptx" multiple style="display:none"></label></div>';
+  const md = modal('ℹ INFO', sec(1, '📦 自動バックアップ', bk) + sec(2, '📘 操作マニュアル', man), null, true);
   const box = md.el;
   try{
     const x = (await memoStore().get('backup/last.json')).doc;
     const el = box.querySelector('#info-last');
-    if(el) el.textContent = !x ? 'まだありません' : (x.day.slice(0,4)+'/'+x.day.slice(4,6)+'/'+x.day.slice(6)+' '+(x.state==='done' ? '保存済み（ブッキング '+(x.n||0)+' 件）' : '保存中または失敗'));
+    if(el) el.textContent = !x ? 'なし' : (x.day.slice(0,4)+'/'+x.day.slice(4,6)+'/'+x.day.slice(6)+(x.state==='done' ? ' ✓' : ' ⚠ 失敗'));
   }catch(e){ const el = box.querySelector('#info-last'); if(el) el.textContent = '読めません'; }
   if(!CFG.DEMO){
     try{ const r = await SpMemo._f(SpMemo._item('backup')); if(r.ok){ const m = await r.json(); const a = box.querySelector('#info-open'); if(a && m.webUrl){ a.href = m.webUrl; a.style.display = ''; } } }catch(e){}
@@ -8351,11 +8347,11 @@ async function infoManList(box){
     if(r.ok) L = ((await r.json()).value||[]).filter(f => f.name && !f.folder);
     else if(r.status!==404) throw new Error('('+r.status+')');
   }catch(e){ el.innerHTML = '<span class="ng">読めません '+esc(e.message.slice(0,80))+'</span>'; return; }
-  if(!L.length){ el.innerHTML = '<span class="muted">まだありません。下の「⬆ マニュアルを追加」で PDF・HTML を入れてください。</span>'; return; }
+  if(!L.length){ el.innerHTML = '<span class="muted">なし</span>'; return; }
   L.sort((a,b) => a.name.localeCompare(b.name));
   el.innerHTML = '<ol style="margin:0;padding-left:20px">' + L.map((f,i) => '<li style="margin:4px 0"><a href="#" data-mi="'+i+'" data-act="open" style="color:var(--accent)">'+esc(f.name)+'</a>'
     + ' <span class="muted" style="font-size:11.5px">'+(Math.round((f.size||0)/1024/102.4)/10)+' MB · '+esc(str(f.lastModifiedDateTime).slice(0,10))+'</span>'
-    + ' <button class="b6-btn sm" data-mi="'+i+'" data-act="dl">⬇ ダウンロード</button></li>').join('') + '</ol>';
+    + ' <button class="b6-btn sm" data-mi="'+i+'" data-act="dl">⬇</button></li>').join('') + '</ol>';
   el.onclick = async ev => {
     const t = ev.target.closest('[data-mi]'); if(!t) return; ev.preventDefault();
     const f = L[+t.dataset.mi], open = t.dataset.act === 'open';
