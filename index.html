@@ -915,7 +915,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.85', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.86', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -8267,6 +8267,31 @@ async function buildExportWb(){
   }
 }
 
+/* ══════════ INFO (ℹ INFO — 自動バックアップの案内) ══════════ */
+async function openInfo(){
+  const md = modal('ℹ INFO', '<b>📦 自動バックアップ（エクセル）</b>'
+    + '<table class="b6-info" style="margin-top:6px;border-collapse:collapse;font-size:13px">'
+    + '<tr><td style="padding:3px 12px 3px 0;white-space:nowrap" class="muted">保存先</td><td>SharePoint（LEENAI マスターと同じ ドキュメント ライブラリ）</td></tr>'
+    + '<tr><td style="padding:3px 12px 3px 0" class="muted">フォルダ</td><td><code>古紙</code> › <code>-. AI 活用</code> › <code>B-06_MEMO</code> › <code>backup</code></td></tr>'
+    + '<tr><td style="padding:3px 12px 3px 0" class="muted">ファイル名</td><td><code>BOOKING_SCHEDULE_20261201.xlsx</code>（1 日 1 つ）</td></tr>'
+    + '<tr><td style="padding:3px 12px 3px 0" class="muted">保存時間</td><td>毎日 18:00 以降、B-06 の画面を開いている PC のどれか 1 台が 1 回だけ保存</td></tr>'
+    + '<tr><td style="padding:3px 12px 3px 0" class="muted">内容</td><td>「出力」ボタンのエクセルと同じ</td></tr>'
+    + '<tr><td style="padding:3px 12px 3px 0" class="muted">保存期間</td><td>90 日（過ぎたファイルは自動で削除）</td></tr>'
+    + '<tr><td style="padding:3px 12px 3px 0" class="muted">最新</td><td id="info-last">読込中…</td></tr>'
+    + '</table>'
+    + '<div class="muted" style="margin-top:8px;font-size:12px">⚠ 18:00 以降に B-06 を開いている人がいない日は 保存されません。<br>フォルダの <code>last.json</code> は 二重保存を防ぐ記録です。消さないでください。</div>'
+    + '<div style="margin-top:8px"><a id="info-open" target="_blank" rel="noopener" style="display:none;color:var(--accent)">📂 backup フォルダを開く</a></div>');
+  const box = (md && md.querySelector) ? md : document;
+  try{
+    const r = await memoStore().get('backup/last.json'); const x = r.doc;
+    const el = box.querySelector('#info-last');
+    if(el) el.textContent = !x ? 'まだありません' : (x.day.slice(0,4)+'/'+x.day.slice(4,6)+'/'+x.day.slice(6)+' '+(x.state==='done' ? '保存済み（ブッキング '+(x.n||0)+' 件）' : '保存中または失敗'));
+  }catch(e){ const el = box.querySelector('#info-last'); if(el) el.textContent = '読めません'; }
+  if(!CFG.DEMO){
+    try{ const r = await SpMemo._f(SpMemo._item('backup')); if(r.ok){ const m = await r.json(); const a = box.querySelector('#info-open'); if(a && m.webUrl){ a.href = m.webUrl; a.style.display = ''; } } }catch(e){}
+  }
+}
+
 /* ══════════ DIAG (⚙ 診断 — 承認者が画面で一括確認) ══════════ */
 const EXPECT = {
   [CFG.LN_BOOK]: [['leenai_name','S',200],['leenai_bookkey','S',40],['leenai_region','S',20],['leenai_seq','I'],['leenai_port','S',40],['leenai_approval','S',20],
@@ -8894,11 +8919,12 @@ function startDemo(){
   h.innerHTML = '<div class="ln-logo">LEEN<span>AI</span></div><span class="ln-sys">'+APP.sys+'</span><div class="ln-hdr-sep"></div>'
     + '<span class="ln-hdr-name">'+esc(APP.name)+'</span><span class="ln-hdr-ver">v'+esc(APP.version)+' · '+esc(APP.date)+'</span>'
     + '<div class="ln-hdr-right"><button class="ln-btn-ghost" id="demo-other" title="他の人が先に保存した状況を再現 (412 の確認用)">🧪 他者の更新を再現</button>'
-    + '<button class="ln-btn-ghost" id="demo-theme" data-ln="themeBtn">テーマ</button><a class="ln-btn-ghost" href="'+esc(location.pathname)+'" style="text-decoration:none">ログイン画面へ</a></div>';
+    + '<button class="ln-btn-ghost" id="demo-info">ℹ INFO</button><button class="ln-btn-ghost" id="demo-theme" data-ln="themeBtn">テーマ</button><a class="ln-btn-ghost" href="'+esc(location.pathname)+'" style="text-decoration:none">ログイン画面へ</a></div>';
   app.insertBefore(h, app.firstChild);
   const f = document.createElement('div'); f.className = 'ln-footer'; f.textContent = '✦ Powered by LEENAI Automation System'; app.appendChild(f);
   $('#b6-demo-bar').style.display = '';
   $('#demo-theme').addEventListener('click', () => LEENAI._toggleTheme());
+  $('#demo-info').addEventListener('click', openInfo);
   S.store = buildDemoStore();
   S.store.compass = makeMemCompass();
   setHasFmt(true); setHasQty(true); setHasCpk(true); cpkLoadNames();
@@ -8917,6 +8943,7 @@ function startDemo(){
 if(CFG.DEMO){
   startDemo();
 } else {
+  LEENAI.addHeaderButton({label:'ℹ INFO', title:'自動バックアップなどの案内', onClick:openInfo});
   LEENAI.addHeaderButton({label:'⚙ 診断', title:'テーブル・権限・マスターの確認', onClick:openDiag});
   LEENAI.init({ sys:APP.sys, name:APP.name, version:APP.version, date:APP.date, desc:APP.desc, onReady:startTool });
   /* 第一画面にデモへの入口 */
