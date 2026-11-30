@@ -907,7 +907,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.70', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.71', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -6746,7 +6746,7 @@ async function interofficeOpen(b){
     LEENAI.loading.hide();
   }
   const inp = (k, w) => '<input class="b6-in io-f" data-k="'+k+'" value="'+esc(V[k] || '')+'" style="width:'+(w || '100%')+'">';
-  let h = (notes.length ? '<div style="margin-bottom:8px">'+notes.map(n => '<div style="font-size:12px"><span class="bdg w">⚠</span> '+esc(n)+'</div>').join('')+'</div>' : '')
+  let h = '<div class="io-wrap" style="display:flex;gap:14px;align-items:flex-start"><div style="flex:1;min-width:380px">' + (notes.length ? '<div style="margin-bottom:8px">'+notes.map(n => '<div style="font-size:12px"><span class="bdg w">⚠</span> '+esc(n)+'</div>').join('')+'</div>' : '')
     + '<div class="muted" style="font-size:12px;margin-bottom:6px">印刷する内容です。直す所があれば ここで直してから「🖨 印刷」（B-06・COMPASS には保存しません）</div>'
     + '<table class="b6-s" style="width:100%"><tr><th style="width:130px;text-align:left">見出し</th><td>BOOKING ( <select class="b6-sel io-f" data-k="title">'
     + ['新規', '変更', '追加'].map(t => '<option'+(t===V.title ? ' selected' : '')+'>'+t+'</option>').join('')+'</select> )</td></tr>'
@@ -6759,15 +6759,28 @@ async function interofficeOpen(b){
     + '<tr><th style="text-align:left">その他連絡事項</th><td><textarea class="b6-in io-f" data-k="note" rows="3" style="width:100%">'+esc(V.note)+'</textarea></td></tr></table>'
     + (ref.length ? '<details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12px">COMPASS の値（S/I・販売契約 — LC NO.・VO NO. が違う時の確認用）</summary><table class="b6-s" style="margin-top:4px;font-size:12px">'
       + ref.map(([l, v]) => '<tr><th style="text-align:left;white-space:nowrap">'+esc(l)+'</th><td>'+esc(v)+'</td></tr>').join('')+'</table></details>' : '');
+  /* 右に 印刷の見本 (入力すると すぐ変わる — ユーザー 2026-11-30)。A4 (794×1123px) を 縮めて */
+  const SC = 0.6;
+  h += '</div><div style="position:sticky;top:0;flex:0 0 auto;width:'+Math.round(794*SC)+'px;height:'+Math.round(1123*SC)+'px;overflow:hidden;border:1px solid var(--border);box-shadow:0 2px 10px rgba(0,0,0,.18);background:#fff">'
+    + '<iframe class="io-pv" title="印刷の見本" style="width:794px;height:1123px;border:0;transform:scale('+SC+');transform-origin:0 0;background:#fff;pointer-events:none"></iframe></div></div>';
+  const read = () => { $$('.io-f', m.el).forEach(x => { V[x.dataset.k] = x.value; }); $$('.io-c', m.el).forEach(x => { V[x.dataset.k] = x.checked; }); };
   const m = modal('🖨 INTEROFFICE を印刷 — '+esc(bkLabel(b)), h, [
     {label:'閉じる', fn:c=>c()},
-    {label:'🖨 印刷', pri:true, fn:()=>{ $$('.io-f', m.el).forEach(x => { V[x.dataset.k] = x.value; }); $$('.io-c', m.el).forEach(x => { V[x.dataset.k] = x.checked; }); interofficePrint(V); }}]);
+    {label:'🖨 印刷', pri:true, fn:()=>{ read(); interofficePrint(V); }}], true);
+  { const box = m.el.querySelector('.b6-modal'); if(box) box.style.maxWidth = '1320px'; m.body.style.maxHeight = '80vh'; }
+  const pv = m.el.querySelector('.io-pv');
+  const draw = () => { read(); pv.srcdoc = ioHtml(V, true); };
+  let t = 0; const soon = () => { clearTimeout(t); t = setTimeout(draw, 150); };
+  m.el.addEventListener('input', soon); m.el.addEventListener('change', soon);
+  draw();
 }
-function interofficePrint(V){
+/* 印刷の HTML。pv = 画面の見本 (紙の余白を 付けて A4 の大きさに) */
+function ioHtml(V, pv){
   const e = v => esc(str(v));
   const box = t => '<span class="cb"><span class="sq"></span>'+t+'</span>';
   const fld = IO_FIELDS.map(f => f[0] ? '<tr><td class="lb">'+e(f[1])+'</td><td class="v'+(f[0]==='imp' ? ' b' : '')+'">'+e(V[f[0]])+'</td></tr>' : '<tr><td colspan="2" class="gap"></td></tr>').join('');
-  const html = '<!doctype html><html><head><meta charset="utf-8"><title>INTEROFFICE '+e(V.bkgno)+'</title><style>'
+  return '<!doctype html><html><head><meta charset="utf-8"><title>INTEROFFICE '+e(V.bkgno)+'</title><style>'
+    + (pv ? 'html{background:#fff}body{padding:10mm 12mm!important}' : '')
     + '@page{size:A4 portrait;margin:10mm 12mm}*{box-sizing:border-box}body{margin:0;font-family:"Meiryo","Yu Gothic",sans-serif;color:#000;font-size:11pt}'
     + '.top{display:grid;grid-template-columns:auto auto;gap:4px 28px;justify-content:end;font-size:9pt;margin:0 6mm 4mm 0}'
     + '.cb{display:inline-flex;align-items:center;gap:6px}.sq{width:11px;height:11px;border:1px solid #000;display:inline-block}'
@@ -6789,6 +6802,9 @@ function interofficePrint(V){
     + '<div class="st"><div class="rw"><div class="k">引継ぎ担当者名</div><div class="w" style="width:92mm"></div></div>'
     + IO_STEPS.map((s, i) => '<div class="rw"><div class="k">'+s+'</div><div class="w"></div><div class="mid">'+(i===4 ? '問題点<br>フィードバック' : '')+'</div><div class="ar">&rarr;</div></div>').join('')
     + '</div></body></html>';
+}
+function interofficePrint(V){
+  const html = ioHtml(V);
   /* 隠した iframe で印刷 (新しい窓は ポップアップの制限で開かないことがある) */
   const old = document.getElementById('io-print'); if(old) old.remove();
   const f = document.createElement('iframe'); f.id = 'io-print';
