@@ -638,6 +638,11 @@ details.rp summary{cursor:pointer;font-size:12.5px}
             <div id="io-status" style="font-size:12.5px"></div>
           </div>
           <div class="b6-card">
+            <h4>🔄 最新エクセルで更新（使い始める前に 1 回だけ）</h4>
+            <div class="muted" style="font-size:12px;margin-bottom:6px">上でファイルを選んで解析した後に。B-06 で手を入れたブッキング（変更・COMPASS済・メモ・B-06 で作成）は ブッキングごと そのまま、それ以外は エクセルの最新の内容に直します。反映する前に 一覧で確認・選べます。</div>
+            <button class="b6-btn" id="io-sync" disabled>エクセルと比べる…</button>
+          </div>
+          <div class="b6-card">
             <h4>↩ 取込取消（テスト取込を元に戻す）</h4>
             <div class="muted" style="font-size:12px;margin-bottom:6px">バッチ全体に削除フラグを立てます（物理削除はしません）。「取消を元に戻す」で復元できます。</div>
             <button class="b6-btn" id="io-batches">バッチ一覧を読む</button>
@@ -910,7 +915,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.80', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.81', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1231,6 +1236,13 @@ const DvStore = {
       dvGetAll(CFG.ES_ASG+'?$select='+selOf('A')+'&$filter='+f)]);
     return {B:B.map(r=>fromDv('B',r)), A:A.map(r=>fromDv('A',r))};
   },
+  /* 作成・最後の更新の時刻 (削除済みも) — 最新エクセルで更新 で「B-06 で手を入れたか」を見る */
+  async stamps(){
+    const q = (es, pk) => dvGetAll(es+'?$select='+pk+',leenai_bookkey,createdon,modifiedon,_modifiedby_value');
+    const [B, A] = await Promise.all([q(CFG.ES_BOOK, CFG.PK_BOOK), q(CFG.ES_ASG, CFG.PK_ASG)]);
+    const m = r => ({bookkey:r.leenai_bookkey, c:r.createdon, m:r.modifiedon, by:r['_modifiedby_value@OData.Community.Display.V1.FormattedValue'] || ''});
+    return {B:B.map(m), A:A.map(m)};
+  },
   async get(kind, id){
     const es = kind==='B' ? CFG.ES_BOOK : CFG.ES_ASG;
     return fromDv(kind, await dvGet(es+'('+id+')?$select='+selOf(kind)));
@@ -1294,7 +1306,8 @@ function makeMemStore(){
     async asgByDate(from, to){ return all('A').filter(a => !a.deleted && a.datefrom && a.datefrom<=to && a.dateto>=from).map(clone); },
     async changes(since){ return {B:all('B').filter(b=>b.modifiedon>since).map(clone), A:all('A').filter(a=>a.modifiedon>since).map(clone)}; },
     async get(kind, id){ const r=T[kind].get(id); if(!r){ const e=new Error('404'); e.status=404; throw e; } return clone(r); },
-    async create(kind, o){ const r = clone(o); r.id = uuid(); r.deleted = !!r.deleted; stamp(r); T[kind].set(r.id, r); return clone(r); },
+    async create(kind, o){ const r = clone(o); r.id = uuid(); r.deleted = !!r.deleted; stamp(r); r.createdon = r.modifiedon; T[kind].set(r.id, r); return clone(r); },
+    async stamps(){ const m = r => ({bookkey:r.bookkey, c:r.createdon || r.modifiedon, m:r.modifiedon, by:r.modifiedby}); return {B:all('B').map(m), A:all('A').map(m)}; },
     async update(kind, o, fields){
       const r = T[kind].get(o.id);
       if(!r){ const e=new Error('404: not found'); e.status=404; throw e; }
@@ -7903,7 +7916,7 @@ async function onImportFiles(){
     S.report = await readImportFiles(files);
     renderReport(S.report);
     $('#io-status').textContent = '解析完了: ブッキング '+S.report.bookings.length+' 件 / Packer 行 '+S.report.bookings.reduce((t,x)=>t+x.rows.length,0)+' 行。次に「ドライラン」。';
-    $('#io-dry').disabled = false;
+    $('#io-dry').disabled = false; $('#io-sync').disabled = false;
   }catch(e){ $('#io-status').textContent = '解析エラー: '+e.message; }
 }
 function warnSet(R){ const s = new Set(); Object.keys(R.issues).filter(c=>c[0]==='W').forEach(c => R.issues[c].forEach(x => s.add(x.sheet+'|'+x.row))); return s; }
@@ -7924,6 +7937,21 @@ async function onDryRun(){
     $('#io-run').disabled = create===0;
   }catch(e){ $('#io-status').textContent = 'ドライラン失敗: '+e.message.slice(0,160); }
 }
+/* エクセルの 1 ブッキング (Packer 行も) を作る */
+function imRow(b, a){
+  const o = {seq:a.seq, bkgno:b.bkgno, pol:b.port, grade:a.grade, packer:a.packer, qty_raw:a.qty_raw, slots:a.slots,
+    datefrom:a.datefrom, dateto:a.dateto, totalhon:a.totalhon, parse:a.parse, customs:a.customs, dray:a.dray, poapply:a.poapply,
+    podist:a.podist, drayfax:a.drayfax, banyu:a.banyu, memo:a.memo};
+  o.name = asName(b, o); return o;
+}
+async function imCreate(x, batch, em){
+  const b = Object.assign({}, x.b, {batch:batch, createdby:em});
+  b.name = bkName(b);
+  const sb = await S.store.create('B', b);
+  for(const a of x.rows) await S.store.create('A', Object.assign(imRow(b, a), {bookkey:sb.bookkey, source:'excel', batch:batch,
+    importkey:(x.b.importkey+'|'+a.seq).slice(0,200), createdby:em, deleted:false}));
+  return sb;
+}
 async function onRunImport(){
   const R = S.report; if(!R) return;
   const todo = R.bookings.filter(x => !x.skip);
@@ -7940,17 +7968,7 @@ async function onRunImport(){
   todo.forEach(x => { seqCounter[x.region] = (seqCounter[x.region]||seqBase[x.region]||0) + 10; x.b.seq = seqCounter[x.region]; });
   await pool(todo, 5, async x => {
     try{
-      const b = Object.assign({}, x.b, {batch:batch, createdby:em});
-      b.name = bkName(b);
-      const sb = await S.store.create('B', b);
-      for(const a of x.rows){
-        const o = {bookkey:sb.bookkey, seq:a.seq, bkgno:b.bkgno, pol:b.port, grade:a.grade, packer:a.packer, qty_raw:a.qty_raw, slots:a.slots,
-          datefrom:a.datefrom, dateto:a.dateto, totalhon:a.totalhon, parse:a.parse, customs:a.customs, dray:a.dray, poapply:a.poapply,
-          podist:a.podist, drayfax:a.drayfax, banyu:a.banyu, memo:a.memo, source:'excel', batch:batch,
-          importkey:(x.b.importkey+'|'+a.seq).slice(0,200), createdby:em, deleted:false};
-        o.name = asName(b, o);
-        await S.store.create('A', o);
-      }
+      await imCreate(x, batch, em);
       const m = made[x.sheet] || (made[x.sheet] = {b:0, a:0}); m.b++; m.a += x.rows.length;
     }catch(e){ fail++; errs.push(x.sheet+' '+x.row+'行: '+e.message.slice(0,120)); }
     done++; bar.style.width = (done/todo.length*100)+'%';
@@ -7968,6 +7986,156 @@ async function onRunImport(){
   prog.style.display = 'none';
   $('#io-dry').disabled = false;
   toast('取込完了: '+(todo.length-fail)+' 件', fail?'warn':'ok');
+  await loadBoard();
+}
+/* ══════════ 最新エクセルで更新 (1 回だけ — ユーザー 2026-11-30「작업한 내용은 남기고」・実際に使い始める前に) ══════════
+   ・対応: Booking no.+Invoice no. → Booking no. → Invoice no. → 取込キー (同じ地域を優先)
+   ・B-06 で手を入れたブッキング (変更・COMPASS済・メモ・B-06 で作成) は ブッキングごと B-06 のまま (チェックすれば エクセルに)
+   ・それ以外で 内容が違う → エクセルの内容に (同じレコードを直す — 削除して作り直さない)
+   ・エクセルにだけある → 新規。B-06 にだけある → 一覧 (チェックしたものだけ 削除フラグ・COMPASS済は 削除しない)
+   ・直す前の内容は ダウンロード と SharePoint hist/sync/<batch>.json に残す */
+const SY_BK = ['port','approval','approval_raw','bkgno','invoiceno','pod','carrier','vessel','delivery','cyopen','cycut','etd','eta','cy_note','etd_note','eta_note'];
+const SY_AS = ['grade','packer','qty_raw'].concat(STATUS_KEYS, ['memo']);
+const syV = v => str(v).replace(/\r\n?/g, '\n').trim();
+async function syncPlan(R){
+  const [bks, asgs, st] = await Promise.all([S.store.loadBookings({}), S.store.allAssignments(), S.store.stamps()]);
+  const rows = new Map(); asgs.forEach(a => { if(!rows.has(a.bookkey)) rows.set(a.bookkey, []); rows.get(a.bookkey).push(a); });
+  rows.forEach(l => l.sort((x, y) => (x.seq || 0) - (y.seq || 0)));
+  /* B-06 で手を入れた印 (ブッキング単位): 作成から 3 分より後の更新 (ブッキング・Packer 行・削除した行も) */
+  const T = new Map(), tw = (k, w) => { if(!k) return; if(!T.has(k)) T.set(k, {why:[], m:'', by:''}); const t = T.get(k); if(!t.why.includes(w)) t.why.push(w); return t; };
+  st.B.concat(st.A).forEach(r => { if(r.c && r.m && Date.parse(r.m) - Date.parse(r.c) > 180e3){ const t = tw(r.bookkey, '変更'); if(r.m > t.m){ t.m = r.m; t.by = r.by; } } });
+  const memoIds = new Set(S.memoBk || []); (S.memoCell || new Set()).forEach(x => memoIds.add(x.split('__')[0]));
+  bks.forEach(b => {
+    if(b.source!=='excel') tw(b.bookkey, 'B-06で作成');
+    if(b.compass_id) tw(b.bookkey, 'COMPASS済');
+    if(memoIds.has(bkMemoId(b))) tw(b.bookkey, 'メモ');
+  });
+  const whyTxt = k => { const t = T.get(k); if(!t) return ''; return t.why.map(w => w==='変更' ? '変更（'+(t.by || '—')+' '+fmtDT(t.m)+'）' : w).join('・'); };
+  /* 対応 */
+  const left = new Set(bks), pairs = [];
+  let rest = R.bookings.slice();
+  const pass = kf => {
+    const idx = new Map();
+    bks.forEach(b => { if(!left.has(b)) return; const k = kf(b); if(!k) return; if(!idx.has(k)) idx.set(k, []); idx.get(k).push(b); });
+    rest = rest.filter(x => {
+      const k = kf(x.b); if(!k) return true;
+      const c = (idx.get(k) || []).filter(b => left.has(b)); if(!c.length) return true;
+      const b = c.find(b => b._regionDb===x.region || b.region===x.region) || c[0];
+      left.delete(b); pairs.push({x:x, b:b}); return false;
+    });
+  };
+  const nb = b => normBkg(b.bkgno), ni = b => normBkg(b.invoiceno);
+  pass(b => nb(b) ? nb(b)+'|'+ni(b) : '');
+  pass(b => nb(b));
+  pass(b => ni(b));
+  pass(b => str(b.importkey));
+  /* 違い */
+  const P = {add:rest.map(x => ({x:x, on:true})), upd:[], keep:[], same:0, gone:[], rows:rows};
+  pairs.forEach(o => {
+    const cur = rows.get(o.b.bookkey) || [];
+    o.db = SY_BK.filter(k => syV(o.x.b[k])!==syV(o.b[k]));
+    o.da = cur.length!==o.x.rows.length || o.x.rows.some((a, i) => SY_AS.some(k => syV(a[k])!==syV(cur[i][k])));
+    if(!o.db.length && !o.da){ P.same++; return; }
+    o.why = whyTxt(o.b.bookkey);
+    if(o.why){ o.on = false; P.keep.push(o); } else { o.on = true; P.upd.push(o); }
+  });
+  Array.from(left).forEach(b => P.gone.push({b:b, on:false, why:whyTxt(b.bookkey), cp:!!b.compass_id}));
+  return P;
+}
+function syncHtml(P){
+  const cut = v => { v = firstLine(v); return v.length > 24 ? v.slice(0, 24)+'…' : v; };
+  const lb = b => esc(firstLine(b.bkgno) || '—')+(firstLine(b.invoiceno) ? ' <span class="muted">/ '+esc(firstLine(b.invoiceno))+'</span>' : '');
+  const where = b => esc(str(b.port))+' <span class="muted">ETD '+esc(b.etd || '—')+'</span>';
+  const diff = o => o.db.map(k => '<div>'+esc(COL_LABEL[k] || k)+': <s class="muted">'+esc(cut(o.b[k]) || '空')+'</s> → <b>'+esc(cut(o.x.b[k]) || '空')+'</b></div>').join('')
+    + (o.da ? '<div>Packer 行: '+(P.rows.get(o.b.bookkey) || []).length+' 行 → <b>'+o.x.rows.length+' 行</b>（内容が違う）</div>' : '');
+  const cb = (sec, i, o, dis) => '<input type="checkbox" class="sy-c" data-s="'+sec+'" data-i="'+i+'"'+(o.on ? ' checked' : '')+(dis ? ' disabled' : '')+'>';
+  const all = sec => ' <button class="b6-btn sm sy-all" data-s="'+sec+'" data-v="1">全部</button><button class="b6-btn sm sy-all" data-s="'+sec+'" data-v="0">外す</button>';
+  const sec = (key, title, note, head, list, row, open) => '<details class="rp"'+(open ? ' open' : '')+' style="margin-top:8px"><summary><b>'+title+' — '+list.length+' 件</b>'+(list.length ? all(key) : '')+'</summary>'
+    + '<div class="muted" style="font-size:12px;margin:4px 0">'+note+'</div>'
+    + (list.length ? '<div style="max-height:320px;overflow:auto"><table class="b6-s" style="font-size:12px"><tr><th></th>'+head.map(h => '<th>'+h+'</th>').join('')+'</tr>'
+      + list.map((o, i) => '<tr><td>'+row.cb(o, i)+'</td>'+row.td(o).map(t => '<td style="vertical-align:top">'+t+'</td>').join('')+'</tr>').join('')+'</table></div>' : '')
+    + '</details>';
+  return '<div style="font-size:12.5px">エクセル '+(P.add.length+P.upd.length+P.keep.length+P.same)+' 件と B-06 を比べました。<b>チェックしたものだけ</b> B-06 に反映します（COMPASS には何も送りません）。'
+    + '<br>同じ内容: <b>'+P.same+'</b> 件（何もしません）</div>'
+    + sec('upd', '① エクセルの内容に直す', 'B-06 で手を入れていないブッキング。同じレコードを直します（削除して作り直しません）。', ['Booking / Invoice', '港', '違う所'], P.upd,
+      {cb:(o, i) => cb('upd', i, o), td:o => [lb(o.b), where(o.b), diff(o)]}, true)
+    + sec('keep', '② B-06 のまま（B-06 で手を入れた）', 'ブッキングごと B-06 の内容を残します。エクセルにしたいものだけ チェック。', ['Booking / Invoice', '港', 'B-06 で', 'エクセルとの違い'], P.keep,
+      {cb:(o, i) => cb('keep', i, o), td:o => [lb(o.b), where(o.b), esc(o.why), diff(o)]}, true)
+    + sec('add', '③ 新規（エクセルにだけある）', '新しく作ります。', ['Booking / Invoice', '港', 'シート・行'], P.add,
+      {cb:(o, i) => cb('add', i, o), td:o => [lb(o.x.b), where(o.x.b), esc(o.x.sheet)+' '+o.x.row+' 行']}, false)
+    + sec('gone', '④ エクセルにない（B-06 にだけある）', '何もしません。削除するものだけ チェック（削除フラグ・「削除済みを表示」から復元できます）。COMPASS済 は ここでは削除できません。', ['Booking / Invoice', '港', 'B-06 で'], P.gone,
+      {cb:(o, i) => cb('gone', i, o, o.cp), td:o => [lb(o.b), where(o.b), esc(o.why)]}, true);
+}
+async function onSyncCheck(){
+  const R = S.report; if(!R) return;
+  let P;
+  LEENAI.loading.show('B-06 の全ブッキングを読んで エクセルと比べています…');
+  try{ P = await syncPlan(R); }
+  catch(e){ toast('比べられません: '+String(e.message || e).slice(0, 160), 'warn'); return; }
+  finally{ LEENAI.loading.hide(); }
+  const m = modal('🔄 最新エクセルで更新 — 確認', syncHtml(P), [
+    {label:'閉じる', fn:c => c()},
+    {label:'チェックしたものを反映', pri:true, fn:c => syncRun(P, c)}], true);
+  const box = m.el;
+  box.addEventListener('change', ev => { const t = ev.target; if(t.classList && t.classList.contains('sy-c')) P[t.dataset.s][+t.dataset.i].on = t.checked; });
+  box.addEventListener('click', ev => { const t = ev.target.closest && ev.target.closest('.sy-all'); if(!t) return; ev.preventDefault();
+    const v = t.dataset.v==='1'; P[t.dataset.s].forEach(o => { if(!o.cp) o.on = v; });
+    box.querySelectorAll('.sy-c[data-s="'+t.dataset.s+'"]').forEach(x => { x.checked = P[t.dataset.s][+x.dataset.i].on; }); });
+  return m;
+}
+async function syncRun(P, close){
+  const U = P.upd.concat(P.keep).filter(o => o.on), N = P.add.filter(o => o.on), G = P.gone.filter(o => o.on && !o.cp);
+  if(!U.length && !N.length && !G.length){ toast('チェックしたものがありません', 'warn'); return; }
+  if(!confirm('B-06 に反映します。\n・エクセルの内容に直す: '+U.length+' 件\n・新規: '+N.length+' 件\n・削除（削除フラグ）: '+G.length+' 件\n\n直す前の内容はバックアップ（ダウンロード）に残します。よろしいですか？')) return;
+  const d = new Date(), em = userEmail();
+  const batch = 'sync_'+d.getFullYear()+pad2(d.getMonth()+1)+pad2(d.getDate())+'_'+pad2(d.getHours())+pad2(d.getMinutes());
+  /* バックアップ (直す前・削除する前) */
+  const bk = {batch:batch, at:d.toISOString(), by:em, upd:U.map(o => ({b:o.b, rows:P.rows.get(o.b.bookkey) || []})), del:G.map(o => ({b:o.b, rows:P.rows.get(o.b.bookkey) || []}))};
+  try{ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(bk)], {type:'application/json'})); a.download = 'B-06_'+batch+'_backup.json'; document.body.appendChild(a); a.click(); a.remove(); }catch(e){}
+  try{ await memoStore().put('hist/sync/'+batch+'.json', bk); }catch(e){ console.warn('最新エクセルで更新: SharePoint にバックアップを保存できません', e); }
+  close();
+  const all = U.length + N.length + G.length; let done = 0, fail = 0; const errs = [];
+  LEENAI.loading.show('B-06 に反映しています… 0 / '+all);
+  const step = () => { done++; LEENAI.loading.update('B-06 に反映しています… '+done+' / '+all); };
+  const BF = SY_BK.concat(['region', 'importkey', 'name']).concat(S.hasQty ? ['bkqty', 'cntr'] : []);
+  const AF = ['seq','bkgno','pol','grade','packer','qty_raw','slots','datefrom','dateto','totalhon','parse'].concat(STATUS_KEYS, ['memo', 'name']);
+  await pool(U, 4, async o => {
+    try{
+      const b = Object.assign({}, o.b); BF.forEach(k => { if(k in o.x.b) b[k] = o.x.b[k]; }); b.region = o.x.region; b.name = bkName(b);
+      if(o.db.length) await S.store.update('B', b, BF);
+      if(o.da){
+        const cur = P.rows.get(o.b.bookkey) || [], n = Math.max(cur.length, o.x.rows.length);
+        for(let i = 0; i < n; i++){
+          const ex = o.x.rows[i], c = cur[i];
+          if(ex && c) await S.store.update('A', Object.assign({}, c, imRow(b, ex)), AF);
+          else if(ex) await S.store.create('A', Object.assign(imRow(b, ex), {bookkey:o.b.bookkey, source:'excel', batch:batch,
+            importkey:(o.x.b.importkey+'|'+ex.seq).slice(0, 200), createdby:em, deleted:false}));
+          else await S.store.update('A', Object.assign({}, c, {deleted:true}), ['deleted']);
+        }
+      }
+    }catch(e){ fail++; errs.push(bkLabel(o.b)+': '+String(e.message || e).slice(0, 120)); }
+    step();
+  });
+  /* 新規: 地域ごとに 今の一番大きい seq の後ろ */
+  const seqMax = {}; P.upd.concat(P.keep).map(o => o.b).concat(P.gone.map(o => o.b)).forEach(b => { seqMax[b.region] = Math.max(seqMax[b.region] || 0, b.seq || 0); });
+  S.bk.forEach(b => { seqMax[b.region] = Math.max(seqMax[b.region] || 0, b.seq || 0); });
+  N.forEach(o => { seqMax[o.x.region] = (seqMax[o.x.region] || 0) + 10; o.x.b.seq = seqMax[o.x.region]; });
+  await pool(N, 4, async o => {
+    try{ await imCreate(o.x, batch, em); }catch(e){ fail++; errs.push(o.x.sheet+' '+o.x.row+'行: '+String(e.message || e).slice(0, 120)); }
+    step();
+  });
+  await pool(G, 4, async o => {
+    try{
+      for(const a of P.rows.get(o.b.bookkey) || []) await S.store.update('A', Object.assign({}, a, {deleted:true}), ['deleted']);
+      await S.store.update('B', Object.assign({}, o.b, {deleted:true}), ['deleted']);
+    }catch(e){ fail++; errs.push(bkLabel(o.b)+': '+String(e.message || e).slice(0, 120)); }
+    step();
+  });
+  LEENAI.loading.hide();
+  modal('🔄 最新エクセルで更新 — 結果', '<div>直した: <b>'+U.length+'</b> 件 / 新規: <b>'+N.length+'</b> 件 / 削除: <b>'+G.length+'</b> 件 — 失敗 <b'+(fail ? ' class="ng"' : '')+'>'+fail+'</b> 件</div>'
+    + '<div class="muted" style="font-size:12px;margin-top:4px">バッチ <code>'+esc(batch)+'</code>（新規は「取込取消」で元に戻せます）。直す前の内容: ダウンロードの B-06_'+esc(batch)+'_backup.json</div>'
+    + (errs.length ? '<div style="margin-top:6px;max-height:240px;overflow:auto;font-size:11.5px">'+errs.map(x => '<div class="ng">'+esc(x)+'</div>').join('')+'</div>' : ''),
+    [{label:'閉じる', fn:c => c()}]);
   await loadBoard();
 }
 async function loadBatches(){
@@ -8593,6 +8761,7 @@ function initUI(){
   $('#io-file').addEventListener('change', onImportFiles);
   $('#io-dry').addEventListener('click', onDryRun);
   $('#io-run').addEventListener('click', onRunImport);
+  $('#io-sync').addEventListener('click', onSyncCheck);
   $('#io-batches').addEventListener('click', loadBatches);
   $('#io-batch-list').addEventListener('click', ev => { const b = ev.target.closest('[data-bt]'); if(b) batchSet(b.dataset.b, b.dataset.bt==='cancel'); });
   $('#io-export').addEventListener('click', exportExcel);
