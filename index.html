@@ -556,6 +556,9 @@ details.rp summary{cursor:pointer;font-size:12.5px}
 .b6-menu .mt.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
 .b6-menu .mt.w{background:color-mix(in srgb,#f08c00 18%,transparent);color:#f08c00;font-weight:700}
 .b6-menu .ms{display:block;font-size:10.5px;color:var(--text3);margin:1px 0 0 22px;line-height:1.35}
+.b6-menu .tipl{display:none}.b6-menu.tips .tipl{display:block}
+.b6-menu button.mq{position:absolute;top:5px;right:6px;width:20px;height:20px;padding:0;border-radius:50%;border:1px solid var(--border);background:var(--surface2);color:var(--text2);font-size:11.5px;font-weight:700;text-align:center;line-height:18px}
+.b6-menu.tips button.mq{background:var(--accent);color:#fff;border-color:var(--accent)}
 .b6-menu .meta{color:var(--text3);font-size:11px;padding:4px 10px;border-top:1px solid var(--border);margin-top:4px}
 .ok{color:var(--ok)}.ng{color:var(--danger)}.wn{color:var(--warn)}
 .b6-empty{padding:40px;text-align:center;color:var(--text3)}
@@ -907,7 +910,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.71', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.72', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -4437,15 +4440,22 @@ function menu(ev, items){
     if(it.head){ const d=document.createElement('div'); d.textContent=it.head; d.style.cssText='padding:6px 12px 2px;font-size:11px;font-weight:700;color:var(--muted,#64748b)'; m.appendChild(d); return; }
     if(it.sep){ const d=document.createElement('div'); d.style.cssText='border-top:1px solid var(--border,#e2e8f0);margin:4px 0'; m.appendChild(d); return; }
     const bt = document.createElement('button');
-    if(it.sub || it.tag){
+    if(it.sub || it.tag || it.tip){
       /* ボタン名・状態 (右)・説明 (下に小さく) を分けて (ユーザー 2026-11-25 — 1 行に全部だと読みにくい) */
       bt.innerHTML = '<span class="mi"><span class="ml">'+esc(it.label)+'</span>'+(it.tag ? '<span class="mt '+(it.tagCls || '')+'">'+esc(it.tag)+'</span>' : '')+'</span>'
-        + (it.sub ? '<span class="ms">'+esc(it.sub)+'</span>' : '');
+        + (it.sub ? '<span class="ms">'+esc(it.sub)+'</span>' : '') + (it.tip ? '<span class="ms tipl">'+esc(it.tip)+'</span>' : '');
     } else bt.textContent = it.label;
     if(it.danger) bt.style.color='var(--danger)';
     if(it.tip) bt.title = it.tip;
     bt.addEventListener('click', () => { closeMenu(); it.fn(); }); m.appendChild(bt);
   });
+  /* 右上の ? で 説明を出す／隠す (ユーザー 2026-11-30) */
+  if(items.some(it => it.tip)){
+    const q = document.createElement('button'); q.className = 'mq'; q.textContent = '?'; q.title = '説明を表示';
+    q.addEventListener('click', ev => { ev.stopPropagation(); m.classList.toggle('tips'); q.title = m.classList.contains('tips') ? '説明を隠す' : '説明を表示';
+      const r = m.getBoundingClientRect(); if(r.bottom > innerHeight - 8) m.style.top = Math.max(8, innerHeight - r.height - 8)+'px'; });
+    m.appendChild(q);
+  }
   document.body.appendChild(m);
   const r = ev.target.getBoundingClientRect();
   m.style.left = Math.min(r.left, innerWidth - m.offsetWidth - 8)+'px';
