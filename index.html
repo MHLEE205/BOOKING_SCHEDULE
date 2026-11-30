@@ -907,7 +907,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.68', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.69', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -4443,6 +4443,7 @@ function menu(ev, items){
         + (it.sub ? '<span class="ms">'+esc(it.sub)+'</span>' : '');
     } else bt.textContent = it.label;
     if(it.danger) bt.style.color='var(--danger)';
+    if(it.tip) bt.title = it.tip;
     bt.addEventListener('click', () => { closeMenu(); it.fn(); }); m.appendChild(bt);
   });
   document.body.appendChild(m);
@@ -4454,31 +4455,30 @@ function menu(ev, items){
 function closeMenu(){ const m = $('#b6-menu'); if(m) m.remove(); }
 function metaHtml(o){ return '更新: '+esc(o.modifiedby||'—')+' · '+esc(fmtDT(o.modifiedon))+'<br>作成者: '+esc(o.createdby||'—')+' · 由来: '+esc(o.source||'—')+(o.batch?' ('+esc(o.batch)+')':''); }
 function bookingMenu(ev, b){
+  /* シンプルに (ユーザー 2026-11-30「너무 조잡해」): 説明は マウスを乗せた時だけ・札は 違いがある時だけ */
   const items = [];
   if(!b.deleted){
     if(b.compass_status==='SENT'){
-      /* 分かりやすく (ユーザー 2026-11-24): 「COMPASS」の見出しの下に 見る／ヘッダーを送る／明細を送る。
-         送るものがない時は「COMPASS と同じ」 */
       const o = cpCmpOf(b), live = o && o.rows ? o.rows.filter(r => !r.soft && !r.okd) : [];
       const nH = live.filter(r => !r.dtl).length, nD = live.filter(r => r.dtl).length, nc = cpChgLive(b);
-      /* 状態は右の札・説明は下に小さく (ユーザー 2026-11-25) */
-      const st = (n, alt) => n ? {tag:'違い '+n, tagCls:'w'} : alt ? {tag:alt, tagCls:'w'} : o ? {tag:'COMPASS と同じ', tagCls:'ok'} : {tag:'未比較'};
-      /* 「ヘッダー・明細」は他の担当者に分かりにくい (ユーザー 2026-11-25) → 本船情報・購買/販売/本数 */
-      items.push({head:'COMPASS に送る・見る'});
-      items.push(Object.assign({label:'🚢 本船情報の変更を送る', sub:'船名・Booking no.・Invoice no.・CY・港・船社・乙仲 など', fn:()=>compassUpdate(b)}, st(nH, nc ? 'B-06 で変更 '+nc : '')));
-      items.push(Object.assign({label:'📦 購買・販売・本数の変更を送る', sub:'Packer ごと — 本数の増減・契約の変更・行の追加（削除は COMPASS で）', fn:()=>compassDtlUpdate(b)}, st(nD)));
-      items.push({label:'🔍 COMPASS に入っている内容を見る', sub:'COMPASS の今の内容（読むだけ）', fn:()=>compassInfo(b)});
-      items.push({label:'🖨 INTEROFFICE を印刷', sub:'社内回覧の紙（BOOKING・引継ぎ欄）— 印刷の前に 内容を確認・修正できます', fn:()=>interofficeOpen(b)});
-      items.push({sep:true});
+      const st = n => n ? {tag:'違い '+n, tagCls:'w'} : {};
+      items.push({head:'COMPASS'});
+      items.push(Object.assign({label:'🚢 本船情報を送る', tip:'船名・Booking no.・Invoice no.・CY・港・船社・乙仲 などの変更を COMPASS に', fn:()=>compassUpdate(b)}, st(nH || nc)));
+      items.push(Object.assign({label:'📦 購買・販売・本数を送る', tip:'Packer ごと — 本数の増減・契約の変更・行の追加（削除は COMPASS で）', fn:()=>compassDtlUpdate(b)}, st(nD)));
+      items.push({label:'🔍 COMPASS の内容を見る', tip:'COMPASS の今の内容（読むだけ）', fn:()=>compassInfo(b)});
+      items.push({label:'🖨 INTEROFFICE 印刷', tip:'社内回覧の紙 — 印刷の前に 内容を確認・修正できます', fn:()=>interofficeOpen(b)});
+    } else {
+      items.push({head:'COMPASS'});
+      items.push({label:'🚢 COMPASS に入力', tip:'確認画面で 内容を確かめてから入力します', tag:b.compass_status==='ERROR' ? '前回失敗' : '', tagCls:'w', fn:()=>openCompass(b)});
     }
-    else { items.push({head:'COMPASS'}); items.push({label:'🚢 COMPASS に入力', sub:'確認画面で 内容を確かめてから入力します', tag:b.compass_status==='ERROR' ? '前回失敗' : '', tagCls:'w', fn:()=>openCompass(b)}); items.push({sep:true}); }
-    items.push({head:'B-06 の中だけ（COMPASS は変わりません）'});
+    items.push({sep:true});
     items.push({label:'📝 メモ', fn:()=>openBookingMemo(b)});
-    items.push({label:'↺ 変更履歴', sub:'B-06 で変えた内容・COMPASS に送った記録', fn:()=>openBkHist(b)});
-    items.push({label:'＋ Packer 行を追加', sub:b.compass_status==='SENT' ? '同じ契約で台数を増やす時は 行を足さずに QTY の数を変える' : '', fn:()=>addRow(b)});
-    items.push({label:'🗑 このブッキングを削除', sub:b.compass_status==='SENT' && !(cpCmpOf(b) || {}).gone ? 'COMPASS にデータがある間は削除できません（先に COMPASS で削除）' : '', danger:true, fn:()=>deleteBooking(b)});
+    items.push({label:'↺ 変更履歴', tip:'B-06 で変えた内容・COMPASS に送った記録', fn:()=>openBkHist(b)});
+    items.push({label:'＋ Packer 行を追加', tip:b.compass_status==='SENT' ? '同じ契約で台数を増やす時は 行を足さずに QTY の数を変える' : '', fn:()=>addRow(b)});
+    items.push({sep:true});
+    items.push({label:'🗑 削除', tip:b.compass_status==='SENT' && !(cpCmpOf(b) || {}).gone ? 'COMPASS にデータがある間は削除できません（先に COMPASS で削除）' : 'このブッキングを削除', danger:true, fn:()=>deleteBooking(b)});
   } else items.push({label:'↩ ブッキングを復元', fn:()=>restoreBooking(b)});
-  items.push({meta:metaHtml(b)});
+  items.push({meta:'更新: '+esc(b.modifiedby||'—')+' · '+esc(fmtDT(b.modifiedon))});
   menu(ev, items);
 }
 function rowMenu(ev, b, a){
