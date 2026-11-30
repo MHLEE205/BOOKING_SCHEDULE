@@ -915,7 +915,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.83', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.84', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -8180,9 +8180,9 @@ async function exportExcel(){
   }catch(e){ toast('出力に失敗: '+e.message.slice(0,140), 'danger'); }
   finally{ LEENAI.loading.hide(); }
 }
-/* 毎日 19:00 の自動バックアップ: 19 時以降に画面を開いている PC のどれか 1 台が、その日 1 回だけ SharePoint の B-06_MEMO/backup/ にエクセルを保存 */
+/* 毎日 18:00 の自動バックアップ: 18 時以降に画面を開いている PC のどれか 1 台が、その日 1 回だけ SharePoint の B-06_MEMO/backup/ にエクセルを保存 */
 async function autoBackupTick(){
-  const d = new Date(); if(d.getHours() < 19 || !S.ready || !S.store) return;
+  const d = new Date(); if(d.getHours() < 18 || !S.ready || !S.store) return;
   const day = d.getFullYear()+pad2(d.getMonth()+1)+pad2(d.getDate());
   if(S._bkDay === day || S._bkRun) return;
   S._bkRun = true;
@@ -8866,7 +8866,7 @@ async function startTool(){
   presStart();
   /* COMPASS の一覧・明細を裏で先読み (権限がなければ何もしない) */
   setTimeout(() => compassWarm(), 4000);
-  /* 毎日 19:00 以降 1 回 エクセルを SharePoint にバックアップ */
+  /* 毎日 18:00 以降 1 回 エクセルを SharePoint にバックアップ */
   setTimeout(autoBackupTick, 15e3); setInterval(autoBackupTick, 60e3);
   /* COMPASS の一覧 (販売・購買・残・契約) を裏で 3 分ごとに読み直す — 画面が見えていて、入力画面を開いていない時だけ */
   setInterval(() => {
