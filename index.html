@@ -15,6 +15,8 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 #app{display:flex;flex-direction:column;min-height:100vh;background:var(--frame)}
 .b6-main{flex:1;display:flex;flex-direction:column;padding:10px 14px 0;min-height:0}
 .b6-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.b6-info-btn{margin-left:auto;align-self:center;padding:4px 14px;border-radius:999px;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-weight:700;font-size:13px;cursor:pointer}
+.b6-info-btn:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}
 .b6-tab{background:none;border:1px solid transparent;border-bottom:none;color:var(--text2);padding:7px 14px;font:inherit;font-weight:600;cursor:pointer;border-radius:8px 8px 0 0}
 .b6-tab:hover{color:var(--text)}
 .b6-tab.on{background:var(--surface);border-color:var(--border);color:var(--accent);margin-bottom:-1px}
@@ -572,6 +574,7 @@ details.rp summary{cursor:pointer;font-size:12.5px}
       <button class="b6-tab on" data-tab="board"><span class="ic">📋</span>スケジュール表</button>
       <button class="b6-tab" data-tab="b05"><span class="ic">⇄</span>B-05連携確認</button>
       <button class="b6-tab" data-tab="io"><span class="ic">📥</span>取込 / <span class="ic">📤</span>出力</button>
+      <button class="b6-info-btn" id="b6-info" title="自動バックアップ・操作マニュアル">ℹ INFO</button>
     </div>
 
     <!-- ① スケジュール表 -->
@@ -915,7 +918,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.88', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.89', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -8643,6 +8646,7 @@ function initUI(){
   $('#f-from').value = addDays(t, -14); $('#f-to').value = addDays(t, 60);
   $('#b5-month').value = t.slice(0,7);
   /* タブ */
+  $('#b6-info').addEventListener('click', openInfo);
   $('#b6-tabs').addEventListener('click', ev => {
     const b = ev.target.closest('.b6-tab'); if(!b) return;
     $$('.b6-tab').forEach(x=>x.classList.toggle('on', x===b));
@@ -8998,12 +9002,11 @@ function startDemo(){
   h.innerHTML = '<div class="ln-logo">LEEN<span>AI</span></div><span class="ln-sys">'+APP.sys+'</span><div class="ln-hdr-sep"></div>'
     + '<span class="ln-hdr-name">'+esc(APP.name)+'</span><span class="ln-hdr-ver">v'+esc(APP.version)+' · '+esc(APP.date)+'</span>'
     + '<div class="ln-hdr-right"><button class="ln-btn-ghost" id="demo-other" title="他の人が先に保存した状況を再現 (412 の確認用)">🧪 他者の更新を再現</button>'
-    + '<button class="ln-btn-ghost" id="demo-info">ℹ INFO</button><button class="ln-btn-ghost" id="demo-theme" data-ln="themeBtn">テーマ</button><a class="ln-btn-ghost" href="'+esc(location.pathname)+'" style="text-decoration:none">ログイン画面へ</a></div>';
+    + '<button class="ln-btn-ghost" id="demo-theme" data-ln="themeBtn">テーマ</button><a class="ln-btn-ghost" href="'+esc(location.pathname)+'" style="text-decoration:none">ログイン画面へ</a></div>';
   app.insertBefore(h, app.firstChild);
   const f = document.createElement('div'); f.className = 'ln-footer'; f.textContent = '✦ Powered by LEENAI Automation System'; app.appendChild(f);
   $('#b6-demo-bar').style.display = '';
   $('#demo-theme').addEventListener('click', () => LEENAI._toggleTheme());
-  $('#demo-info').addEventListener('click', openInfo);
   S.store = buildDemoStore();
   S.store.compass = makeMemCompass();
   setHasFmt(true); setHasQty(true); setHasCpk(true); cpkLoadNames();
@@ -9022,7 +9025,6 @@ function startDemo(){
 if(CFG.DEMO){
   startDemo();
 } else {
-  LEENAI.addHeaderButton({label:'ℹ INFO', title:'自動バックアップ・操作マニュアル', onClick:openInfo});
   LEENAI.addHeaderButton({label:'⚙ 診断', title:'テーブル・権限・マスターの確認', onClick:openDiag});
   LEENAI.init({ sys:APP.sys, name:APP.name, version:APP.version, date:APP.date, desc:APP.desc, onReady:startTool });
   /* 第一画面にデモへの入口 */
