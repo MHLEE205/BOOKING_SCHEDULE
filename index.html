@@ -907,7 +907,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.67', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.68', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -6624,7 +6624,28 @@ async function ioSaleCo(target, id){
   out.vo = await first(find(/(^|[^A-Z])VO([^A-Z]|$)/i, c => c.type==='String'));
   if(!/^X\.13\./i.test(out.vo)){ const k = Object.keys(R.rec).find(k => !k.includes('@') && typeof R.rec[k]==='string' && /^\s*X\.13\./i.test(R.rec[k])); out.vo = k ? R.rec[k].trim() : out.vo; }
   for(let n=1; n<=5; n++){ const v = await first(find(new RegExp('NOTICE\\s*'+n+'(?!\\d)', 'i'))); if(v) out.notice[n] = v; }
-  out.ref = await R.all();
+  /* L/C No.・VO No. は COMPASS の「S/I」画面の値 (販売CO を指す S/I の記録 — ユーザー 2026-11-30)。あれば こちらを優先 */
+  try{ const SI = await ioSi(target, id);
+    if(SI.lc) out.lc = SI.lc; if(SI.vo) out.vo = SI.vo; if(SI.ref.length) out.ref = SI.ref; }catch(e){ console.warn('INTEROFFICE: S/I を読めません', e); }
+  if(!out.ref.length) out.ref = await R.all();
+  return out;
+}
+/* 販売CO を指す テーブルのうち 表示名「L/C No.」か「VO No.」の列がある もの (= S/I)。記録が複数 (S/I①〜④) なら 値のある 古い順の最初 */
+async function ioSi(target, coId){
+  const out = {lc:'', vo:'', ref:[]};
+  const rl = ((await dvGet("EntityDefinitions(LogicalName='"+target+"')/OneToManyRelationships?$select=ReferencingEntity,ReferencingAttribute")).value || []);
+  for(const x of rl){
+    let E; try{ E = await cpEntMeta(x.ReferencingEntity); }catch(e){ continue; }
+    const lcC = E.cols.find(c => c.type!=='DateTime' && /^\s*L\s*[\/／]?\s*C\s*(No|番号)/i.test(c.label));
+    const voC = E.cols.find(c => /^\s*VO\s*(No|番号)/i.test(c.label));
+    if(!lcC && !voC) continue;
+    let rows; try{ rows = await dvGetAll(E.entity.EntitySetName+'?$select='+[lcC, voC].filter(Boolean).map(c => c.col).concat(['createdon', E.entity.PrimaryIdAttribute]).join(',')+'&$filter='+encodeURIComponent('_'+x.ReferencingAttribute+'_value eq '+coId)); }catch(e){ continue; }
+    rows.sort((p, q) => str(p.createdon).localeCompare(str(q.createdon)));
+    const pick = c => { if(!c) return ''; const r = rows.find(r => str(r[c.col]).trim()); return r ? str(r[c.col]).trim() : ''; };
+    out.lc = out.lc || pick(lcC); out.vo = out.vo || pick(voC);
+    if(rows[0] && !out.ref.length){ try{ const R = await ioRec(x.ReferencingEntity, rows[0][E.entity.PrimaryIdAttribute]); out.ref = (await R.all()).map(([l, v]) => ['S/I: '+l, v]); }catch(e){} }
+    if(out.lc && out.vo) break;
+  }
   return out;
 }
 /* インドネシア向け (VO 番号・COTECNA の検査) */
@@ -6733,7 +6754,7 @@ async function interofficeOpen(b){
     + (kInfo ? '<div class="muted" style="font-size:11px">'+esc(kInfo)+'</div>' : '')+'</td></tr>'
     + [1, 2, 3, 4, 5].map(n => '<tr><th style="text-align:left">NOTICE '+n+'</th><td>'+inp('n'+n)+'</td></tr>').join('')
     + '<tr><th style="text-align:left">その他連絡事項</th><td><textarea class="b6-in io-f" data-k="note" rows="3" style="width:100%">'+esc(V.note)+'</textarea></td></tr></table>'
-    + (ref.length ? '<details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12px">COMPASS 販売契約の値（LC NO.・AGENT が違う時の確認用）</summary><table class="b6-s" style="margin-top:4px;font-size:12px">'
+    + (ref.length ? '<details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12px">COMPASS の値（S/I・販売契約 — LC NO.・VO NO. が違う時の確認用）</summary><table class="b6-s" style="margin-top:4px;font-size:12px">'
       + ref.map(([l, v]) => '<tr><th style="text-align:left;white-space:nowrap">'+esc(l)+'</th><td>'+esc(v)+'</td></tr>').join('')+'</table></details>' : '');
   const m = modal('🖨 INTEROFFICE を印刷 — '+esc(bkLabel(b)), h, [
     {label:'閉じる', fn:c=>c()},
