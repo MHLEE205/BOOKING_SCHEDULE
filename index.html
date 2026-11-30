@@ -84,7 +84,7 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 #b6-alloc [data-ad]{display:none}
 #b6-alloc.fl [data-ad]{display:inline-block}
 /* セル書式 (右クリック) — 色は明暗どちらのテーマでも読める濃さ */
-.fc-red{color:#e5484d!important}.fc-blue{color:#3b82f6!important}.fc-green{color:#22a35a!important}.fc-orange{color:#e8890c!important}.fc-purple{color:#9b6cf6!important}
+.fc-red{color:#e5484d!important}.fc-blue{color:#3b82f6!important}.fc-green{color:#22a35a!important}.fc-orange{color:#e8890c!important}.fc-purple{color:#9b6cf6!important}.fc-navy{color:#1d3fae!important}[data-theme=dark] .fc-navy,[data-theme=focus] .fc-navy{color:#7d9bff!important}
 .b6-t td.fs-S{font-size:10.5px}.b6-t td.fs-L{font-size:14px}.b6-t td.fs-XL{font-size:17px}
 .b6-t td.fb{font-weight:800}
 .bg-yellow{background:color-mix(in srgb,#facc15 38%,transparent)!important}
@@ -915,7 +915,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.87', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.88', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -984,7 +984,7 @@ const CP_COL_MARK = {
   port:['cmp','POL'], bkgno:['cmp','Booking no.'], invoiceno:['cmp','Invoice no.（販売契約の確認も）'], pod:['cmp','POD'], carrier:['cmp','船社'],
   vessel:['cmp','本船名'], grade:['cmp','品目'], packer:['cmp','購買元（緑の英名）・Packer ごとの本数'], qty_raw:['cmp','本数'],
   cyopen:['cmp','CY Open'], cycut:['cmp','CY Cut・AM'], delivery:['cmp','搬入先'], customs:['cmp','乙仲'],
-  etd:['in','ETD（入力の時だけ。後で COMPASS とずれることが多いので 比べない）'], eta:['in','ETA（入力の時だけ。比べない）'],
+  etd:['in','ETD（COMPASS済は COMPASS の ETD を自動で取り込み — 変わったら紺色）'], eta:['in','ETA（COMPASS済は COMPASS の ETA を自動で取り込み — 変わったら紺色）'],
 };
 const cpColMark = k => { const m = CP_COL_MARK[k]; if(!m) return '';
   return m[0]==='cmp'
@@ -2870,7 +2870,7 @@ function undoKeys(){
   return UNDO_KEYS;
 }
 function undoRec(lv, b, a, prev, patch){
-  if(S._undoBusy) return;
+  if(S._undoBusy || (b && b._noUndo)) return;   /* COMPASS からの取り込みは Ctrl+Z に入れない */
   const ks = Object.keys(patch).filter(k => k!=='name');
   if(!ks.some(k => undoKeys().has(k))) return;
   const next = {}; ks.forEach(k => next[k] = patch[k]);
@@ -2901,6 +2901,12 @@ async function undoStep(redo){
   if(td){ setCellSel(td); td.scrollIntoView({block:'nearest', inline:'nearest'}); }
 }
 async function saveBooking(b, patch, cellKey){
+  /* ETD・ETA を手で直した時は COMPASS からの紺色を外す (COMPASS からの取り込みは fmt も一緒に渡すので外さない) */
+  if(S.hasFmt && !('fmt' in patch) && ('etd' in patch || 'eta' in patch)){
+    const all = JSON.parse(JSON.stringify(fmtOf(b))); let ch = false;
+    ['etd','eta'].forEach(k => { if(k in patch && all[k] && all[k].c==='navy'){ delete all[k].c; if(!Object.keys(all[k]).length) delete all[k]; ch = true; } });
+    if(ch) patch = Object.assign({}, patch, {fmt: Object.keys(all).length ? JSON.stringify(all) : null});
+  }
   /* 港を変えた時・表示の地域が Dataverse と違う時は 地域も一緒に保存 (上の fromDv を参照)。別の地域へ移る時は その地域の最後に */
   { const port = 'port' in patch ? patch.port : b.port, rg = PORT_REGION[str(port).trim().toUpperCase()];
     if(rg && rg!==(b._regionDb || b.region) && !('region' in patch)){
@@ -3502,7 +3508,7 @@ function toggleStatus(td){
 /* ══════════ 書式 (文字色・サイズ・太字・ハイライト) — leenai_fmt (JSON) に保存。全員に同じ書式が見える ══════════
    {k: {c:'red', s:'L', b:1, bg:'yellow'}, _row:{bg:'yellow'}}  ← _row はブッキング全体 (全 Packer 行) のハイライト */
 const FMT = {
-  COLORS: [['red','赤'],['blue','青'],['green','緑'],['orange','橙'],['purple','紫']],
+  COLORS: [['red','赤'],['blue','青'],['navy','紺'],['green','緑'],['orange','橙'],['purple','紫']],
   BGS:    [['yellow','黄'],['red','赤'],['green','緑'],['blue','青'],['orange','橙'],['gray','灰']],
   SIZES:  [['S','小'],['','標準'],['L','大'],['XL','特大']],
 };
@@ -6977,6 +6983,27 @@ function cpPickSel(r, i){
     + '<optgroup label="すべて（名前順）">'+rest.map(opt).join('')+'</optgroup></select></div>';
 }
 /* ヘッダーの違い (k = B-06 の列 — 画面のセルに印を付けるのに使う) */
+/* COMPASS の ETD・ETA を B-06 に取り込む (ユーザー 2026-12-01): COMPASS は自動で更新されているので COMPASS が正。
+   COMPASS が空の時は そのまま。変えたセルは紺色 (fmt c:'navy') — 手で直すと外れる。戻り値: 変えたか */
+async function cpSyncDates(b, rec, X){
+  const calc = () => { const patch = {}, all = JSON.parse(JSON.stringify(fmtOf(b)));
+    X.fcols.forEach(x => {
+      const k = x.f.k; if(k!=='etd' && k!=='eta') return;
+      const vcp = rec[x.col]==null ? '' : jstDay(rec[x.col]);
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(vcp) || str(b[k]).slice(0, 10)===vcp) return;
+      patch[k] = vcp; all[k] = Object.assign({}, all[k] || {}, {c:'navy'});
+    });
+    return {patch:patch, all:all}; };
+  let P = calc(); if(!Object.keys(P.patch).length) return false;
+  /* 保存の前に 最新を読む — 他の PC が先に取り込んでいれば それで終わり (同時に開いている人の 412 を避ける) */
+  try{ const f = await S.store.get('B', b.id);
+    if(f && f.etag && f.etag!==b.etag){ const rows = b.rows; Object.assign(b, f); b.rows = rows; P = calc(); if(!Object.keys(P.patch).length){ renderBoard(); return false; } } }catch(e){}
+  const patch = P.patch; if(S.hasFmt) patch.fmt = JSON.stringify(P.all);
+  b._noUndo = true;
+  try{ await saveBooking(b, patch, 'etd' in patch ? 'etd' : 'eta'); return true; }
+  catch(e){ console.warn('COMPASS の ETD・ETA を取り込めません', bkLabel(b), e); return false; }
+  finally{ b._noUndo = false; }
+}
 function cpHeaderRows(b, rec, X){
   const rows = [], FVK = '@OData.Community.Display.V1.FormattedValue';
   const same = (x, y) => PARSE.nfkcSame(str(x)).replace(/\s+/g, ' ').trim() === PARSE.nfkcSame(str(y)).replace(/\s+/g, ' ').trim();
@@ -7183,10 +7210,11 @@ async function compassCompareAll(){
     const ids = list.map(b => String(b.compass_id).toLowerCase());
     /* 購買アイテムの一覧 (Packer ごとの本数に使う) は 待たない — 読めたら 明細の比較だけ やり直す (一覧の読み込みが遅いと 印が全部出なかった) */
     const [recs, dts] = await Promise.all([C.readMany(ids, X.sel), C.detailSummary ? C.detailSummary(ids).catch(e => { console.warn('COMPASS 明細の比較: 読めません', e); return null; }) : null]);
-    const out = {}; let nd = 0, ng = 0;
+    const out = {}; let nd = 0, ng = 0, nsd = 0;
     for(const b of list){
       const id = String(b.compass_id).toLowerCase(), rec = recs.get(id);
       if(rec){
+        if(await cpSyncDates(b, rec, X)) nsd++;
         const rows = applyCpOk(b, cpHeaderRows(b, rec, X).concat(cpDetailRows(b, dts && dts.get(id), cpHdCo(rec, X))));
         out[b.bookkey] = {rows:rows, dt:dts && dts.get(id)}; if(rows.some(r => !r.soft && !r.okd)) nd++;
         (S.cpSeenAt = S.cpSeenAt || {})[b.bookkey] = new Date().toISOString();   /* COMPASS にあった最後の確認 (削除の時刻の目安) */
@@ -7206,6 +7234,7 @@ async function compassCompareAll(){
         out[b.bookkey] = {gone:true, multi:dup.length>1, at:pg && pg.gone && pg.at || new Date().toISOString(), seen:(S.cpSeenAt || {})[b.bookkey] || ''}; ng++; }
     }
     S.cpCmp = out; S.cmpErr = '';
+    if(nsd) toast('COMPASS の ETD・ETA を取り込みました: '+nsd+' 件（紺色）', 'info');
     /* 契約番号の表示・Packer ごとの本数: 販売・購買のアイテム一覧 を待ってから 比べ直して 描き直す */
     if(C.details && !C._dtl) C.details().then(() => { S._coIdx = null;
       if(S.cpCmp!==out) return;   /* もう次の比較が終わっている */
@@ -7233,6 +7262,7 @@ async function cpCompareOne(b){
   const [X] = await Promise.all([cpDiffCtx(), loadCpOk()]);
   let rec;
   try{ rec = await C.read(b.compass_id, X.sel); }catch(e){ if(e.status===404){ compassCompareAll(); return; } throw e; }
+  await cpSyncDates(b, rec, X);
   const [dts] = await Promise.all([C.detailSummary ? C.detailSummary([id]).catch(() => null) : null, C.details ? C.details().catch(() => null) : null]);
   const rows = applyCpOk(b, cpHeaderRows(b, rec, X).concat(cpDetailRows(b, dts && dts.get(id), cpHdCo(rec, X))));
   S.cpCmp = S.cpCmp || {}; S.cpCmp[b.bookkey] = {rows:rows, dt:dts && dts.get(id)};
