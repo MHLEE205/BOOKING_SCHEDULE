@@ -907,7 +907,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.69', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.70', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -6690,7 +6690,12 @@ async function interofficeOpen(b){
   const V = {title:'新規', bkgno:firstLine(b.bkgno), inv:firstLine(b.invoiceno), imp:'', cn:'', dep:str(b.port).trim(),
     des:firstLine(b.pod).split(/→|->/).pop().trim(), carrier:carrierKey(b.carrier), vessel:vesselForCompass(b.vessel),
     cyopen:day(b.cyopen), cycut:day(b.cycut), etd:day(b.etd), eta:day(b.eta), otsu:customsOf(b),
-    cntr:hon ? String(hon) : '', lc:'', agent:'', vo:'', cot:false, note:'', n1:'', n2:'', n3:'', n4:'', n5:''};
+    cntr:hon ? String(hon) : '', lc:'', agent:'', vo:'', cot:false, note:''};
+  /* NOTICE の代わりに B-06 の Grade・Packer・購買契約・本数 (ユーザー 2026-11-30) */
+  const pkName = a => { const c = cpkOf(a), o = c && S.cpkName && S.cpkName.get(c.id); return str((o && o.name) || (c && c.name) || a.packer).trim(); };
+  const lrOf = () => ((cpCmpOf(b) || {}).rows || []).find(r => r.sub==='later');
+  const coOfRow = a => { const lr = lrOf(); if(lr && lr.ids && lr.ids.includes(a.id)) return 'COMPASS未入力'; const co = cpContracts(b), pc = co && co.purch.get(a.id); return pc ? pc.txt : ''; };
+  V.pk = live.map(a => ({g:str(a.grade).trim(), p:pkName(a), co:coOfRow(a), n:honOf(a)}));
   let indo = IO_INDO.test(V.des) || IO_INDO.test(str(b.pod));
   let kInfo = '', ref = [];
   const notes = [];
@@ -6701,14 +6706,13 @@ async function interofficeOpen(b){
       /* COMPASS の INTEROFFICE と同じに (ユーザー 2026-11-30): 値は全部 COMPASS のブッキングから。販売先 (略称)・NOTICE 1〜5 も */
       let buyerCol = null; const ntc = [];
       for(const [k, a] of M.attrs){ if(!buyerCol && (a.type==='Lookup' || a.type==='Customer') && /販売先/.test(a.label) && M.rels.get(k)) buyerCol = k;
-        const nm = str(a.label).match(/NOTICE\s*([1-5])(?!\d)/i); if(nm && !a.of) ntc.push({n:+nm[1], col:k, lk:a.type==='Lookup' || a.type==='Customer'}); }
+      }
       const rec = await C.read(b.compass_id, X.sel.concat(buyerCol ? ['_'+buyerCol+'_value'] : [], ntc.map(x => x.lk ? '_'+x.col+'_value' : x.col)));
       const FVK = '@OData.Community.Display.V1.FormattedValue';
       const nameIn = (o, id) => { const x = o && o.list && id ? o.list.find(y => y.id===id) : null; return x ? str(x.name) : ''; };
       const HK = {bkgno:'bkgno', invoiceno:'inv', vessel:'vessel', cyopen:'cyopen', cycut:'cycut', etd:'etd', eta:'eta'};
       X.fcols.forEach(x => { const raw = rec[x.col]; if(!HK[x.f.k] || raw==null || raw==='') return; V[HK[x.f.k]] = x.f.date ? jstDay(raw) : str(raw).trim(); });
       X.lks.forEach(x => { const k = {port:'dep', pod:'des', carrier:'carrier'}[x.f.k], n = nameIn(x.o, rec['_'+x.col+'_value']); if(k && n) V[k] = n.split('|')[0].trim(); });
-      ntc.forEach(x => { const v = x.lk ? str(rec['_'+x.col+'_value'+FVK]) : str(rec[x.col+FVK] || rec[x.col]); if(v.trim()) V['n'+x.n] = v.trim(); });
       indo = IO_INDO.test(V.des) || IO_INDO.test(str(b.pod));
       if(X.otsu){ const n = nameIn(X.otsu.o, rec['_'+X.otsu.col+'_value']); if(n) V.otsu = n.split('|')[0].trim(); }
       const [cps, D] = C.detailRows ? await Promise.all([C.detailRows(b.compass_id).catch(() => []), C.details ? C.details().catch(() => null) : null]) : [[], null];
@@ -6731,7 +6735,6 @@ async function interofficeOpen(b){
       const target = (scCol && X.M.rels.get(scCol) && X.M.rels.get(scCol).target) || (D && D.sale.cols.co && D.sale.cols.co.rel && D.sale.cols.co.rel.target) || '';
       try{ const L = await ioSaleCo(target, coId);
         V.lc = L.lc; V.agent = L.agent; ref = L.ref;
-        for(let n=1; n<=5; n++) if(!V['n'+n] && L.notice[n]) V['n'+n] = L.notice[n];
         if(indo){ V.vo = L.vo; if(!L.vo) notes.push('インドネシア向けですが 販売契約に VO 番号（X.13.…）が見つかりません — 手で入れてください'); }
         if(!L.lc || !L.agent) notes.push('販売契約で '+[!L.lc ? 'LC NO.' : '', !L.agent ? 'AGENT' : ''].filter(Boolean).join('・')+' が見つかりません — 手で入れてください（下の「COMPASS 販売契約の値」で確認できます）');
       }catch(e){ notes.push('販売契約を読めません: '+String(e.message || e).slice(0, 120)); }
@@ -6752,7 +6755,7 @@ async function interofficeOpen(b){
     + '<tr><th style="text-align:left">VO NO.</th><td>'+inp('vo')+(indo ? '' : '<div class="muted" style="font-size:11px">インドネシア向けではないので ふつうは空</div>')+'</td></tr>'
     + '<tr><th style="text-align:left">COTECNA</th><td><label style="color:#e03131;font-weight:700"><input type="checkbox" class="io-c" data-k="cot"'+(V.cot ? ' checked' : '')+'> [COTECNA 自主検査あり]</label>'
     + (kInfo ? '<div class="muted" style="font-size:11px">'+esc(kInfo)+'</div>' : '')+'</td></tr>'
-    + [1, 2, 3, 4, 5].map(n => '<tr><th style="text-align:left">NOTICE '+n+'</th><td>'+inp('n'+n)+'</td></tr>').join('')
+    + '<tr><th style="text-align:left">Packer</th><td><table class="b6-s" style="font-size:12px">'+V.pk.map(x => '<tr><td>'+esc(x.g)+'</td><td>'+esc(x.p)+'</td><td'+(x.co==='COMPASS未入力' ? ' style="color:#e03131;font-weight:700"' : '')+'>'+esc(x.co)+'</td><td class="num">'+esc(String(x.n))+'</td></tr>').join('')+'</table></td></tr>'
     + '<tr><th style="text-align:left">その他連絡事項</th><td><textarea class="b6-in io-f" data-k="note" rows="3" style="width:100%">'+esc(V.note)+'</textarea></td></tr></table>'
     + (ref.length ? '<details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12px">COMPASS の値（S/I・販売契約 — LC NO.・VO NO. が違う時の確認用）</summary><table class="b6-s" style="margin-top:4px;font-size:12px">'
       + ref.map(([l, v]) => '<tr><th style="text-align:left;white-space:nowrap">'+esc(l)+'</th><td>'+esc(v)+'</td></tr>').join('')+'</table></details>' : '');
@@ -6770,7 +6773,7 @@ function interofficePrint(V){
     + '.cb{display:inline-flex;align-items:center;gap:6px}.sq{width:11px;height:11px;border:1px solid #000;display:inline-block}'
     + '.bx{border:1px solid #000;padding:2mm 4mm 4mm;margin-bottom:3mm}h1{font-weight:400;font-size:20pt;text-align:center;margin:0 0 3mm}'
     + '.cols{display:flex;gap:6mm;align-items:flex-start}.cols table{border-collapse:collapse}.cols td{padding:.6mm 0;vertical-align:top}.lb{width:42mm;white-space:nowrap}.v{white-space:pre-wrap}.b{font-weight:700}.gap{height:4mm}'
-    + '.r td{padding:.6mm 0;vertical-align:top}.r .lb{width:20mm}.note{margin-top:1mm;white-space:pre-wrap}'
+    + '.r td{padding:.6mm 0;vertical-align:top}.r .lb{width:20mm}.pk{border-collapse:collapse;font-size:9.5pt}.pk td{padding:.4mm 3mm .4mm 0;white-space:nowrap}.pk .n{text-align:right}.pk .nin{color:#e03131;font-weight:700}.note{margin-top:1mm;white-space:pre-wrap}'
     + '.st{border:1px solid #000;padding:1mm 0}.rw{display:flex;align-items:center;margin:1.9mm 0}'
     + '.k{width:40mm;height:9.5mm;border:1px solid #000;border-left:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:10pt;line-height:1.15}'
     + '.w{width:46mm;height:9.5mm;border:1px solid #000;border-left:0}.mid{width:32mm;text-align:center;font-size:9pt;line-height:1.3}.ar{font-size:18pt}'
@@ -6781,7 +6784,7 @@ function interofficePrint(V){
     + '<table class="r"><tr><td class="lb">LC NO.</td><td>'+e(V.lc)+'</td></tr><tr><td class="lb">AGENT.</td><td>'+e(V.agent)+'</td></tr>'
     + (V.vo ? '<tr><td class="lb">VO NO.</td><td>'+e(V.vo)+'</td></tr>' : '')
     + (V.cot ? '<tr><td colspan="2" style="color:#e03131;font-weight:700;padding-top:3mm">[COTECNA 自主検査あり]</td></tr>' : '')
-    + [1, 2, 3, 4, 5].map(n => '<tr><td class="lb" style="padding-top:'+(n===1 ? 5 : 1)+'mm;white-space:nowrap">NOTICE '+n+'</td><td style="padding-top:'+(n===1 ? 5 : 1)+'mm"><div style="min-height:10mm;white-space:pre-wrap">'+e(V['n'+n])+'</div></td></tr>').join('')
+    + (V.pk && V.pk.length ? '<tr><td colspan="2" style="padding-top:4mm"><table class="pk">'+V.pk.map(x => '<tr><td>'+e(x.g)+'</td><td>'+e(x.p)+'</td><td'+(x.co==='COMPASS未入力' ? ' class="nin"' : '')+'>'+e(x.co)+'</td><td class="n">'+e(x.n)+' 本</td></tr>').join('')+'</table></td></tr>' : '')
     + '</table></div></div>'
     + '<div class="st"><div class="rw"><div class="k">引継ぎ担当者名</div><div class="w" style="width:92mm"></div></div>'
     + IO_STEPS.map((s, i) => '<div class="rw"><div class="k">'+s+'</div><div class="w"></div><div class="mid">'+(i===4 ? '問題点<br>フィードバック' : '')+'</div><div class="ar">&rarr;</div></div>').join('')
