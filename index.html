@@ -910,7 +910,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.75', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.76', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -6780,6 +6780,7 @@ async function interofficeOpen(b){
     + (ref.length ? '<details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12px">COMPASS の値（S/I・販売契約 — LC NO.・VO NO. が違う時の確認用）</summary><table class="b6-s" style="margin-top:4px;font-size:12px">'
       + ref.map(([l, v]) => '<tr><th style="text-align:left;white-space:nowrap">'+esc(l)+'</th><td>'+esc(v)+'</td></tr>').join('')+'</table></details>' : '');
   /* 右に 印刷の見本 (入力すると すぐ変わる — ユーザー 2026-11-30)。A4 (794×1123px) を 縮めて */
+  V.indo = indo;
   const SC = 0.6;
   h += '</div><div style="position:sticky;top:0;flex:0 0 auto;width:'+Math.round(794*SC)+'px;height:'+Math.round(1123*SC)+'px;overflow:hidden;border:1px solid var(--border);box-shadow:0 2px 10px rgba(0,0,0,.18);background:#fff">'
     + '<iframe class="io-pv" title="印刷の見本" style="width:794px;height:1123px;border:0;transform:scale('+SC+');transform-origin:0 0;background:#fff;pointer-events:none"></iframe></div></div>';
@@ -6800,17 +6801,20 @@ function ioHtml(V, pv){
   const box = t => '<span class="cb"><span class="sq"></span>'+t+'</span>';
   /* 左 (BOOKING NO.…) と 右 (LC NO.・AGENT・VO・COTECNA・Packer) を 1 つの表に — Packer の明細は CARRIER の行から (ユーザー 2026-11-30) */
   const L = IO_FIELDS.map(f => f[0] ? {k:f[0], h:'<td class="lb">'+e(f[1])+'</td><td class="v'+(f[0]==='imp' ? ' b' : '')+'">'+e(V[f[0]])+'</td>'} : {gap:true})
-    .concat([{h:'<td class="lb">その他連絡事項 →</td><td class="v">'+e(V.note)+'</td>'}]);
+    .concat([{h:'<td class="lb">その他連絡事項 →</td><td class="v"></td>'}]);
   const R = new Array(L.length).fill('');
   const kv = (l, v) => '<td class="rl">'+l+'</td><td class="rv">'+v+'</td>';
   R[0] = kv('LC NO.', e(V.lc)); R[1] = kv('AGENT.', e(V.agent));
-  if(V.vo) R[2] = kv('VO NO.', e(V.vo));
+  /* インドネシア向けは VO NO. を必ず出す — まだ無ければ 要確認 (ユーザー 2026-11-30) */
+  if(V.vo || V.indo) R[2] = kv('VO NO.', V.vo ? e(V.vo) : '<b style="color:#e03131">要確認！</b>');
   if(V.cot) R[3] = '<td colspan="2" class="cot">[COTECNA 自主検査あり]</td>';
+ /* その他連絡事項 (あれば) は CARRIER の行から・Packer の明細は ETA の行から (連絡事項が長ければ その下) — ユーザー 2026-11-30 */
   let at = Math.max(L.findIndex(x => x.k==='carrier'), 0);
+  const put = h => { while(at < L.length && (L[at].gap || R[at])) at++; if(at >= L.length) L.push({h:'<td></td><td></td>'}); R[at++] = h; };
+  str(V.note).split('\n').map(x => x.trim()).filter(Boolean).forEach(x => put('<td colspan="2" class="nt">'+e(x)+'</td>'));
+  at = Math.max(at, L.findIndex(x => x.k==='eta'));
   (V.pk || []).forEach(x => {
-    while(at < L.length && (L[at].gap || R[at])) at++;
-    if(at >= L.length) L.push({h:'<td></td><td></td>'});
-    R[at++] = '<td colspan="2" class="pkr"><span class="pg">'+e(x.g)+'</span><span class="pp">'+e(x.p)+'</span><span class="pc'+(x.co==='COMPASS未入力' ? ' nin' : '')+'">'+e(x.co)+'</span><span class="pn">'+e(x.n)+' 本</span></td>';
+    put('<td colspan="2" class="pkr"><span class="pg">'+e(x.g)+'</span><span class="pp">'+e(x.p)+'</span><span class="pc'+(x.co==='COMPASS未入力' ? ' nin' : '')+'">'+e(x.co)+'</span><span class="pn">'+e(x.n)+' 本</span></td>');
   });
   const fld = L.map((x, i) => x.gap ? '<tr><td colspan="4" class="gap"></td></tr>' : '<tr>'+x.h+(R[i] || '<td></td><td></td>')+'</tr>').join('');
   return '<!doctype html><html><head><meta charset="utf-8"><title>INTEROFFICE '+e(V.bkgno)+'</title><style>'
@@ -6820,7 +6824,7 @@ function ioHtml(V, pv){
     + '.cb{display:inline-flex;align-items:center;gap:6px}.sq{width:11px;height:11px;border:1px solid #000;display:inline-block}'
     + '.bx{border:1px solid #000;padding:2mm 4mm 4mm;margin-bottom:3mm}h1{font-weight:400;font-size:20pt;text-align:center;margin:0 0 3mm}'
     + '.cols{display:flex;gap:6mm;align-items:flex-start}.cols table{border-collapse:collapse}.cols td{padding:.6mm 0;vertical-align:top}.lb{width:42mm;white-space:nowrap}.v{white-space:pre-wrap}.b{font-weight:700}.gap{height:4mm}'
-    + '.fd{border-collapse:collapse;width:100%}.fd td{padding:.6mm 0;vertical-align:top}.fd .lb{width:38mm}.fd .v{width:54mm;padding-right:4mm;white-space:nowrap}.rl{width:18mm;white-space:nowrap}.rv{white-space:nowrap}.cot{color:#e03131;font-weight:700;white-space:nowrap}'
+    + '.fd{border-collapse:collapse;width:100%}.fd td{padding:.6mm 0;vertical-align:top}.fd .lb{width:38mm}.fd .v{width:54mm;padding-right:4mm;white-space:nowrap}.rl{width:18mm;white-space:nowrap}.rv{white-space:nowrap}.cot{color:#e03131;font-weight:700;white-space:nowrap}.nt{font-weight:700;white-space:pre-wrap}'
     + '.pkr{font-size:9.5pt;white-space:nowrap}.pkr span{display:inline-block;margin-right:2mm;overflow:hidden;text-overflow:ellipsis;vertical-align:top}.pg{width:19mm}.pp{width:22mm}.pc{width:30mm}.pn{margin-right:0}.nin{color:#e03131;font-weight:700}'
     + '.st{border:1px solid #000;padding:1mm 0}.rw{display:flex;align-items:center;margin:1.9mm 0}'
     + '.k{width:40mm;height:9.5mm;border:1px solid #000;border-left:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:10pt;line-height:1.15}'
