@@ -907,7 +907,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.65', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.66', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -6626,7 +6626,8 @@ async function ioKensa(bkId, cps, D){
   if(D && D.ent && dIds.length) for(const x of await kids(D.ent).catch(() => [])) jobs.push({ent:x.ReferencingEntity, attr:x.ReferencingAttribute, ids:dIds, toP:dParty});
   await Promise.all(jobs.map(async j => {
     let E; try{ E = await cpEntMeta(j.ent); }catch(e){ return; }
-    const kc = E.cols.find(c => c.type==='Boolean' && /^検査$/.test(c.label.trim())) || E.cols.find(c => c.type==='Boolean' && /検査/.test(c.label));
+    /* 表示名「検査」・「INSPECTION」、または 列名に inspection (ユーザー 2026-11-30) */
+    const kc = E.cols.find(c => c.type==='Boolean' && /^(検査|INSPECTION)$/i.test(c.label.trim())) || E.cols.find(c => c.type==='Boolean' && (/検査|INSPECTION/i.test(c.label) || /inspection/i.test(c.col)));
     if(!kc) return;
     const pc = E.cols.find(c => c.rel && /購買\s*(ID|明細|アイテム)|購買契約/i.test(c.label)) || null;
     const nc = E.cols.find(c => c.rel && /購買元|packer|パッカー/i.test(c.label)) || null;
