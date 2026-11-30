@@ -907,7 +907,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.64', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.65', date:'2026-11-30', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -6588,7 +6588,7 @@ const IO_MON = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV
 const ioDated = v => { const d = jstDay(v); if(!d) return ''; const [y, m, dd] = d.split('-'); return IO_MON[+m-1]+' '+dd+', '+y; };
 /* 販売契約 (販売CO) の 記録から LC NO.・LC の日付・AGENT を 列の表示名で探す */
 async function ioSaleCo(target, id){
-  const out = {lc:'', lcAt:'', agent:'', cols:[]};
+  const out = {lc:'', lcAt:'', agent:'', vo:'', cols:[]};
   if(!target || !id) return out;
   const E = await cpEntMeta(target), FVK = '@OData.Community.Display.V1.FormattedValue';
   const rec = await dvGet(E.entity.EntitySetName+'('+id+')');
@@ -6602,6 +6602,44 @@ async function ioSaleCo(target, id){
   if(lc) out.lc = val(lc);
   if(lcAt) out.lcAt = lcAt.type==='DateTime' ? ioDated(rec[lcAt.col]) : val(lcAt);
   if(ag) out.agent = val(ag);
+  /* VO 番号 (インドネシア向け — 販売契約ごと・「X.13.」で始まる — ユーザー 2026-11-30): VO の列 → なければ どの列でも X.13. で始まる値 */
+  const voC = find(/(^|[^A-Z])VO([^A-Z]|$)/i, c => c.type==='String');
+  out.vo = voC ? val(voC) : '';
+  if(!/^X\.13\./i.test(out.vo)){ const k = Object.keys(rec).find(k => !k.includes('@') && typeof rec[k]==='string' && /^\s*X\.13\./i.test(rec[k])); if(k) out.vo = rec[k].trim(); }
+  return out;
+}
+/* インドネシア向け (VO 番号・COTECNA の検査) */
+const IO_INDO = /JAKARTA|SURABAYA|SEMARANG|BELAWAN|MEDAN|MAKASSAR|PANJANG|PALEMBANG|BATAM|PRIOK|PONTIANAK|INDONESIA/i;
+/* COTECNA 自主検査: COMPASS の「検査」✓ (作業・ドレー の行) が 1 つでもあれば あり (✓ の付け忘れは 無視 — ユーザー 2026-11-30)。
+   ブッキング・明細 の下のテーブルで 表示名「検査」の はい/いいえ の列を探す (読むだけ)。{hit:[購買元], tables:[], n} */
+async function ioKensa(bkId, cps, D){
+  const FVK = '@OData.Community.Display.V1.FormattedValue', out = {hit:[], tables:[], n:0};
+  const party = id => { const x = id && D && (D.purch.every || D.purch.items || []).find(y => y.id===id); return x ? str(x.party).trim() : ''; };
+  const dParty = id => { const cp = cps.find(c => String(c.id).toLowerCase()===String(id).toLowerCase()); return cp ? party(cp.p) : ''; };
+  const skip = /^(activity|annotation|asyncoperation|bulkdelete|duplicate|mailbox|principal|processsession|syncerror|userentity|connection|post|email|task|phonecall|appointment|letter|fax|socialactivity|workflow|sharepoint|msdyn_|adx_|chat|feedback)/;
+  const kids = async lg => ((await dvGet("EntityDefinitions(LogicalName='"+lg+"')/OneToManyRelationships?$select=ReferencingEntity,ReferencingAttribute")).value || []).filter(x => !skip.test(x.ReferencingEntity));
+  const dIds = cps.map(c => c.id).filter(Boolean);
+  const jobs = [];
+  /* 明細そのもの (ブッキングを指す列) も */
+  if(D && D.ent && D.cols && D.cols.bk) jobs.push({ent:D.ent, attr:D.cols.bk.col, ids:[bkId], toP:() => ''});
+  for(const x of await kids(COMPASS.LOGICAL).catch(() => [])) if(!D || x.ReferencingEntity!==D.ent) jobs.push({ent:x.ReferencingEntity, attr:x.ReferencingAttribute, ids:[bkId], toP:() => ''});
+  if(D && D.ent && dIds.length) for(const x of await kids(D.ent).catch(() => [])) jobs.push({ent:x.ReferencingEntity, attr:x.ReferencingAttribute, ids:dIds, toP:dParty});
+  await Promise.all(jobs.map(async j => {
+    let E; try{ E = await cpEntMeta(j.ent); }catch(e){ return; }
+    const kc = E.cols.find(c => c.type==='Boolean' && /^検査$/.test(c.label.trim())) || E.cols.find(c => c.type==='Boolean' && /検査/.test(c.label));
+    if(!kc) return;
+    const pc = E.cols.find(c => c.rel && /購買\s*(ID|明細|アイテム)|購買契約/i.test(c.label)) || null;
+    const nc = E.cols.find(c => c.rel && /購買元|packer|パッカー/i.test(c.label)) || null;
+    const sel = [kc.col, '_'+j.attr+'_value'].concat(pc ? ['_'+pc.col+'_value'] : [], nc ? ['_'+nc.col+'_value'] : []).join(',');
+    for(let i=0; i<j.ids.length; i+=20){
+      const f = '('+j.ids.slice(i, i+20).map(id => '_'+j.attr+'_value eq '+id).join(' or ')+') and '+kc.col+' eq true';
+      let rows; try{ rows = await dvGetAll(E.entity.EntitySetName+'?$select='+sel+'&$filter='+encodeURIComponent(f)); }catch(e){ return; }
+      if(!out.tables.includes(kc.label+'（'+j.ent+'）')) out.tables.push(kc.label+'（'+j.ent+'）');
+      rows.forEach(r => { out.n++;
+        const nm = (nc && str(r['_'+nc.col+'_value'+FVK]).trim()) || (pc && party(r['_'+pc.col+'_value'])) || j.toP(r['_'+j.attr+'_value']) || '?';
+        if(!out.hit.includes(nm)) out.hit.push(nm); });
+    }
+  }));
   return out;
 }
 async function interofficeOpen(b){
@@ -6611,7 +6649,9 @@ async function interofficeOpen(b){
   const V = {title:'新規', bkgno:firstLine(b.bkgno), inv:firstLine(b.invoiceno), imp:'', cn:'', dep:str(b.port).trim(),
     des:firstLine(b.pod).split(/→|->/).pop().trim(), carrier:carrierKey(b.carrier), vessel:vesselForCompass(b.vessel),
     cyopen:day(b.cyopen), cycut:day(b.cycut), etd:day(b.etd), eta:day(b.eta), otsu:customsOf(b),
-    cntr:(hon ? hon : '')+(b.cntr ? ' ('+cntrNorm(b.cntr).trim()+')' : ''), lc:'', agent:'', note:''};
+    cntr:(hon ? hon : '')+(b.cntr ? ' ('+cntrNorm(b.cntr).trim()+')' : ''), lc:'', agent:'', vo:'', cot:false, note:''};
+  const indo = IO_INDO.test(V.des) || IO_INDO.test(str(b.pod));
+  let kInfo = '';
   const notes = [];
   if(C && C.read && b.compass_id){
     LEENAI.loading.show('COMPASS の内容を読んでいます（読み取りのみ）…');
@@ -6633,8 +6673,13 @@ async function interofficeOpen(b){
       try{ const L = await ioSaleCo(target, coId);
         if(L.lc) V.lc = L.lc + (L.lcAt ? ' DATED ON '+L.lcAt : '');
         V.agent = L.agent;
+        if(indo){ V.vo = L.vo; if(!L.vo) notes.push('インドネシア向けですが 販売契約に VO 番号（X.13.…）が見つかりません — 手で入れてください'); }
         if(!L.lc || !L.agent) notes.push('販売契約で '+[!L.lc ? 'LC NO.' : '', !L.agent ? 'AGENT' : ''].filter(Boolean).join('・')+' の列が見つかりません — 手で入れてください'+(L.cols.length ? '（販売契約の列: '+L.cols.join('、')+'）' : ''));
       }catch(e){ notes.push('販売契約を読めません: '+String(e.message || e).slice(0, 120)); }
+      if(indo){ try{ const K = await ioKensa(b.compass_id, cps, D); V.cot = K.hit.length > 0;
+          kInfo = K.tables.length ? (K.hit.length ? '検査 ✓ の購買元: '+K.hit.join('・')+'（✓ '+K.n+' 行）' : '検査 ✓ の行はありません') + ' — '+K.tables.join('、')
+            : '⚠ COMPASS で「検査」の列が見つかりません — 手でチェックしてください';
+        }catch(e){ kInfo = '⚠ 検査 を読めません: '+String(e.message || e).slice(0, 120); } }
     }catch(e){ notes.push('COMPASS を読めません（B-06 の値だけで作ります）: '+String(e.message || e).slice(0, 160)); }
     LEENAI.loading.hide();
   }
@@ -6645,10 +6690,13 @@ async function interofficeOpen(b){
     + ['新規', '変更', '追加'].map(t => '<option'+(t===V.title ? ' selected' : '')+'>'+t+'</option>').join('')+'</select> )</td></tr>'
     + IO_FIELDS.filter(f => f[0]).map(f => '<tr><th style="text-align:left">'+esc(f[1])+'</th><td>'+inp(f[0])+'</td></tr>').join('')
     + '<tr><th style="text-align:left">LC NO.</th><td>'+inp('lc')+'</td></tr><tr><th style="text-align:left">AGENT.</th><td>'+inp('agent')+'</td></tr>'
+    + '<tr><th style="text-align:left">VO NO.</th><td>'+inp('vo')+(indo ? '' : '<div class="muted" style="font-size:11px">インドネシア向けではないので ふつうは空</div>')+'</td></tr>'
+    + '<tr><th style="text-align:left">COTECNA</th><td><label style="color:#e03131;font-weight:700"><input type="checkbox" class="io-c" data-k="cot"'+(V.cot ? ' checked' : '')+'> [COTECNA 自主検査あり]</label>'
+    + (kInfo ? '<div class="muted" style="font-size:11px">'+esc(kInfo)+'</div>' : '')+'</td></tr>'
     + '<tr><th style="text-align:left">その他連絡事項</th><td><textarea class="b6-in io-f" data-k="note" rows="3" style="width:100%">'+esc(V.note)+'</textarea></td></tr></table>';
   const m = modal('🖨 INTEROFFICE を印刷 — '+esc(bkLabel(b)), h, [
     {label:'閉じる', fn:c=>c()},
-    {label:'🖨 印刷', pri:true, fn:()=>{ $$('.io-f', m.el).forEach(x => { V[x.dataset.k] = x.value; }); interofficePrint(V); }}]);
+    {label:'🖨 印刷', pri:true, fn:()=>{ $$('.io-f', m.el).forEach(x => { V[x.dataset.k] = x.value; }); $$('.io-c', m.el).forEach(x => { V[x.dataset.k] = x.checked; }); interofficePrint(V); }}]);
 }
 function interofficePrint(V){
   const e = v => esc(str(v));
@@ -6669,6 +6717,8 @@ function interofficePrint(V){
     + '<div class="bx"><h1>BOOKING ('+e(V.title)+')</h1><div class="cols"><table>'+fld
     + '<tr><td class="lb">その他連絡事項 →</td><td class="v">'+e(V.note)+'</td></tr></table>'
     + '<table class="r"><tr><td class="lb">LC NO.</td><td>'+e(V.lc)+'</td></tr><tr><td class="lb">AGENT.</td><td>'+e(V.agent)+'</td></tr>'
+    + (V.vo ? '<tr><td class="lb">VO NO.</td><td>'+e(V.vo)+'</td></tr>' : '')
+    + (V.cot ? '<tr><td colspan="2" style="color:#e03131;font-weight:700;padding-top:3mm">[COTECNA 自主検査あり]</td></tr>' : '')
     + '</table></div></div>'
     + '<div class="st"><div class="rw"><div class="k">引継ぎ担当者名</div><div class="w" style="width:92mm"></div></div>'
     + IO_STEPS.map((s, i) => '<div class="rw"><div class="k">'+s+'</div><div class="w"></div><div class="mid">'+(i===4 ? '問題点<br>フィードバック' : '')+'</div><div class="ar">&rarr;</div></div>').join('')
