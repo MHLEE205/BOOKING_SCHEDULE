@@ -952,7 +952,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.09', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.10', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1677,6 +1677,14 @@ function cpContracts(b){
   Array.from(byRow.entries()).forEach(([k, hs]) => { if(!hs.some(r => cnt.get(r) > 1)) return;
     const a = live.find(x => x.id===k), f = hs.filter(r => gOk(a, r));
     if(f.length) byRow.set(k, f); else { byRow.delete(k); skip.add(k); } });
+  /* まだ 2 行以上で同じ明細を分け合っている時は 明細の 営業所 = B-06 の Packer 表記 で 1 対 1 に (ユーザー 2026-12-02:
+     サンプル紙業(東)・サンプル紙業(西) が 両方「LR-…XX1 2本・LR-…XX2 2本」になっていた)。合う明細がない行は そのまま */
+  { const cnt2 = new Map(); byRow.forEach(hs => hs.forEach(r => cnt2.set(r, (cnt2.get(r) || 0) + 1)));
+    Array.from(byRow.entries()).forEach(([k, hs]) => { if(!hs.some(r => cnt2.get(r) > 1 && r.plant)) return;
+      const a = live.find(x => x.id===k), pk = cpNorm(a && a.packer); if(!pk) return;
+      let f = hs.filter(r => r.plant && cpNorm(r.plant)===pk);
+      if(!f.length) f = hs.filter(r => { const p = cpNorm(r.plant); return p && (p.includes(pk) || pk.includes(p)); });
+      if(f.length && f.length < hs.length) byRow.set(k, f); }); }
   byRow.forEach(hs => hs.forEach(r => used.add(r)));
   const left = d.rows.filter(r => !used.has(r));
   const noHit = live.filter(a => !byRow.has(a.id) && !skip.has(a.id));
@@ -1693,7 +1701,8 @@ function cpContracts(b){
     const txt = cs.length > 1 && hasN ? cs.map(([c, n]) => c+' '+n+'本').join('・') : cs.map(([c]) => c).join('・');
     const cT = hasN ? cs.reduce((t, [, n]) => t + n, 0) : null, bT = sumB.get(rs.map(r => d.rows.indexOf(r)).join(','));
     const bad = cT != null && bT != null && Math.round(cT*100)!==Math.round(bT*100);
-    const inc = Array.from(new Set(rs.map(r => { const x = r.p && I.purch.get(String(r.p).toLowerCase()); return x ? str(x.inc).trim() : ''; }).filter(Boolean)));
+    const inc = Array.from(new Set(rs.map(r => { if(r.inc) return r.inc;   /* 明細の 渡し条件 が先 (ユーザー 2026-12-02) */
+      const x = r.p && I.purch.get(String(r.p).toLowerCase()); return x ? str(x.inc).trim() : ''; }).filter(Boolean)));
     purch.set(k, {txt:txt, bad:bad, inc:inc, tip:'COMPASS の購買契約'+(inc.length ? '（渡し条件: '+inc.join('・')+'）' : '')+(cT != null ? ' — COMPASS '+cT+' 本 / B-06 '+bT+' 本'+(bad ? '（違います）' : '') : '')}); });
   const v = {sale:sale, purch:purch};
   b._co = {d:d, I:I, sig:sig, v:v};
@@ -5285,7 +5294,12 @@ const DvCompass = {
     const side = (re, reT) => { const c = lks.filter(x => re.test(x.label) || reT.test(x.rel.target));
       return c.find(x => /ID|明細|アイテム|item|detail/i.test(x.label+' '+x.rel.target)) || c[0] || null; };
     const sL = side(/販売/, /sale|sell/i), pL = side(/購買|仕入/, /purchas|buy/i);
-    const sel = [bk, 'createdon'].concat(hon ? [hon.col] : [], item ? ['_'+item.col+'_value'] : [], sL ? ['_'+sL.col+'_value'] : [], pL ? ['_'+pL.col+'_value'] : []).join(',');
+    /* 明細ごとの 営業所・渡し条件 (ユーザー 2026-12-02): 同じ購買元の明細が 何行もある時、営業所で B-06 の Packer 行と 1 対 1 に合わせる。
+       渡し条件は 明細で選び直せる (購買アイテムは 港 でも 明細は 店頭) ので 明細の方を出す */
+    const plC = cpCol(D, /営業所/), incC = D.cols.find(c => /_incoterms$/i.test(c.col)) || cpCol(D, /渡し条件|受渡/);
+    const fcol = c => c ? (c.rel ? '_'+c.col+'_value' : c.col) : null, fv = (r, c) => { const k = fcol(c); return k ? str(r[k+'@OData.Community.Display.V1.FormattedValue'] || (c.rel ? '' : r[k])).trim() : ''; };
+    if(!this._dsLog){ this._dsLog = 1; console.info('COMPASS 明細: 営業所 =', plC && plC.col, '/ 渡し条件 =', incC && incC.col); }
+    const sel = [bk, 'createdon'].concat(hon ? [hon.col] : [], item ? ['_'+item.col+'_value'] : [], sL ? ['_'+sL.col+'_value'] : [], pL ? ['_'+pL.col+'_value'] : [], [fcol(plC), fcol(incC)].filter(Boolean)).join(',');
     const out = new Map();
     ids = ids.map(x => String(x).toLowerCase());
     ids.forEach(id => out.set(id, {n:0, hon:0, items:[], rows:[]}));
@@ -5295,7 +5309,7 @@ const DvCompass = {
       (await dvGetAll(D.entity.EntitySetName+'?$select='+sel+'&$filter='+encodeURIComponent('statecode eq 0 and ('+f+')'))).forEach(r => {
         const o = out.get(String(r[bk]).toLowerCase()); if(!o) return;
         o.n++; o.hon += hon ? (+r[hon.col] || 0) : 0;
-        o.rows.push({s:sL ? r['_'+sL.col+'_value'] || null : null, p:pL ? r['_'+pL.col+'_value'] || null : null, at:r.createdon || '', hon:hon ? (+r[hon.col] || 0) : 0});
+        o.rows.push({s:sL ? r['_'+sL.col+'_value'] || null : null, p:pL ? r['_'+pL.col+'_value'] || null : null, at:r.createdon || '', hon:hon ? (+r[hon.col] || 0) : 0, plant:fv(r, plC), inc:fv(r, incC)});
         if(item){ const v = (nm && nm(r['_'+item.col+'_value'])) || str(r['_'+item.col+'_value@OData.Community.Display.V1.FormattedValue']); if(v) o.items.push(v); }
       });
     }
