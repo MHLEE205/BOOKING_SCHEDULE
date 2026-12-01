@@ -952,7 +952,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.12', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.13', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5326,7 +5326,8 @@ const DvCompass = {
         if(!f) continue;
         (await dvGetAll(this._ciEs+'?$select='+[DT, PL, 'crcf9_incoterms', 'crcf9_work_date'].join(',')+'&$filter='+encodeURIComponent('statecode eq 0 and ('+f+')'))).forEach(c => {
           const r = byId.get(str(c[DT]).toLowerCase()); if(!r) return;
-          r.ci.push({plant:this._plMap.get(str(c[PL]).toLowerCase()) || str(c[PL+FVs]).trim(), inc:str(c['crcf9_incoterms'+FVs] || '').trim(), wd:str(c.crcf9_work_date).slice(0, 10)}); });
+          if(!this._ciLog){ this._ciLog = 1; console.info('COMPASS コンテナ情報 1 件目:', JSON.stringify(c)); }
+          r.ci.push({plant:this._plMap.get(str(c[PL]).toLowerCase()) || str(c[PL+FVs]).trim(), inc:str(c['crcf9_incoterms'+FVs] != null ? c['crcf9_incoterms'+FVs] : (c.crcf9_incoterms == null ? '' : c.crcf9_incoterms)).trim(), wd:str(c.crcf9_work_date).slice(0, 10)}); });
       }
     }catch(e){ console.warn('COMPASS コンテナ情報 (営業所・渡し条件) を読めません', e); }
     out.forEach(o => { o.hon = Math.round(o.hon*100)/100; o.rows.sort((x, y) => str(x.at).localeCompare(str(y.at))); });
