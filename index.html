@@ -927,7 +927,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.97', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.98', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1767,6 +1767,14 @@ function setHidBk(b, on){
   renderBoard();
   toast(on ? 'ブッキング「'+firstLine(b.bkgno || '（番号なし）')+'」を非表示にしました（見出しの「🙈 非表示」で表示）' : '再表示しました', 'ok');
 }
+/* 港ごとの表で 同じ列の幅を そろえる (いちばん広い表に合わせる — ユーザー 2026-12-01) */
+function syncColW(wrap){
+  const ths = Array.from(wrap.querySelectorAll('table.b6-t > thead > tr:first-child > th'));
+  if(wrap.querySelectorAll('table.b6-t').length < 2) return;
+  const key = th => th.dataset.f || ('#'+th.cellIndex), mx = {};
+  ths.forEach(th => { const w = th.offsetWidth; if(w) mx[key(th)] = Math.max(mx[key(th)] || 0, w); });
+  ths.forEach(th => { const w = mx[key(th)]; if(w){ th.style.boxSizing = 'border-box'; th.style.width = w+'px'; th.style.minWidth = w+'px'; } });
+}
 function renderBoard(){
   S._dupRev = (S._dupRev || 0) + 1;   /* 重複 Booking no. の索引を 描くたびに 1 回だけ作り直す */
   if(S.editing){ S.renderPending = true; return; }
@@ -1811,7 +1819,7 @@ function renderBoard(){
     h += t.nShow ? boardTable(t.r.code, t.sub, F) : '<div class="muted" style="padding:4px 12px 8px;font-size:12px">この表のブッキングは すべて非表示です</div>';
   });
   const wrap = $('#b6-board'), st = wrap.scrollTop, sl = wrap.scrollLeft;
-  wrap.innerHTML = h; wrap.scrollTop = st; wrap.scrollLeft = sl;
+  wrap.innerHTML = h; syncColW(wrap); wrap.scrollTop = st; wrap.scrollLeft = sl;
   S.renderPending = false;
   allocLinkPlace();
 }
