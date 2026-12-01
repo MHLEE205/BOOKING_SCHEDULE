@@ -190,8 +190,19 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-pres .pv img{width:100%;height:100%;object-fit:cover}
 .b6-pres .pv.more{background:var(--surface2);color:var(--text2);box-shadow:0 0 0 1.5px var(--border)}
 /* 自由に動かす・大きさを変える (ユーザー 2026-11-27): 見出しを ドラッグ → 浮かぶ窓。右下の角で 大きさ。⇥ で 右の枠に戻す */
-.b6-memo.float{position:fixed;z-index:55;resize:both;min-width:260px;min-height:200px;box-shadow:0 12px 32px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.1)}
+.b6-memo.float{position:fixed;z-index:55;min-width:260px;min-height:200px;box-shadow:0 12px 32px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.1)}
 .b6-memo.float .mp-grip{display:none}
+/* 浮かぶメモ: 上下左右の端・4 つの角で 大きさ (ユーザー 2026-12-01) */
+.b6-memo .ae{position:absolute;z-index:3;display:none}
+.b6-memo.float .ae{display:block}
+.b6-memo .ae[data-ed=n]{top:0;left:14px;right:14px;height:5px;cursor:ns-resize}
+.b6-memo .ae[data-ed=s]{bottom:0;left:14px;right:14px;height:6px;cursor:ns-resize}
+.b6-memo .ae[data-ed=w]{left:0;top:14px;bottom:14px;width:6px;cursor:ew-resize}
+.b6-memo .ae[data-ed=e]{right:0;top:14px;bottom:14px;width:6px;cursor:ew-resize}
+.b6-memo .ae[data-ed=nw]{left:0;top:0;width:14px;height:5px;cursor:nwse-resize}
+.b6-memo .ae[data-ed=ne]{right:0;top:0;width:14px;height:5px;cursor:nesw-resize}
+.b6-memo .ae[data-ed=sw]{left:0;bottom:0;width:14px;height:14px;cursor:nesw-resize}
+.b6-memo .ae[data-ed=se]{right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize}
 .b6-memo .mp-hd{cursor:move;user-select:none}
 .b6-memo .mp-hd select,.b6-memo .mp-hd button{cursor:pointer}
 .mp-dock{display:none}
@@ -941,7 +952,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.06', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.07', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -4429,7 +4440,8 @@ function toggleMemo(open){
   if(S.memoOpen){
     if(!S.memoEd){
       p.innerHTML = '<div class="mp-hd" title="担当・港ごとのメモ帳。全員で共有・自動保存。Excel の範囲やスクショは Ctrl+V で画像として貼れます（Ctrl+Shift+V は文字だけ）。"><span>📝</span><select class="b6-sel" id="mp-sel"></select><button class="mp-x mp-dock" id="mp-dock" title="右の枠に戻す">⇥</button><button class="mp-x" id="mp-x" title="閉じる">✕</button></div>'
-        + '<div class="me-host" id="mp-host"></div><div class="mp-grip" title="ドラッグで幅を変更"></div>';
+        + '<div class="me-host" id="mp-host"></div><div class="mp-grip" title="ドラッグで幅を変更"></div>'
+        + ['n','s','w','e','nw','ne','sw','se'].map(d => '<div class="ae" data-ed="'+d+'" title="ドラッグで大きさを変える"></div>').join('');
       S.memoEd = makeMemoEditor($('#mp-host'), {placeholder:'このメモ帳は空です — 連絡先・注意事項・画像などを自由に'});
       $('#mp-x').addEventListener('click', () => toggleMemo(false));
       $('#mp-sel').addEventListener('change', ev => { S.memoKey = ev.target.value; S.memoPin = true; memoShow(); });
@@ -4471,7 +4483,21 @@ function memoFloatInit(p){
     const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); memoGeoSave(p); };
     addEventListener('mousemove', mv); addEventListener('mouseup', up);
   });
-  /* 右下の角で 大きさを変えた後 */
+  /* 浮かぶ窓: 上下左右の端・4 つの角で 大きさ */
+  p.querySelectorAll('.ae').forEach(el => el.addEventListener('mousedown', ev => {
+    if(ev.button!==0) return; ev.preventDefault();
+    const d = el.dataset.ed, b0 = p.getBoundingClientRect(), sx = ev.clientX, sy = ev.clientY, MW = 260, MH = 200;
+    const mv = e => {
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if(d.includes('e')) p.style.width = Math.round(Math.min(Math.max(b0.width + dx, MW), innerWidth - b0.left - 2))+'px';
+      if(d.includes('s')) p.style.height = Math.round(Math.min(Math.max(b0.height + dy, MH), innerHeight - b0.top - 2))+'px';
+      if(d.includes('w')){ const x = Math.min(Math.max(b0.left + dx, 0), b0.right - MW); p.style.left = Math.round(x)+'px'; p.style.width = Math.round(b0.right - x)+'px'; }
+      if(d.includes('n')){ const y = Math.min(Math.max(b0.top + dy, 0), b0.bottom - MH); p.style.top = Math.round(y)+'px'; p.style.height = Math.round(b0.bottom - y)+'px'; }
+    };
+    const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); memoGeoSave(p); };
+    addEventListener('mousemove', mv); addEventListener('mouseup', up);
+  }));
+  /* 大きさを変えた後 */
   let tm = null;
   new ResizeObserver(() => { if(!p.classList.contains('float')) return; clearTimeout(tm); tm = setTimeout(() => memoGeoSave(p), 400); }).observe(p);
   IDB.get('memoGeo').then(g => { if(g && g.w) memoFloatSet(p, g); });
