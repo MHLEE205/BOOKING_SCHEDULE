@@ -475,6 +475,10 @@ table.b6-t{font-family:"BIZ UDPGothic","BIZ UDゴシック","Meiryo UI","Yu Goth
 .b6-t td textarea,.b6-t td input,.b6-t td select{width:100%;min-width:90px;background:var(--read);color:var(--text);border:1px solid var(--accent);border-radius:4px;font:inherit;font-size:12px;padding:2px 4px;box-sizing:border-box}
 .b6-t td textarea{resize:vertical;min-height:40px}
 .ob{border:none;background:none;color:var(--text3);cursor:pointer;padding:0 3px;font-size:12px}
+.ob[data-rdrag]{cursor:grab}
+#b6-board tr.rdrop-up>td{box-shadow:inset 0 2px 0 var(--accent)}
+#b6-board tr.rdrop-dn>td{box-shadow:inset 0 -2px 0 var(--accent)}
+#b6-board tr.rdragging{opacity:.45}
 .ob:hover{color:var(--accent)}
 .st{display:flex;gap:4px;align-items:flex-start;min-width:46px}
 .st .tg{cursor:pointer;min-width:30px;min-height:22px;line-height:22px;text-align:center;border-radius:4px;user-select:none}
@@ -920,7 +924,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.92', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.93', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -2102,7 +2106,7 @@ function boardTable(region, list, F){
       if(i===0) h += '<td class="no" rowspan="'+n+'" title="クリックでこのブッキングを選択（航路を表示・Ctrl+C でコピー・Esc で解除）">'
         + (b.deleted ? '' : '<button class="hb" data-hb="1" title="'+(hid ? '再表示する' : 'このブッキングを非表示（自分の画面だけ）')+'">'+(hid ? '+' : '−')+'</button>') + noTxt+'</td>';
       if(i===0) h += '<td class="ops" rowspan="'+n+'"><button class="ob" data-act="bmenu" title="ブッキング操作">≡</button></td>';
-      h += '<td class="ops"><button class="ob" data-act="rmenu" title="Packer 行の操作">⋮</button></td>';
+      h += '<td class="ops"><button class="ob" data-act="rmenu"'+(!b.deleted && !a.deleted && n>1 ? ' draggable="true" data-rdrag="1" title="Packer 行の操作 — ドラッグで 行の順番を変更（同じブッキングの中）"' : ' title="Packer 行の操作"')+'>⋮</button></td>';
       cols.forEach(c => {
         if(c.lv==='B'){
           if(i>0) return;
@@ -4558,6 +4562,15 @@ async function addRow(b){
     cpCompareSoon(b);
     toast('Packer 行を追加しました（Grade・Packer は直上行の値）', 'ok');
   }catch(e){ toast('追加に失敗: '+e.message.slice(0,120), 'danger'); }
+}
+/* Packer 行を ドラッグで 好きな位置へ (同じブッキングの中だけ — ユーザー 2026-12-01)。seq の値の組は そのままで 並びだけ入れ替える (変わった行だけ保存) */
+async function moveRowTo(b, a, target, after){
+  const live = b.rows.filter(x=>!x.deleted); if(!live.includes(a) || !live.includes(target) || a===target) return;
+  const seqs = live.map(x => x.seq||0).sort((x, y) => x - y);
+  if(new Set(seqs).size < seqs.length) seqs.forEach((v, i) => seqs[i] = (seqs[0]||0) + i);   /* 同じ seq があれば 振り直す */
+  const order = live.filter(x => x!==a); order.splice(order.indexOf(target) + (after ? 1 : 0), 0, a);
+  for(let i = 0; i < order.length; i++){ if((order[i].seq||0)!==seqs[i]) await saveAsg(b, order[i], {seq:seqs[i]}, 'seq'); }
+  sortRows(b); renderBoard();
 }
 async function moveRow(b, a, dir){
   const live = b.rows.filter(x=>!x.deleted); const i = live.indexOf(a), o = live[i+dir]; if(!o) return;
@@ -8862,6 +8875,33 @@ function initUI(){
     const mv = ev.target.closest('[data-rmv]'); if(!mv) return;
     ev.stopPropagation(); moveTable(mv.closest('[data-tk]').dataset.tk, +mv.dataset.rmv);
   }, true);
+  /* Packer 行の順番: ⋮ をドラッグ (同じブッキングの中だけ) */
+  { const bd = $('#b6-board'), clr = () => $$('#b6-board tr.rdrop-up, #b6-board tr.rdrop-dn, #b6-board tr.rdragging').forEach(t => t.classList.remove('rdrop-up','rdrop-dn','rdragging'));
+    bd.addEventListener('dragstart', ev => {
+      const h = ev.target.closest && ev.target.closest('[data-rdrag]'); if(!h) return;
+      const tr = h.closest('tr'); S.dragRow = {k:tr.dataset.k, a:tr.dataset.a};
+      ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', tr.dataset.a); tr.classList.add('rdragging');
+    });
+    bd.addEventListener('dragover', ev => {
+      const D = S.dragRow; if(!D) return;
+      const tr = ev.target.closest('tr[data-a]'); if(!tr || tr.dataset.k!==D.k) return;
+      ev.preventDefault(); ev.dataTransfer.dropEffect = 'move';
+      const rc = tr.getBoundingClientRect(), dn = ev.clientY > rc.top + rc.height/2;
+      $$('#b6-board tr.rdrop-up, #b6-board tr.rdrop-dn').forEach(t => { if(t!==tr) t.classList.remove('rdrop-up','rdrop-dn'); });
+      if(tr.dataset.a!==D.a){ tr.classList.toggle('rdrop-dn', dn); tr.classList.toggle('rdrop-up', !dn); }
+    });
+    bd.addEventListener('drop', ev => {
+      const D = S.dragRow; if(!D) return;
+      const tr = ev.target.closest('tr[data-a]'); S.dragRow = null;
+      if(!tr || tr.dataset.k!==D.k || tr.dataset.a===D.a){ clr(); return; }
+      ev.preventDefault();
+      const after = tr.classList.contains('rdrop-dn'); clr();
+      const b = S.bk.get(D.k); if(!b) return;
+      const a = b.rows.find(x => x.id===D.a), t = b.rows.find(x => x.id===tr.dataset.a);
+      if(a && t) moveRowTo(b, a, t, after);
+    });
+    bd.addEventListener('dragend', () => { S.dragRow = null; clr(); });
+  }
   /* 地域の順番: 港の行で地域のかたまりをドラッグ */
   const fl = $('#b6-filter');
   fl.addEventListener('dragstart', ev => {
