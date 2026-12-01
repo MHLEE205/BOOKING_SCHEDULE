@@ -632,7 +632,7 @@ details.rp summary{cursor:pointer;font-size:12.5px}
         <div class="b6-sum" id="b6-sum"></div>
         <button class="b6-btn sm" id="b6-zoom" hidden title="表の拡大・縮小 (Ctrl + マウスホイール) — クリックで 100% に戻す (Ctrl + 0)">🔍 100%</button>
         <span class="muted" style="font-size:10.5px;white-space:nowrap" title="見出しの C = COMPASS に入力する列。オレンジ = COMPASS と比べる（違うとセルにオレンジの枠）・灰色 = 入力の時だけ（比べない）"><span style="display:inline-block;padding:0 3px;border-radius:3px;font-size:8.5px;font-weight:700;color:#f08c00;border:1px solid color-mix(in srgb,#f08c00 45%,transparent);background:color-mix(in srgb,#f08c00 22%,transparent)">C</span> = COMPASS と比べる列</span>
-        <span class="muted b6-sync" id="b6-sync" title="20秒ごとに自動更新。セルを右クリック → 文字色・サイズ・ハイライト"></span>
+        <span class="muted b6-sync" id="b6-sync" title="5秒ごとに自動更新。セルを右クリック → 文字色・サイズ・ハイライト"></span>
         <button class="b6-btn sm" id="b6-resort" title="Cut・ETD を変えた行は、押すまで元の位置に置いています">↕ 並べ替える</button>
         <button class="b6-btn sm" id="b6-cols" title="表示する列を選ぶ（COMPASS に入れる列は いつも表示）">☰ 列</button>
         <button class="b6-btn sm" id="f-reload" title="今すぐ読み直す">⟳</button>
@@ -952,14 +952,14 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.08', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.09', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
   ES_BOOK:'leenai_b06_bookings',    LN_BOOK:'leenai_b06_booking',    PK_BOOK:'leenai_b06_bookingid',
   ES_ASG: 'leenai_b06_assignments', LN_ASG: 'leenai_b06_assignment', PK_ASG: 'leenai_b06_assignmentid',
   ES_B05: 'leenai_b05_drayschedules', LN_B05:'leenai_b05_drayschedule',   /* 読み取り専用 */
-  REFRESH_MS: 20000,
+  REFRESH_MS: 5000,
   COMPASS_FRESH_MS: 60000,   /* COMPASS の一覧 (販売・購買・残・契約) — 読んでからこれを過ぎたら 入力画面を開く時に読み直す */
   IDB: 'leenai_b06_v1',
   DEMO: new URLSearchParams(location.search).get('demo') === '1',
@@ -1612,7 +1612,7 @@ function resortNow(quiet){
   if(!quiet) renderBoard();
 }
 function fxClass(lv, id, k){ const v = S.cellFx[lv+'|'+id+'|'+k]; return (v ? ' '+v : '') + (remoteOf(lv, id, k) ? ' rfx' : ''); }
-/* ══════════ 他の人が変更したセル (Excel の共同編集の表示のように) — 20 秒の自動更新で値を比べて、1 分間 紫の枠 + 名前 ══════════ */
+/* ══════════ 他の人が変更したセル (Excel の共同編集の表示のように) — 5 秒の自動更新で値を比べて、1 分間 紫の枠 + 名前 ══════════ */
 const REMOTE_MS = 60*1000;   /* 2026-11-12 ユーザー: 30 分 → 20 秒 / 2026-11-27: 1 分 */
 /* 原文・付随の列は画面の列に読み替える */
 const REMOTE_COL = {approval_raw:'approval', cy_note:'cyopen', etd_note:'etd', eta_note:'eta', slots:'qty_raw', totalhon:'qty_raw', datefrom:'qty_raw', dateto:'qty_raw', parse:'qty_raw', pol:'port'};
@@ -2932,9 +2932,9 @@ async function openBkHist(b){
   const sel = $('#b6-hist-f');
   if(sel) sel.addEventListener('change', () => { $('#b6-hist-t').innerHTML = tbl(sel.value); });
 }
-function updSync(){ $('#b6-sync').textContent = (S.lastSync ? '✔ 同期 '+new Date(S.lastSync).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'（'+S.store.name+'）' : '') + (S.cmpInfo ? ' · '+S.cmpInfo : ''); $('#b6-sync').title = '20秒ごとに自動更新。セルを右クリック → 文字色・サイズ・ハイライト' + (S.cmpErr ? '\nCOMPASS 比較のエラー: '+S.cmpErr : ''); }
+function updSync(){ $('#b6-sync').textContent = (S.lastSync ? '✔ 同期 '+new Date(S.lastSync).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'（'+S.store.name+'）' : '') + (S.cmpInfo ? ' · '+S.cmpInfo : ''); $('#b6-sync').title = '5秒ごとに自動更新。セルを右クリック → 文字色・サイズ・ハイライト' + (S.cmpErr ? '\nCOMPASS 比較のエラー: '+S.cmpErr : ''); }
 
-/* ── 20 秒自動更新 (modifiedon 基準・編集中のセルは上書きしない・非表示タブでは停止) ── */
+/* ── 5 秒自動更新 (modifiedon 基準・編集中のセルは上書きしない・非表示タブでは停止) ── */
 async function refreshTick(){
   if(document.hidden || !S.ready || S.refreshing) return;
   S.refreshing = true;
@@ -9303,7 +9303,7 @@ function startDemo(){
     if(!vis.length) return;
     const b = vis[0];
     S.store.simulateOther(b.bookkey);
-    toast('「'+bkLabel(b)+'」(表の先頭) を他の人が更新しました。20 秒以内にこの行を編集すると 412 → 再読込になります', 'info');
+    toast('「'+bkLabel(b)+'」(表の先頭) を他の人が更新しました。5 秒以内にこの行を編集すると 412 → 再読込になります', 'info');
   });
   initUI();
   restorePrefs().then(loadBoard).then(fillDatalists).then(restoreMemo).then(applyStaffPin);
