@@ -927,7 +927,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.02', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.03', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -2152,6 +2152,9 @@ function boardTable(region, list, F){
     const hid = isHidBk(b); if(hid && !S.showHid) return;
     const merged = {};
     span.forEach(k => { merged[k] = n>1 && rows.slice(1).every(a => blank(a[k])); });
+    /* 通関依頼は 1 ブッキングに 1 業者 — いつも 1 つのセルに (値のある行を使う。ユーザー 2026-12-01) */
+    const cuRow = rows.find(a => !a.deleted && !blank(a.customs)) || rows.find(a => !a.deleted) || rows[0];
+    if(span.includes('customs') && n>1) merged.customs = true;
     rows.forEach((a, i) => {
       const cls = [i===0?'bk-first':'', (b.deleted||a.deleted)?'del':'', S.hl===b.bookkey?'hl':'', S.selBk===b.bookkey?'bsel':'', i===n-1?'bk-last':'', isHidBk(b)?'bk-hid':'', S.keepOrder && S.keepOrder.moved.has(b.bookkey)?'moved':''].join(' ');
       h += '<tr class="'+cls+'" data-k="'+esc(b.bookkey)+'" data-a="'+esc(a.id)+'">';
@@ -2165,7 +2168,8 @@ function boardTable(region, list, F){
           h += '<td rowspan="'+n+'" class="ed'+(c.dt?' dt':'')+(c.k==='bkgno' && b.compass_status==='SENT' && !(cpCmpOf(b) || {}).gone ? ' cp-sent' : '')+(c.k==='approval' && apYellow(b) ? ' ap-y' : '')+fmtCls(b,c.k,b)+fxClass('B',b.id,c.k)+cselCls('B',b.id,c.k)+'" data-lv="B" data-f="'+c.k+'"'+cpCellAttr(b,c.k)+'>'+remoteTag('B',b.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+'</td>';
         } else if(merged[c.k]){
           if(i>0) return;
-          h += '<td rowspan="'+n+'" class="ed'+fmtCls(rows[0],c.k,b)+fxClass('A',rows[0].id,c.k)+cselCls('A',rows[0].id,c.k)+'" data-lv="A" data-aid="'+esc(rows[0].id)+'" data-f="'+c.k+'"'+(cpCellAttr(b,c.k) || ' title="結合表示 (1 行目の値)"')+'>'+remoteTag('A',rows[0].id,c.k)+cellHtml(c,b,rows[0])+memoDeco(c,b,rows[0])+'</td>';
+          const r0 = c.k==='customs' ? cuRow : rows[0];
+          h += '<td rowspan="'+n+'" class="ed'+fmtCls(r0,c.k,b)+fxClass('A',r0.id,c.k)+cselCls('A',r0.id,c.k)+'" data-lv="A" data-aid="'+esc(r0.id)+'" data-f="'+c.k+'"'+(cpCellAttr(b,c.k) || (c.k==='customs' ? ' title="通関依頼は 1 ブッキングに 1 業者"' : ' title="結合表示 (1 行目の値)"'))+'>'+remoteTag('A',r0.id,c.k)+cellHtml(c,b,r0)+memoDeco(c,b,r0)+'</td>';
         } else {
           h += '<td class="ed'+(c.st && c.k!=='customs' ? ' stcell s-'+statusOf(a[c.k]).st : '')+fmtCls(a,c.k,b)+fxClass('A',a.id,c.k)+cselCls('A',a.id,c.k)+'" data-lv="A" data-aid="'+esc(a.id)+'" data-f="'+c.k+'"'+cpCellAttr(b,c.k,a)+'>'+remoteTag('A',a.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+'</td>';
         }
@@ -3046,7 +3050,7 @@ async function saveBooking(b, patch, cellKey){
   }
   renderBoard();
 }
-async function saveAsg(b, a, patch, cellKey){
+async function saveAsg(b, a, patch, cellKey, noSib){
   /* Packer の文字を変えたら COMPASS 購買元も合わせる: 同じ表記の行がつながっていればそれ、なければ空 (違う会社のままにしない) */
   if(S.hasCpk && 'packer' in patch && !('cpacker' in patch) && pkKey(patch.packer)!==pkKey(a.packer)){
     const sib = pkRows(patch.packer).find(x => x.a!==a && cpkOf(x.a));
@@ -3068,6 +3072,8 @@ async function saveAsg(b, a, patch, cellKey){
     const pa = Object.assign({}, a, prev);
     logHist(b, histDiff('A', Object.keys(patch), pa, a, histRowLabel(pa)));
     cpCompareSoon(b);   /* 数量・Packer・Grade・行の削除 → この 1 件だけ COMPASS と比べ直す */
+    /* 通関依頼は 1 ブッキングに 1 業者 — 他の Packer 行に残っている分は消す (ユーザー 2026-12-01) */
+    if('customs' in patch && !noSib) b.rows.filter(x => x!==a && !x.deleted && !blank(x.customs)).forEach(x => saveAsg(b, x, {customs:''}, 'customs', true));
     renderBoard(); return true;
   }catch(e){
     Object.assign(a, prev); a.name = asName(b, a);
