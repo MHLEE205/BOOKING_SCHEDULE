@@ -481,7 +481,7 @@ table.b6-t{font-family:"BIZ UDPGothic","BIZ UDゴシック","Meiryo UI","Yu Goth
 #b6-board tr.rdragging{opacity:.45}
 .ob[data-bdrag]{cursor:grab}
 /* ブッキング全体に色を塗った時も 上下のブッキングの境目が見えるように (ユーザー 2026-12-01) */
-.b6-t tr.bk-first:not(.bsel):has(td[class*="bg-"]) td, .b6-t tr.bk-last:has(td[class*="bg-"]) + tr.bk-first:not(.bsel) td{border-top:2px solid color-mix(in srgb, var(--text) 45%, transparent)}
+.b6-t tr.bk-first:not(.bsel):has(td[class*="bg-"]) td, .b6-t tr.bk-last:has(td[class*="bg-"]) + tr.bk-first:not(.bsel) td{border-top:2px solid color-mix(in srgb, var(--text) 22%, transparent)}
 .ob:hover{color:var(--accent)}
 .st{display:flex;gap:4px;align-items:flex-start;min-width:46px}
 .st .tg{cursor:pointer;min-width:30px;min-height:22px;line-height:22px;text-align:center;border-radius:4px;user-select:none}
@@ -927,7 +927,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.96', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.97', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
