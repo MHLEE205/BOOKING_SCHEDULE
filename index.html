@@ -924,7 +924,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.94', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.95', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -2115,7 +2115,7 @@ function boardTable(region, list, F){
           if(i>0) return;
           h += '<td rowspan="'+n+'" class="ed'+fmtCls(rows[0],c.k,b)+fxClass('A',rows[0].id,c.k)+cselCls('A',rows[0].id,c.k)+'" data-lv="A" data-aid="'+esc(rows[0].id)+'" data-f="'+c.k+'"'+(cpCellAttr(b,c.k) || ' title="結合表示 (1 行目の値)"')+'>'+remoteTag('A',rows[0].id,c.k)+cellHtml(c,b,rows[0])+memoDeco(c,b,rows[0])+'</td>';
         } else {
-          h += '<td class="ed'+(c.st && c.k!=='customs' ? ' stcell s-'+statusOf(a[c.k]).st : '')+fmtCls(a,c.k,b)+fxClass('A',a.id,c.k)+cselCls('A',a.id,c.k)+'" data-lv="A" data-aid="'+esc(a.id)+'" data-f="'+c.k+'"'+cpCellAttr(b,c.k)+'>'+remoteTag('A',a.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+'</td>';
+          h += '<td class="ed'+(c.st && c.k!=='customs' ? ' stcell s-'+statusOf(a[c.k]).st : '')+fmtCls(a,c.k,b)+fxClass('A',a.id,c.k)+cselCls('A',a.id,c.k)+'" data-lv="A" data-aid="'+esc(a.id)+'" data-f="'+c.k+'"'+cpCellAttr(b,c.k,a)+'>'+remoteTag('A',a.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+'</td>';
         }
       });
       h += '</tr>';
@@ -7109,10 +7109,10 @@ function cpDetailRows(b, d, hdCo){
   /* 行の数: Packer ごとに比べられる時は出さない (1 つの Packer を 契約ごとに 2 行に分ける・B-06 で同じ Packer を 2 行に など — ユーザー 2026-11-26) */
   if(live.length!==d.n && !(per && !per.swap) && !later.length) rows.push({k:'packer', dtl:true, label:'Packer 行の数', cp:d.n+' 行', b06:live.length+' 行'});
   /* COMPASS 入力済みのブッキングは 全部の Packer 行が COMPASS 購買元 (緑の英名) につながっているのが正常 (ユーザー 2026-11-25) */
-  if(per && per.unlinked.length) rows.push({k:'packer', sub:'link', dtl:true, label:'Packer の COMPASS 購買元（未連結）', link:per.unlinked,
+  if(per && per.unlinked.length) rows.push({k:'packer', sub:'link', dtl:true, label:'Packer の COMPASS 購買元（未連結）', link:per.unlinked, ids:per.unlinked.map(u => u.a.id),
     cp:per.unlinked.map(u => u.name).join('・'), b06:per.unlinked.map(u => str(u.a.packer).trim()+'（🔗?）').join('・')});
-  if(per && per.swap) rows.push({k:'packer', sub:'swap', dtl:true, label:'Packer（購買元）', cp:per.swap.cp || '（なし）', b06:per.swap.b06 || '（なし）'});
-  if(per) per.forEach(g => { if(Math.round(g.b*100)!==Math.round(g.c*100)) rows.push({k:'qty_raw', sub:cpNorm(g.name), dtl:true, label:'本数（'+g.name+'）', cp:g.c+' 本', b06:g.b+' 本'}); });
+  if(per && per.swap) rows.push({k:'packer', sub:'swap', dtl:true, ids:per.swap.ids, label:'Packer（購買元）', cp:per.swap.cp || '（なし）', b06:per.swap.b06 || '（なし）'});
+  if(per) per.forEach(g => { if(Math.round(g.b*100)!==Math.round(g.c*100)) rows.push({k:'qty_raw', sub:cpNorm(g.name), dtl:true, ids:g.ids, label:'本数（'+g.name+'）', cp:g.c+' 本', b06:g.b+' 本'}); });
   if(Math.round(hon*100)!==Math.round(d.hon*100) && !(per && rows.some(r => r.k==='qty_raw'))) rows.push({k:'qty_raw', dtl:true, label:'本数の合計', cp:d.hon+' 本', b06:hon+' 本'});
   if(d.items && d.items.length){
     const uq = L => Array.from(new Set(L.filter(Boolean))).sort().join(',');   /* 品目は 種類で (同じ品目が 2 行でも 違いにしない) */
@@ -7141,7 +7141,7 @@ function cpPerPacker(live, d, bk){
   const keyOf = x => x ? (x.partyId ? 'id:'+String(x.partyId).toLowerCase() : 'nm:'+cpNorm(x.party)) : '';
   const parties = new Map();   /* key → {names:Set, name, c} */
   for(const r of d.rows){ const x = pOf(r), k = keyOf(x); if(!k || k==='nm:') return null;
-    const g = parties.get(k) || {names:new Set(), items:new Set(), name:str(x.party) || '?', pid:x.partyId || '', pname:str(x.party), c:0, b:0, n:0}; g.c += r.hon; cpNorm(x.party) && g.names.add(cpNorm(x.party));
+    const g = parties.get(k) || {names:new Set(), items:new Set(), name:str(x.party) || '?', pid:x.partyId || '', pname:str(x.party), c:0, b:0, n:0, ids:[]}; g.c += r.hon; cpNorm(x.party) && g.names.add(cpNorm(x.party));
     const si = r.s && I.sale.get(String(r.s).toLowerCase()); [si && si.item, x.item].map(cpNorm).filter(Boolean).forEach(v => g.items.add(v)); parties.set(k, g); }
   const miss = [], linkedMiss = [], unl = [];   /* unl: 緑の英名がない行 (COMPASS 入力済みなら 本当は全部つながっているはず) */
   /* Packer の横の 緑の英名 (COMPASS 購買元につないだもの) があれば それだけで合わせる (ユーザー 2026-11-25)。
@@ -7160,20 +7160,20 @@ function cpPerPacker(live, d, bk){
     return {k:'', lk:false}; };
   /* 同じ Packer の行が 2 つ以上で Grade が違う時は Packer＋Grade で合わせる — COMPASS の明細の品目にない Grade の行は まだ入れていない行 (ユーザー 2026-12-01)。
      どの行の Grade も 品目に合わない時 (名前の書き方の違い) は 前と同じ (Packer だけ) */
-  const gr = a => cpNorm((bk && gradeAs(bk, a.grade)) || gradeCore(a.grade));
+  const gw = a => bk ? gradeWants(bk, a.grade) : [cpNorm(gradeCore(a.grade)), cpNorm(a.grade)].filter(Boolean);
   const rk = new Map(live.map(a => [a, keyOfRow(a)])), notYet = new Set();
   const byK = new Map(); rk.forEach((v, a) => { if(v.k) (byK.get(v.k) || byK.set(v.k, []).get(v.k)).push(a); });
-  byK.forEach((as, k) => { const g = parties.get(k); if(as.length < 2 || !g.items.size || new Set(as.map(gr)).size < 2) return;
-    const ok = as.filter(a => g.items.has(gr(a))); if(ok.length) as.forEach(a => { if(!ok.includes(a)) notYet.add(a); }); });
+  byK.forEach((as, k) => { const g = parties.get(k); if(as.length < 2 || !g.items.size || new Set(as.map(a => cpNorm(a.grade))).size < 2) return;
+    const ok = as.filter(a => gw(a).some(v => g.items.has(v))); if(ok.length) as.forEach(a => { if(!ok.includes(a)) notYet.add(a); }); });
   live.forEach(a => { const v = rk.get(a), c = cpkOf(a);
     if(notYet.has(a)) return;
     if(c){
       const o = S.cpkName && S.cpkName.get(c.id), k = v.k;
-      if(k){ const g = parties.get(k); g.b += honOf(a); g.n++; if(g.n===1) g.name = str((o && o.name) || c.name || a.packer).trim() || g.name; } else linkedMiss.push(a);
+      if(k){ const g = parties.get(k); g.b += honOf(a); g.n++; g.ids.push(a.id); if(g.n===1) g.name = str((o && o.name) || c.name || a.packer).trim() || g.name; } else linkedMiss.push(a);
       return;
     }
     const k = v.k;
-    if(k){ const g = parties.get(k); g.b += honOf(a); g.n++; unl.push({a:a, g:g}); } else miss.push(a); });
+    if(k){ const g = parties.get(k); g.b += honOf(a); g.n++; g.ids.push(a.id); unl.push({a:a, g:g}); } else miss.push(a); });
   /* つながらない行 ↔ 行のない購買元: 名前が似ていれば (フジ ↔ FUJI・かなのローマ字も) 同じ購買元。
      似ていないものは「Packer が違う」(FUJI → MATEC のように 本数・行数が同じでも 出す — ユーザー 2026-11-25) */
   const empty = Array.from(parties.values()).filter(g => !g.n), left = linkedMiss.concat(Array.from(notYet));
@@ -7183,7 +7183,7 @@ function cpPerPacker(live, d, bk){
     const aliases = Array.from(new Set(al.map(cpNorm).filter(Boolean)));
     let best = null, bs = 0;
     empty.filter(g => !g.n).forEach(g => { const m = cpMatch([{id:'g', name:g.name, alt:Array.from(g.names)}], aliases); const sc = m[0] ? m[0].s : 0; if(sc > bs){ bs = sc; best = g; } });
-    if(best && bs >= 50){ best.b += honOf(a); best.n++; unl.push({a:a, g:best}); } else left.push(a);
+    if(best && bs >= 50){ best.b += honOf(a); best.n++; best.ids.push(a.id); unl.push({a:a, g:best}); } else left.push(a);
   });
   const out = Array.from(parties.values()).filter(g => g.n);   /* 本数を比べるのは つながった購買元だけ */
   const gone = empty.filter(g => !g.n);
@@ -7193,7 +7193,7 @@ function cpPerPacker(live, d, bk){
   out.unlinked = unl.filter(u => u.g.pid).map(u => ({a:u.a, id:u.g.pid, name:u.g.pname}));
   out.unlinkedNo = unl.filter(u => !u.g.pid).map(u => u.a).concat(left.filter(a => !cpkOf(a)));
   if(left.length && !gone.length) out.later = left;   /* COMPASS にまだ入れていない Packer (一部だけ入力 — ユーザー 2026-11-30) */
-  else if(left.length || gone.length) out.swap = {cp:gone.map(g => g.name+' '+g.c+' 本').join('・'), b06:left.map(a => pkName(a)+' '+honOf(a)+' 本').join('・')};
+  else if(left.length || gone.length) out.swap = {ids:left.map(a => a.id), cp:gone.map(g => g.name+' '+g.c+' 本').join('・'), b06:left.map(a => pkName(a)+' '+honOf(a)+' 本').join('・')};
   return out;
 }
 /* 比べる画面の 横並び表: B-06 の Packer 行 ⇄ COMPASS の明細 を 購買元・品目・本数 で組にする (ユーザー 2026-11-25 — 何が違うか 一目で) */
@@ -7318,9 +7318,10 @@ async function cpCompareOne(b){
 const cpCmpOf = b => (b.compass_status==='SENT' && S.cpCmp && S.cpCmp[b.bookkey]) || null;
 const cpDiffN = b => { const o = cpCmpOf(b); return o && o.rows ? o.rows.filter(r => !r.soft && !r.okd).length : 0; };
 /* セルの印: その列が COMPASS と違う時 */
-function cpCellAttr(b, k){
+function cpCellAttr(b, k, a){
   const o = cpCmpOf(b); if(!o || !o.rows) return '';
-  const rs = o.rows.filter(r => r.k===k && !r.soft && !r.okd); if(!rs.length) return '';
+  /* Packer 行のセルは その行に関係する違いだけ (正しく合っている行に オレンジの枠を出さない — ユーザー 2026-12-01) */
+  const rs = o.rows.filter(r => r.k===k && !r.soft && !r.okd && (!a || !r.ids || r.ids.includes(a.id))); if(!rs.length) return '';
   return ' data-cpdiff="1" title="'+esc(rs.map(r => 'COMPASS と違います — '+r.label+'\nCOMPASS: '+(r.cp || '（空）')+'\nB-06: '+(r.b06 || '（空）')+(r.tip ? '\n'+r.tip : '')).join('\n'))+'"';
 }
 function compassGoneInfo(b){
