@@ -543,7 +543,7 @@ td:hover .st .pe{opacity:1}
 .b6-modal h3 .x{cursor:pointer}
 .b6-modal.drag{box-shadow:0 16px 50px rgba(0,0,0,.45)}
 .b6-modal h3 .x{margin-left:auto}
-.b6-modal .bd{padding:12px 16px;max-height:70vh;overflow:auto;font-size:13px}
+.b6-modal .bd{padding:12px 16px;max-height:calc(70vh / var(--mz,1));overflow:auto;font-size:13px}
 .b6-modal .ft{padding:10px 16px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end}
 table.b6-s{border-collapse:collapse;font-size:12px;width:100%}
 .b6-s th,.b6-s td{border:1px solid var(--border);padding:3px 6px;text-align:left;vertical-align:top}
@@ -927,7 +927,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.00', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.01', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1893,6 +1893,11 @@ function allocBoot(zoomOnly){
       Object.defineProperty(w.LEENAI, 'user', {configurable:true, get:() => LEENAI.user});
     }catch(e){ console.warn('割り当て: ログインを渡せません', e); }
   }
+  /* 割り当ての中で Ctrl + マウスホイール = 割り当てだけ 大きく・小さく (ユーザー 2026-12-01) */
+  if(!d.__b6wz){ d.__b6wz = true;
+    d.addEventListener('wheel', ev => { if(!ev.ctrlKey) return; ev.preventDefault(); allocZoom(ev.deltaY < 0 ? 0.05 : -0.05); }, {passive:false});
+    d.addEventListener('keydown', ev => { if((ev.ctrlKey || ev.metaKey) && ev.key==='0'){ ev.preventDefault(); allocPref('z', '0.8'); allocZoom(0); } });
+  }
   const sp = d.getElementById('ln-splash'); if(sp) sp.style.display = 'none';
   d.getElementById('app').style.display = '';
   if(!d.getElementById('b6-al-css')){
@@ -2045,6 +2050,7 @@ function allocOpen(){
     const kick = () => { tries = 0; const t = setInterval(() => { if(allocBoot() || ++tries > 100) clearInterval(t); }, 200); };
     fr.addEventListener('load', kick);
     fr.src = ALLOC_URL;
+    p.addEventListener('wheel', ev => { if(!ev.ctrlKey) return; ev.preventDefault(); allocZoom(ev.deltaY < 0 ? 0.05 : -0.05); }, {passive:false});
     p.querySelector('.ah').addEventListener('click', ev => {
       const b = ev.target.closest('button'); if(!b) return;
       if(b.dataset.az) allocZoom(+b.dataset.az);
@@ -4458,7 +4464,7 @@ function openCellMemo(b, a, k){
 }
 /* メモの小窓 (ブッキングメモ・セルメモ共通) */
 function openMemoModal(title, path, placeholder, onSaved){
-  const m = modal(title, '<div class="me-host" id="bm-host" style="min-height:260px"></div><div class="muted" style="font-size:11.5px;margin-top:6px">自動保存・全員で共有。空にすると削除されます。</div>', [{label:'閉じる', fn:c=>c()}], true);
+  const m = modal(title, '<div class="me-host" id="bm-host" style="min-height:260px"></div><div class="muted" style="font-size:11.5px;margin-top:6px">自動保存・全員で共有。空にすると削除されます。</div>', [{label:'閉じる', fn:c=>c()}], true, true);
   const ed = makeMemoEditor($('#bm-host', m.el), {deleteWhenEmpty:true, placeholder:placeholder, onSaved:(p, has, html) => onSaved(has, html)});
   ed.load(path);
   m.el.addEventListener('mousedown', () => ed.flush(), true);   /* 閉じる直前に入力途中の内容を保存 */
@@ -4686,12 +4692,14 @@ async function addBooking(){
 }
 
 /* ── モーダル ── */
-function modal(title, bodyHtml, buttons, wide){
+function mzOf(box){ return +box.style.zoom || 1; }
+function modal(title, bodyHtml, buttons, wide, sticky){
   const bg = document.createElement('div'); bg.className = 'b6-modal-bg';
   bg.innerHTML = '<div class="b6-modal'+(wide?' wide':'')+'"><h3>'+title+'<button class="b6-btn sm x">✕</button></h3><div class="bd">'+bodyHtml+'</div><div class="ft"></div></div>';
   const close = () => bg.remove();
   bg.querySelector('.x').addEventListener('click', close);
-  bg.addEventListener('mousedown', ev => { if(ev.target===bg) close(); });
+  /* sticky = 外側を押しても閉じない (✕・閉じる だけ) — メモ (ユーザー 2026-12-01) */
+  if(!sticky) bg.addEventListener('mousedown', ev => { if(ev.target===bg) close(); });
   const ft = bg.querySelector('.ft');
   (buttons||[]).forEach(bt => { const e=document.createElement('button'); e.className='b6-btn'+(bt.pri?' pri':''); e.textContent=bt.label; e.addEventListener('click', ()=>bt.fn(close)); ft.appendChild(e); });
   if(!(buttons||[]).length) ft.style.display = 'none';
@@ -4708,12 +4716,25 @@ function modal(title, bodyHtml, buttons, wide){
       const W = window.innerWidth, H = window.innerHeight;
       dx = Math.min(W - 60 - bx, Math.max(60 - bx - r0.width, e.clientX - sx));
       dy = Math.min(H - 40 - by, Math.max(-by, e.clientY - sy));
-      box.style.transform = 'translate('+dx+'px,'+dy+'px)';
+      box.style.transform = 'translate('+dx/mzOf(box)+'px,'+dy/mzOf(box)+'px)';
     };
     const up = () => { hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up); box.classList.remove('drag'); };
     hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
   });
   hd.addEventListener('dblclick', ev => { if(ev.target.closest('button')) return; dx = dy = 0; box.style.transform = ''; });
+  /* Ctrl + マウスホイール = この窓だけ 大きく・小さく (B-06 の画面全体は変えない — ユーザー 2026-12-01)。大きさは 次に開く窓にも */
+  const setMz = z => {
+    z = Math.round(Math.max(0.6, Math.min(2, z)) * 20) / 20;
+    box.style.zoom = z; box.style.setProperty('--mz', z);
+    if(dx || dy) box.style.transform = 'translate('+dx/z+'px,'+dy/z+'px)';
+    try{ localStorage.setItem('b6_mz', String(z)); }catch(e){}
+  };
+  bg.addEventListener('wheel', ev => {
+    if(!ev.ctrlKey) return;
+    ev.preventDefault(); setMz(mzOf(box) + (ev.deltaY < 0 ? 0.1 : -0.1));
+  }, {passive:false});
+  bg.addEventListener('keydown', ev => { if((ev.ctrlKey || ev.metaKey) && ev.key==='0'){ ev.preventDefault(); setMz(1); } });
+  { let z0 = 1; try{ z0 = +localStorage.getItem('b6_mz') || 1; }catch(e){} if(z0!==1){ box.style.zoom = z0; box.style.setProperty('--mz', z0); } }
   document.body.appendChild(bg);
   return {el:bg, close:close, body:bg.querySelector('.bd')};
 }
