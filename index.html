@@ -952,7 +952,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.10', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.11', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5298,7 +5298,18 @@ const DvCompass = {
        渡し条件は 明細で選び直せる (購買アイテムは 港 でも 明細は 店頭) ので 明細の方を出す */
     const plC = cpCol(D, /営業所/), incC = D.cols.find(c => /_incoterms$/i.test(c.col)) || cpCol(D, /渡し条件|受渡/);
     const fcol = c => c ? (c.rel ? '_'+c.col+'_value' : c.col) : null, fv = (r, c) => { const k = fcol(c); return k ? str(r[k+'@OData.Community.Display.V1.FormattedValue'] || (c.rel ? '' : r[k])).trim() : ''; };
-    if(!this._dsLog){ this._dsLog = 1; console.info('COMPASS 明細: 営業所 =', plC && plC.col, '/ 渡し条件 =', incC && incC.col); }
+    if(!this._dsLog){ this._dsLog = 1; console.info('COMPASS 明細: 営業所 =', plC && plC.col, '/ 渡し条件 =', incC && incC.col);
+      /* 調べる用 (読み取りのみ): 明細の列の一覧 と、明細・ブッキングを指す ほかのテーブルで 営業所・渡し条件・作業日 らしい列 */
+      (async () => { try{
+        console.info('COMPASS 明細 列一覧: '+D.entity.LogicalName+'\n'+D.cols.map(c => c.col+' | '+c.label+' | '+c.type+(c.rel ? ' → '+c.rel.target : '')).join('\n'));
+        const re = /営業所|渡し|受渡|作業日|運送|plant|incoterm/i, out = [];
+        for(const ent of [D.entity.LogicalName, M.entity.LogicalName]){
+          const r2 = await dvGet("EntityDefinitions(LogicalName='"+ent+"')/OneToManyRelationships?$select=ReferencingEntity,ReferencingAttribute");
+          for(const x of (r2.value || [])){ if(/^(systemuser|team|annotation|activity|post|sync|bulk|principal|mailbox|queue|process|asyncoperation|duplicate)/i.test(x.ReferencingEntity)) continue;
+            try{ const E2 = await cpEntMeta(x.ReferencingEntity), hit = E2.cols.filter(c => re.test(c.label+' '+c.col));
+              if(hit.length) out.push(ent+' ← '+x.ReferencingEntity+' ('+x.ReferencingAttribute+'): '+hit.map(c => c.col+'「'+c.label+'」'+(c.rel ? '→'+c.rel.target : '')).join(', ')); }catch(e){} } }
+        console.info('COMPASS 明細 さがす: \n'+(out.join('\n') || '（見つかりません）'));
+      }catch(e){ console.warn('COMPASS 明細 さがす: 失敗', e); } })(); }
     const sel = [bk, 'createdon'].concat(hon ? [hon.col] : [], item ? ['_'+item.col+'_value'] : [], sL ? ['_'+sL.col+'_value'] : [], pL ? ['_'+pL.col+'_value'] : [], [fcol(plC), fcol(incC)].filter(Boolean)).join(',');
     const out = new Map();
     ids = ids.map(x => String(x).toLowerCase());
