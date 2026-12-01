@@ -285,6 +285,8 @@ tr.hist-new td{background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .cpco{font-size:8px;line-height:1.2;color:#51cf66;white-space:nowrap;font-weight:400}
 [data-theme="light"] .cpco{color:#2f9e44}   /* 契約番号: 港の札 (OKINAWA など) と同じ緑 — ユーザー 2026-11-19 */
 .cpco.r{text-align:right}
+.cpinc{display:inline-block;font-size:9px;line-height:1.2;padding:0 4px;margin-right:4px;border-radius:3px;font-weight:700;color:#fff;background:#0f766e;vertical-align:1px}
+.cpinc.ten{background:#9333ea}   /* 渡し条件: 港 = 青緑・店頭 = 紫 (ユーザー 2026-12-01) */
 /* 見出しの「C」= COMPASS に入力する列 (塗り = 比べる / 枠だけ = 入力の時だけ) */
 .b6-t th .cpm{display:inline-block;margin-left:3px;padding:0 3px;border-radius:3px;font-size:8.5px;line-height:1.35;font-weight:700;vertical-align:1px;cursor:help;
   background:color-mix(in srgb,#f08c00 22%,transparent);color:#f08c00;border:1px solid color-mix(in srgb,#f08c00 45%,transparent)}
@@ -918,7 +920,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.90', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.91', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1614,7 +1616,8 @@ function cpContracts(b){
     const txt = cs.length > 1 && hasN ? cs.map(([c, n]) => c+' '+n+'本').join('・') : cs.map(([c]) => c).join('・');
     const cT = hasN ? cs.reduce((t, [, n]) => t + n, 0) : null, bT = sumB.get(rs.map(r => d.rows.indexOf(r)).join(','));
     const bad = cT != null && bT != null && Math.round(cT*100)!==Math.round(bT*100);
-    purch.set(k, {txt:txt, bad:bad, tip:'COMPASS の購買契約'+(cT != null ? ' — COMPASS '+cT+' 本 / B-06 '+bT+' 本'+(bad ? '（違います）' : '') : '')}); });
+    const inc = Array.from(new Set(rs.map(r => { const x = r.p && I.purch.get(String(r.p).toLowerCase()); return x ? str(x.inc).trim() : ''; }).filter(Boolean)));
+    purch.set(k, {txt:txt, bad:bad, inc:inc, tip:'COMPASS の購買契約'+(inc.length ? '（渡し条件: '+inc.join('・')+'）' : '')+(cT != null ? ' — COMPASS '+cT+' 本 / B-06 '+bT+' 本'+(bad ? '（違います）' : '') : '')}); });
   const v = {sale:sale, purch:purch};
   b._co = {d:d, I:I, sig:sig, v:v};
   return v;
@@ -1692,7 +1695,7 @@ function cellHtml(col, b, a){
     const co = cpContracts(b), pc = co && co.purch.get(a.id);
     const lr = b.compass_status==='SENT' ? ((cpCmpOf(b) || {}).rows || []).find(r => r.sub==='later') : null;
     if(lr && lr.ids && lr.ids.includes(a.id)) return '<div class="pkc">'+h+'</div><div class="cpco r nin" title="この Packer は COMPASS にまだ入力していません — 決まったら Booking no. の「COMPASS一部」→ 変更入力 で追加">COMPASS未入力</div>';
-    return '<div class="pkc">'+h+'</div>' + (pc ? '<div class="cpco r'+(pc.bad ? ' bad' : '')+'" title="'+esc(pc.tip)+'">'+esc(pc.txt)+(pc.bad ? ' ⚠' : '')+'</div>' : '');
+    return '<div class="pkc">'+h+'</div>' + (pc ? '<div class="cpco r'+(pc.bad ? ' bad' : '')+'" title="'+esc(pc.tip)+'">'+(pc.inc || []).map(v => '<span class="cpinc'+(/店頭/.test(v) ? ' ten' : '')+'">'+esc(v)+'</span>').join('')+esc(pc.txt)+(pc.bad ? ' ⚠' : '')+'</div>' : '');
   }
   if(col.st && col.k==='customs'){
     /* 通関依頼 = □ 業者に連絡したか (手で ✔) + 乙仲の名前 (押すと選択リスト) — 別々に (ユーザー 2026-11-25) */
@@ -5287,7 +5290,8 @@ function cpCol(E, re, kind){
 async function cpLoadItems(target, onlyRemain){
   const E = await cpEntMeta(target);
   const C = {item:cpCol(E, /品目/, 'lk') || cpCol(E, /品目/, 'txt'), co:cpCol(E, /CO\b|CO$|契約/i, 'lk'), party:cpCol(E, /販売先|購買元|仕入/, 'lk'),
-    remain:cpCol(E, /残/, 'num'), alloc:cpCol(E, /割当/, 'num'), wt:cpCol(E, /重量/, 'num'), hon:cpCol(E, /本数/, 'num'), unit:cpCol(E, /unit|単価/i, 'num'), note:cpCol(E, /備考/, 'txt') || cpCol(E, /積み地/, 'txt'), tol:cpCol(E, /Tolerance|許容/i)};
+    remain:cpCol(E, /残/, 'num'), alloc:cpCol(E, /割当/, 'num'), wt:cpCol(E, /重量/, 'num'), hon:cpCol(E, /本数/, 'num'), unit:cpCol(E, /unit|単価/i, 'num'), note:cpCol(E, /備考/, 'txt') || cpCol(E, /積み地/, 'txt'), tol:cpCol(E, /Tolerance|許容/i),
+    inc:E.cols.find(c => /_incoterms$/i.test(c.col)) || cpCol(E, /渡し条件|受渡/)};   /* 渡し条件 (港 / 店頭) — 購買アイテム cr49f_incoterms */
   const pid = E.entity.PrimaryIdAttribute, pn = E.entity.PrimaryNameAttribute;
   const sc = c => c ? (c.rel ? '_'+c.col+'_value' : c.col) : null;
   const base = E.entity.EntitySetName+'?$select='+Array.from(new Set([pid, pn].concat(Object.values(C).map(sc)).filter(Boolean))).join(',');
@@ -5302,7 +5306,7 @@ async function cpLoadItems(target, onlyRemain){
   const N = (r, c) => c && r[c.col]!=null ? +r[c.col] : null;
   const items = rows.map(r => ({id:r[pid], name:str(r[pn]), item:F(r, C.item, 'item'), itemId:C.item && C.item.rel ? r['_'+C.item.col+'_value'] || null : null,
     co:F(r, C.co, 'co'), coId:C.co ? r['_'+C.co.col+'_value'] || null : null,
-    party:F(r, C.party, 'party'), partyId:C.party && C.party.rel ? r['_'+C.party.col+'_value'] || null : null, remain:N(r, C.remain), alloc:N(r, C.alloc), wt:N(r, C.wt), hon:N(r, C.hon), unit:F(r, C.unit), note:F(r, C.note), tol:F(r, C.tol)}));
+    party:F(r, C.party, 'party'), partyId:C.party && C.party.rel ? r['_'+C.party.col+'_value'] || null : null, remain:N(r, C.remain), alloc:N(r, C.alloc), wt:N(r, C.wt), hon:N(r, C.hon), unit:F(r, C.unit), note:F(r, C.note), tol:F(r, C.tol), inc:F(r, C.inc, 'inc')}));
   /* 残の列がない時は 重量 − 割当量 */
   if(!C.remain && C.wt && C.alloc){ items.forEach(x => { if(x.wt!=null) x.remain = Math.round((x.wt - (x.alloc||0))*100)/100; }); C.remain = {label:C.wt.label+'−'+C.alloc.label, col:'calc', calc:true}; }
   /* 販売先・購買元がアイテムになく、契約 (CO) の方にある時は契約から引く */
@@ -5382,7 +5386,7 @@ function makeMemCompass(){
     party:opts.demo_buyer.list.find(x => x.id===co.parent).name, remain:[55, 120, 0][k], alloc:[1445, 380, 500][k], wt:[1500, 500, 500][k], unit:'$192', note:'', tol:'+-10%'})));
   const purItems = [['OCC','SAMPLE','LR-2610SA1',23],['OCC','SAMPLE','LR-2611SA1',69],['ONP','SAMPLE','LR-2611SA2',46],['OCC','TEST','LR-2611TE1',92],
     ['MIX','TEST','LR-2611TE2',23],['OCC','デモ再生','LR-2611DS1',46],['SOP','デモ再生','LR-2611DS2',23],['OCC','みほん商事','LR-2611MH1',10],['ONP','レイ紙材','LR-2611RE1',115]]
-    .map(([it, p, co, r]) => ({id:uuid(), name:String(pid++), item:it, co:co, coId:co, party:p, partyId:'PK-'+p, remain:r, alloc:0, wt:r, unit:'¥15.0', note:'', hon:Math.ceil(r/23)+1, allocHon:1, remainHon:Math.ceil(r/23)}));
+    .map(([it, p, co, r]) => ({id:uuid(), name:String(pid++), item:it, co:co, coId:co, party:p, partyId:'PK-'+p, remain:r, alloc:0, wt:r, unit:'¥15.0', note:'', inc:pid % 2 ? '港' : '店頭', hon:Math.ceil(r/23)+1, allocHon:1, remainHon:Math.ceil(r/23)}));
   const dcol = (col, label) => ({col:col, label:label});
   const dtl = {ent:'cr49f_booking_detail', set:'cr49f_booking_details',
     cols:{sale:Object.assign(dcol('cr49f_sale_contract_detail_id','販売CO明細'), {rel:{target:'demo_sale_item'}}), purch:Object.assign(dcol('cr49f_purchase_contract_detail_id','購買CO明細'), {rel:{target:'demo_pur_item'}}),
