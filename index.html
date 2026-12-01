@@ -79,10 +79,24 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 #b6-alloc .ah button{cursor:pointer}
 #b6-alloc.fl{right:auto;bottom:auto;border:2px solid var(--accent);border-radius:8px;box-shadow:0 12px 36px rgba(0,0,0,.28);overflow:hidden}
 #b6-alloc.fl .rz{left:0;width:6px}
-#b6-alloc .rc{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;display:none;background:linear-gradient(135deg,transparent 50%,var(--accent) 50%);opacity:.6;z-index:1}
-#b6-alloc.fl .rc{display:block}
-#b6-alloc .rb{position:absolute;left:16px;right:16px;bottom:0;height:6px;cursor:ns-resize;display:none}
-#b6-alloc.fl .rb{display:block}
+/* 浮かぶ窓: 上下左右の端・4 つの角で 大きさ (矢印のカーソル — ユーザー 2026-12-01) */
+#b6-alloc .ae{position:absolute;z-index:2;display:none}
+#b6-alloc.fl:not(.min) .ae{display:block}
+#b6-alloc.fl .rz{display:none}
+#b6-alloc .ae[data-ed=n]{top:0;left:14px;right:14px;height:5px;cursor:ns-resize}
+#b6-alloc .ae[data-ed=s]{bottom:0;left:14px;right:14px;height:7px;cursor:ns-resize}
+#b6-alloc .ae[data-ed=w]{left:0;top:14px;bottom:14px;width:7px;cursor:ew-resize}
+#b6-alloc .ae[data-ed=e]{right:0;top:14px;bottom:14px;width:7px;cursor:ew-resize}
+#b6-alloc .ae[data-ed=nw]{left:0;top:0;width:14px;height:6px;cursor:nwse-resize}
+#b6-alloc .ae[data-ed=ne]{right:0;top:0;width:14px;height:6px;cursor:nesw-resize}
+#b6-alloc .ae[data-ed=sw]{left:0;bottom:0;width:14px;height:14px;cursor:nesw-resize}
+#b6-alloc .ae[data-ed=se]{right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 50%,var(--accent) 50%);opacity:.6}
+/* 最小化: 見出しだけ残す (閉じないので 中身は そのまま) */
+#b6-alloc.min{height:auto!important}
+#b6-alloc.min:not(.fl){top:auto!important}
+#b6-alloc.min iframe{flex:0 0 0;height:0;visibility:hidden}
+#b6-alloc.min .rz{display:none}
+#b6-alloc.min [data-az],#b6-alloc.min .zm,#b6-alloc.min [data-ar]{display:none}
 #b6-alloc [data-ad]{display:none}
 #b6-alloc.fl [data-ad]{display:inline-block}
 /* セル書式 (右クリック) — 色は明暗どちらのテーマでも読める濃さ */
@@ -927,7 +941,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.03', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.04', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1875,7 +1889,17 @@ function allocFloatRect(){
   return r;
 }
 function allocApplyRect(p, r){ Object.assign(p.style, {left:r.x+'px', top:r.y+'px', width:r.w+'px', height:r.h+'px'}); }
-function allocSaveRect(p){ const b = p.getBoundingClientRect(); allocPref('rect', JSON.stringify({x:Math.round(b.left), y:Math.round(b.top), w:Math.round(b.width), h:Math.round(b.height)})); }
+function allocSaveRect(p){ const b = p.getBoundingClientRect(); let h = Math.round(b.height);
+  if(p.classList.contains('min')){ try{ h = JSON.parse(allocPref('rect') || '{}').h || 620; }catch(e){ h = 620; } }   /* 最小化中に動かしても 高さは元のまま */
+  allocPref('rect', JSON.stringify({x:Math.round(b.left), y:Math.round(b.top), w:Math.round(b.width), h:h})); }
+/* 割り当ての最小化 — 見出しだけにする (閉じて開き直さなくてよいように — ユーザー 2026-12-01) */
+function allocMin(on){
+  const p = $('#b6-alloc'); if(!p) return;
+  p.classList.toggle('min', on);
+  const bt = p.querySelector('[data-am]'); if(bt){ bt.textContent = on ? '▢' : '▁'; bt.title = on ? '元の大きさに戻す' : '最小化（もう一度押すと 元の大きさ）'; }
+  if(!on) allocLayout();
+  allocLinkPlace();
+}
 function allocLayout(){
   const p = $('#b6-alloc'); if(!p) return;
   const fl = allocPref('float')==='1'; p.classList.toggle('fl', fl);
@@ -2055,8 +2079,8 @@ function allocOpen(){
     p = document.createElement('div'); p.id = 'b6-alloc';
     p.innerHTML = '<div class="rz" title="ドラッグで幅を変える (ダブルクリックで元に戻す)"></div>'
       + '<div class="ah"><b>割り当て</b><button data-az="-0.1" title="小さく">−</button><span class="zm"></span><button data-az="0.1" title="大きく">＋</button>'
-      + '<button data-ad="1" title="右に戻す（固定）">⇥</button><button data-ar="1" title="読み直す">↻</button><button data-ao="1" title="CLEARANCE_COMPASS を新しいタブで開く">↗</button><button data-ax="1" title="閉じる">✕</button></div>'
-      + '<iframe title="割り当て"></iframe><div class="rb" title="ドラッグで高さを変える"></div><div class="rc" title="ドラッグで大きさを変える"></div>';
+      + '<button data-am="1" title="最小化（もう一度押すと 元の大きさ）">▁</button><button data-ad="1" title="右に戻す（固定）">⇥</button><button data-ar="1" title="読み直す">↻</button><button data-ax="1" title="閉じる">✕</button></div>'
+      + '<iframe title="割り当て"></iframe>' + ['n','s','w','e','nw','ne','sw','se'].map(d => '<div class="ae" data-ed="'+d+'" title="ドラッグで大きさを変える"></div>').join('');
     document.body.appendChild(p);
     const fr = p.querySelector('iframe');
     let tries = 0;
@@ -2068,8 +2092,8 @@ function allocOpen(){
       const b = ev.target.closest('button'); if(!b) return;
       if(b.dataset.az) allocZoom(+b.dataset.az);
       else if(b.dataset.ar){ try{ fr.contentWindow.location.reload(); }catch(e){ fr.src = ALLOC_URL; } }
-      else if(b.dataset.ao) window.open(ALLOC_URL, '_blank');
       else if(b.dataset.ax) allocClose();
+      else if(b.dataset.am) allocMin(!p.classList.contains('min'));
       else if(b.dataset.ad){ allocPref('float', '0'); allocLayout(); }
     });
     /* 見出しをドラッグ → 自由に移動 (右に固定の時は その場で浮かぶ窓に)。ダブルクリック = 浮かぶ ⇔ 右に固定 */
@@ -2092,15 +2116,18 @@ function allocOpen(){
       });
     });
     ah.addEventListener('dblclick', ev => { if(ev.target.closest('button')) return; allocPref('float', p.classList.contains('fl') ? '0' : '1'); allocLayout(); });
-    /* 浮かぶ窓: 右下の角・下の端で大きさ */
-    const sizer = (el, wOn, hOn) => el.addEventListener('pointerdown', ev => {
-      const b0 = p.getBoundingClientRect(), sx = ev.clientX, sy = ev.clientY;
+    /* 浮かぶ窓: 上下左右の端・4 つの角で 大きさ */
+    p.querySelectorAll('.ae').forEach(el => el.addEventListener('pointerdown', ev => {
+      if(ev.button!==0) return;
+      const d = el.dataset.ed, b0 = p.getBoundingClientRect(), sx = ev.clientX, sy = ev.clientY, MW = 360, MH = 220;
       drag(el, ev, e => {
-        if(wOn) p.style.width = Math.round(Math.min(Math.max(b0.width + e.clientX - sx, 360), innerWidth - b0.left - 4))+'px';
-        if(hOn) p.style.height = Math.round(Math.min(Math.max(b0.height + e.clientY - sy, 220), innerHeight - b0.top - 4))+'px';
+        const dx = e.clientX - sx, dy = e.clientY - sy;
+        if(d.includes('e')) p.style.width = Math.round(Math.min(Math.max(b0.width + dx, MW), innerWidth - b0.left - 4))+'px';
+        if(d.includes('s')) p.style.height = Math.round(Math.min(Math.max(b0.height + dy, MH), innerHeight - b0.top - 4))+'px';
+        if(d.includes('w')){ const x = Math.min(Math.max(b0.left + dx, 0), b0.right - MW); p.style.left = Math.round(x)+'px'; p.style.width = Math.round(b0.right - x)+'px'; }
+        if(d.includes('n')){ const y = Math.min(Math.max(b0.top + dy, 0), b0.bottom - MH); p.style.top = Math.round(y)+'px'; p.style.height = Math.round(b0.bottom - y)+'px'; }
       });
-    });
-    sizer(p.querySelector('.rc'), true, true); sizer(p.querySelector('.rb'), false, true);
+    }));
     /* 左の端をドラッグで幅を変える */
     const rz = p.querySelector('.rz');
     rz.addEventListener('pointerdown', ev => {
@@ -2116,10 +2143,10 @@ function allocOpen(){
     rz.addEventListener('dblclick', () => { try{ localStorage.removeItem(p.classList.contains('fl') ? 'b6_alloc_rect' : 'b6_alloc_w'); }catch(e){} allocLayout(); });
     window.addEventListener('resize', () => { if(p.classList.contains('on')) allocLayout(); });
   }
-  p.classList.add('on'); allocLayout(); allocZoom(0); allocLinkPlace();
+  p.classList.add('on'); if(p.classList.contains('min')) allocMin(false); allocLayout(); allocZoom(0); allocLinkPlace();
 }
 function allocClose(){ const p = $('#b6-alloc'); if(p) p.classList.remove('on'); allocLinkPlace(); }
-function allocToggle(){ const p = $('#b6-alloc'); if(p && p.classList.contains('on')) allocClose(); else allocOpen(); }
+function allocToggle(){ const p = $('#b6-alloc'); if(p && p.classList.contains('on')){ if(p.classList.contains('min')) allocMin(false); else allocClose(); } else allocOpen(); }
 /* 地域の並び順 (人ごとに記憶) — 港の行で地域をドラッグ・表の見出しの ▲▼ で変更 (2026-11-12) */
 function regionsOrdered(){
   const o = S.regionOrder || [];
