@@ -952,7 +952,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.13', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.14', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5177,6 +5177,18 @@ const DvCompass = {
       .sort((x, y) => x.name.localeCompare(y.name, 'ja', {numeric:true}));
     return {set:N.set, parentAttr:pa, nameCol:N.colLabel, portLabel:N.portLabel, list:list};
   },
+  /* 調べる用 (読み取りのみ): コンソールで b6Ci('Booking no.') → そのブッキングの コンテナ情報 の全部の列 (作業・ドレーの「更新」で何が変わるか見る — ユーザー 2026-12-02) */
+  async ciDump(no){
+    const bs = await this.findByBookingNo(no); if(!bs.length){ console.warn('COMPASS にありません:', no); return; }
+    const E = await cpEntMeta('crcf9_container_information'), lab = new Map(E.cols.map(c => [c.col, c.label]));
+    const tidy = r => { const o = {}; Object.keys(r).filter(k => !/^@odata|@Microsoft|@OData\.Community\.Display\.V1\.(Lookup|Attribute)/.test(k)).forEach(k => {
+      const base = k.replace(/@OData\.Community\.Display\.V1\.FormattedValue$/, '').replace(/^_(.*)_value$/, '$1'); o[(lab.get(base) ? lab.get(base)+' ' : '')+k] = r[k]; }); return o; };
+    for(const b of bs){
+      const ci = await dvGetAll(E.entity.EntitySetName+'?$filter='+encodeURIComponent('_crcf9_booking_id_value eq '+b.id));
+      console.info('■ '+no+' / Invoice '+b.inv+' — コンテナ情報 '+ci.length+' 行');
+      ci.forEach((r, i) => console.info('コンテナ情報 '+(i+1), tidy(r)));
+    }
+  },
   async findByBookingNo(no){
     const M = await this.meta(), pid = M.entity.PrimaryIdAttribute;
     const rows = await dvGetAll(COMPASS.ES+'?$select='+pid+',cr49f_booking_no,cr49f_invoice_no,createdon&$filter='+encodeURIComponent('cr49f_booking_no eq '+qk(no))+'&$top=20');
@@ -5524,6 +5536,7 @@ async function cpNameOf(c){
   try{ const N = await cpNames(c.rel.target); return id => { const o = id && N.map.get(id); return o ? o.name : ''; }; }catch(e){ return null; }
 }
 /* 表示名で列を探す — kind: 'lk' 一覧 / 'num' 数値 / 'txt' 文字 */
+window.b6Ci = no => { const C = S.store && S.store.compass; return C && C.ciDump ? C.ciDump(String(no).trim()) : console.warn('COMPASS につながっていません'); };   /* コンソール用 (読み取りのみ) */
 function cpCol(E, re, kind){
   return E.cols.find(c => c.label && re.test(c.label)
     && (kind==='lk' ? !!c.rel : kind==='num' ? DTL_NUM.has(c.type) : kind==='txt' ? (c.type==='String' || c.type==='Memo') : true)) || null;
