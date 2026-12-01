@@ -479,6 +479,9 @@ table.b6-t{font-family:"BIZ UDPGothic","BIZ UDゴシック","Meiryo UI","Yu Goth
 #b6-board tr.rdrop-up>td{box-shadow:inset 0 2px 0 var(--accent)}
 #b6-board tr.rdrop-dn>td{box-shadow:inset 0 -2px 0 var(--accent)}
 #b6-board tr.rdragging{opacity:.45}
+.ob[data-bdrag]{cursor:grab}
+/* ブッキング全体に色を塗った時も 上下のブッキングの境目が見えるように (ユーザー 2026-12-01) */
+.b6-t tr.bk-first:not(.bsel):has(td[class*="bg-"]) td, .b6-t tr.bk-last:has(td[class*="bg-"]) + tr.bk-first:not(.bsel) td{border-top:2px solid color-mix(in srgb, var(--text) 45%, transparent)}
 .ob:hover{color:var(--accent)}
 .st{display:flex;gap:4px;align-items:flex-start;min-width:46px}
 .st .tg{cursor:pointer;min-width:30px;min-height:22px;line-height:22px;text-align:center;border-radius:4px;user-select:none}
@@ -924,7 +927,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.95', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'1.96', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1507,6 +1510,28 @@ function filt(){
     del: $('#f-del').checked || $('#f-view').value==='del', sort: $('#f-sort').value, view: $('#f-view').value,
   };
 }
+/* Cut 昇順: Cut → (同じ Cut の中は ドラッグで決めた順) → ETD → 入力順。順番は fmt._ord {c:その時の Cut, n} — Cut が変わったら無効 (ユーザー 2026-12-01) */
+function bkOrd(b){ const o = fmtOf(b)._ord; return o && o.c===str(b.cycut) && isFinite(+o.n) ? +o.n : 1e9; }
+function cutCmp(a, b){
+  return (a.cycut||'9999-99-99').localeCompare(b.cycut||'9999-99-99') || bkOrd(a)-bkOrd(b)
+    || (a.etd||'9999-99-99').localeCompare(b.etd||'9999-99-99') || (a.seq||0)-(b.seq||0);
+}
+/* ブッキングを ドラッグで 上・下へ (同じ地域・同じ Cut の中だけ)。同じ Cut のブッキングに 0,10,20… を振る (変わったものだけ保存) */
+async function moveBkTo(b, target, after){
+  if(!S.hasFmt){ toast('書式の列 (leenai_fmt) がまだ使えません — 並びを保存できません', 'warn'); return; }
+  if(b===target || b.region!==target.region || str(b.cycut)!==str(target.cycut)) return;
+  const grp = Array.from(S.bk.values()).filter(x => !x.deleted && x.region===b.region && str(x.cycut)===str(b.cycut)).sort(cutCmp);
+  const order = grp.filter(x => x!==b); order.splice(order.indexOf(target) + (after ? 1 : 0), 0, b);
+  if(S.keepOrder) resortNow(true);
+  for(let i = 0; i < order.length; i++){
+    const x = order[i], n = i*10, o = fmtOf(x)._ord;
+    if(o && o.c===str(x.cycut) && +o.n===n) continue;
+    const all = JSON.parse(JSON.stringify(fmtOf(x))); all._ord = {c:str(x.cycut), n};
+    x._noUndo = true;
+    try{ await saveBooking(x, {fmt:JSON.stringify(all)}, 'fmt'); } finally{ x._noUndo = false; }
+  }
+  renderBoard();
+}
 function noPacker(b){ return b.rows.filter(a=>!a.deleted).every(a => blank(a.packer)); }
 function visibleBookings(){
   const F = filt();
@@ -1525,7 +1550,7 @@ function visibleBookings(){
   const pkWords = a => { const c = cpkOf(a), o = c && S.cpkName && S.cpkName.get(c.id); return [a.packer, c && c.name, o && o.name].concat(o && o.alt || []); };
   if(F.q) list = list.filter(b => [b.bkgno,b.invoiceno,b.vessel].concat(bkHistOf(b).map(e => e.from), b.rows.filter(a => !a.deleted).flatMap(pkWords)).some(v => str(v).toLowerCase().includes(F.q)));
   if(F.sort==='seq') list.sort((a,b)=>(a.seq||0)-(b.seq||0));
-  else if(F.sort==='cut') list.sort((a,b)=> (a.cycut||'9999-99-99').localeCompare(b.cycut||'9999-99-99') || (a.etd||'9999-99-99').localeCompare(b.etd||'9999-99-99') || (a.seq||0)-(b.seq||0));
+  else if(F.sort==='cut') list.sort(cutCmp);
   else list.sort((a,b)=> (a.etd||'9999-99-99').localeCompare(b.etd||'9999-99-99') || (a.seq||0)-(b.seq||0));
   /* Cut・ETD を書き換えた直後は 行を動かさない (急に行が飛んでいた — ユーザー 2026-11-16)。「↕ 並べ替える」で並べ直す */
   if(S.keepOrder && S.keepOrder.sort===F.sort){
@@ -2105,7 +2130,7 @@ function boardTable(region, list, F){
       h += '<tr class="'+cls+'" data-k="'+esc(b.bookkey)+'" data-a="'+esc(a.id)+'">';
       if(i===0) h += '<td class="no" rowspan="'+n+'" title="クリックでこのブッキングを選択（航路を表示・Ctrl+C でコピー・Esc で解除）">'
         + (b.deleted ? '' : '<button class="hb" data-hb="1" title="'+(hid ? '再表示する' : 'このブッキングを非表示（自分の画面だけ）')+'">'+(hid ? '+' : '−')+'</button>') + noTxt+'</td>';
-      if(i===0) h += '<td class="ops" rowspan="'+n+'"><button class="ob" data-act="bmenu" title="ブッキング操作">≡</button></td>';
+      if(i===0) h += '<td class="ops" rowspan="'+n+'"><button class="ob" data-act="bmenu"'+(!b.deleted && F.sort==='cut' ? ' draggable="true" data-bdrag="1" title="ブッキング操作 — ドラッグで 上・下へ移動（同じ Cut の中）"' : ' title="ブッキング操作"')+'>≡</button></td>';
       h += '<td class="ops"><button class="ob" data-act="rmenu"'+(!b.deleted && !a.deleted && n>1 ? ' draggable="true" data-rdrag="1" title="Packer 行の操作 — ドラッグで 行の順番を変更（同じブッキングの中）"' : ' title="Packer 行の操作"')+'>⋮</button></td>';
       cols.forEach(c => {
         if(c.lv==='B'){
@@ -2950,7 +2975,7 @@ async function saveBooking(b, patch, cellKey){
     if('bkgno' in patch && str(prev.bkgno).trim() && str(prev.bkgno).trim()!==str(b.bkgno).trim()) addBkHist(b, prev.bkgno, b.bkgno);
     /* 全項目の変更履歴 (空 → 値 のはじめての入力も残す・Booking no. の 空 → 番号 も) */
     logHist(b, histDiff('B', Object.keys(patch), Object.assign({}, b, prev), b));
-    if(!Object.keys(patch).some(k => /^compass_|^deleted$/.test(k))) cpCompareSoon(b);   /* 本船情報などの変更 (COMPASS に送った時の保存は除く) */
+    if(!Object.keys(patch).some(k => /^compass_|^deleted$|^fmt$/.test(k))) cpCompareSoon(b);   /* 本船情報などの変更 (COMPASS に送った時の保存は除く) */
     /* Booking no.・港 のコピーを Packer 行にも反映 */
     if('bkgno' in patch || 'port' in patch){
       for(const a of b.rows){
@@ -8892,6 +8917,38 @@ function initUI(){
     const mv = ev.target.closest('[data-rmv]'); if(!mv) return;
     ev.stopPropagation(); moveTable(mv.closest('[data-tk]').dataset.tk, +mv.dataset.rmv);
   }, true);
+  /* ブッキングの順番: ≡ をドラッグ (同じ地域・同じ Cut の中だけ) */
+  { const bd = $('#b6-board'), clr = () => $$('#b6-board tr.rdrop-up, #b6-board tr.rdrop-dn, #b6-board tr.rdragging').forEach(t => t.classList.remove('rdrop-up','rdrop-dn','rdragging'));
+    const rowsOf = k => $$('#b6-board tr[data-k="'+CSS.escape(k)+'"]');
+    const spot = ev => {
+      const D = S.dragBk; if(!D) return null;
+      const tr = ev.target.closest && ev.target.closest('tr[data-k]'); if(!tr || tr.dataset.k===D.k) return null;
+      const b = S.bk.get(D.k), t = S.bk.get(tr.dataset.k);
+      if(!b || !t || t.deleted || t.region!==b.region || str(t.cycut)!==str(b.cycut)) return null;
+      const rs = rowsOf(t.bookkey), top = rs[0].getBoundingClientRect().top, bot = rs[rs.length-1].getBoundingClientRect().bottom;
+      return {b, t, rs, after: ev.clientY > (top+bot)/2};
+    };
+    bd.addEventListener('dragstart', ev => {
+      const h = ev.target.closest && ev.target.closest('[data-bdrag]'); if(!h) return;
+      const k = h.closest('tr').dataset.k; S.dragBk = {k};
+      ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', k);
+      rowsOf(k).forEach(t => t.classList.add('rdragging'));
+    });
+    bd.addEventListener('dragover', ev => {
+      if(!S.dragBk) return;
+      const P = spot(ev); $$('#b6-board tr.rdrop-up, #b6-board tr.rdrop-dn').forEach(t => t.classList.remove('rdrop-up','rdrop-dn'));
+      if(!P) return;
+      ev.preventDefault(); ev.dataTransfer.dropEffect = 'move';
+      if(P.after) P.rs[P.rs.length-1].classList.add('rdrop-dn'); else P.rs[0].classList.add('rdrop-up');
+    });
+    bd.addEventListener('drop', ev => {
+      if(!S.dragBk) return;
+      const P = spot(ev); S.dragBk = null; clr();
+      if(!P) return;
+      ev.preventDefault(); moveBkTo(P.b, P.t, P.after);
+    });
+    bd.addEventListener('dragend', () => { if(S.dragBk){ S.dragBk = null; clr(); } });
+  }
   /* Packer 行の順番: ⋮ をドラッグ (同じブッキングの中だけ) */
   { const bd = $('#b6-board'), clr = () => $$('#b6-board tr.rdrop-up, #b6-board tr.rdrop-dn, #b6-board tr.rdragging').forEach(t => t.classList.remove('rdrop-up','rdrop-dn','rdragging'));
     bd.addEventListener('dragstart', ev => {
