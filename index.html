@@ -941,7 +941,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.04', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.05', date:'2026-12-01', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -4514,7 +4514,7 @@ function cellMemoId(b, a, k){
 function memoIcon(id, attr){
   const pv = S.memoTxt && S.memoTxt.get(id);
   const tip = pv ? ((pv.t || '') + (pv.img ? (pv.t ? '\n' : '')+'🖼 画像 '+pv.img+' 枚' : '')) : 'メモ（読込中…）';
-  const body = pv ? (pv.t ? esc(pv.t) : '') + (pv.img ? '<span class="im">🖼'+(pv.img>1 ? '×'+pv.img : '')+'</span>' : '') : '<span class="im">読込中…</span>';
+  const body = pv ? (pv.t ? (pv.h || esc(pv.t)) : '') + (pv.img ? '<span class="im">🖼'+(pv.img>1 ? '×'+pv.img : '')+'</span>' : '') : '<span class="im">読込中…</span>';
   return '<div class="bk-mtxt" '+attr+' title="'+esc(tip+'\n— クリックで開く')+'">'+body+'</div>';
 }
 /* セルの中身の後ろに付ける: 右端の 📝+ (マウスを乗せた時だけ) / メモがあれば 📝 */
@@ -4569,7 +4569,34 @@ function memoPreview(html){
   d.innerHTML = memoSanitize(html).replace(/<br\s*\/?>/gi, '\n').replace(/<(div|p|li|tr|h\d)[\s>]/gi, '\n$&').replace(/<\/(div|p|li|tr|h\d)>/gi, '$&\n');
   const img = d.querySelectorAll('img').length;
   const t = d.textContent.replace(/[ \t ]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
-  return {t: t.length > 200 ? t.slice(0, 200)+'…' : t, img: img};
+  return {t: t.length > 200 ? t.slice(0, 200)+'…' : t, img: img, h: memoRichPv(d)};
+}
+/* セルの中に出すメモも 色・マーカー・太字・下線 をそのまま (ユーザー 2026-12-01)。段落は改行・画像は数だけ・200 字まで */
+function memoRichPv(root){
+  let n = 0; const LIM = 200, INL = new Set(['B','STRONG','I','EM','U','S','STRIKE','SPAN','FONT','SUB','SUP','CODE']);
+  const STY = /^(color|background-color|background|font-weight|font-style|text-decoration)$/;
+  const walk = el => {
+    let o = '';
+    for(const c of Array.from(el.childNodes)){
+      if(n >= LIM) break;
+      if(c.nodeType===3){ let t = c.textContent.replace(/[ \t\u00a0]+/g, ' '); if(n + t.length > LIM) t = t.slice(0, LIM - n)+'…'; n += t.length; o += esc(t); continue; }
+      if(c.nodeType!==1) continue;
+      const tag = c.tagName.toUpperCase();
+      if(tag==='IMG') continue;
+      if(tag==='BR'){ o += '\n'; continue; }
+      const inner = walk(c);
+      if(INL.has(tag)){
+        const st = str(c.getAttribute('style')).split(';').map(x => x.trim()).filter(d => STY.test(d.split(':')[0].trim().toLowerCase())).join(';');
+        const col = tag==='FONT' ? c.getAttribute('color') : '';
+        const sty = (col ? 'color:'+col+';' : '') + st;
+        const t2 = {STRONG:'b', EM:'i', STRIKE:'s', FONT:'span'}[tag] || tag.toLowerCase();
+        o += '<'+t2+(sty ? ' style="'+esc(sty)+'"' : '')+'>'+inner+'</'+t2+'>';
+      } else if(tag==='TD' || tag==='TH') o += inner+' ';
+      else o += (o && !o.endsWith('\n') ? '\n' : '') + inner + '\n';
+    }
+    return o;
+  };
+  return walk(root).replace(/\n\s*\n+/g, '\n').replace(/^\s+|\s+$/g, '');
 }
 function openBookingMemo(b){
   const id = bkMemoId(b);
