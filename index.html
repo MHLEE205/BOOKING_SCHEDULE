@@ -975,7 +975,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.33', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.34', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -3275,12 +3275,12 @@ function invHelpHtml(X, err, val, b){
     if(!r.items.length) return '<span class="muted">'+(X.remain ? '—' : '…')+'</span>';
     const multi = r.items.length > 1;
     return r.items.map(it => { const used = hasG && invItemUsed(b, it), q = r.byItem[it];
-      return '<div class="iq'+(used ? ' use' : '')+'"><span class="in">'+esc(it)+'</span><span class="rq">'+(q==null ? '' : dtlNum(q)+'t')+'</span></div>'; }).join('')
-      + (multi && r.remain!=null ? '<div class="iq sum"><span class="in">計</span><span class="rq">'+dtlNum(r.remain)+'t</span></div>' : '');
+      return '<div class="iq'+(used ? ' use' : '')+'"><span class="in">'+esc(it)+'</span><span class="rq"'+(q!=null && q < 0 ? ' style="color:var(--danger)"' : '')+'>'+(q==null ? '' : dtlNum(q)+'t')+'</span></div>'; }).join('')
+      + (multi && r.remain!=null ? '<div class="iq sum"><span class="in">計</span><span class="rq"'+(r.remain < 0 ? ' style="color:var(--danger)"' : '')+'>'+dtlNum(r.remain)+'t</span></div>' : '');
   };
   h += '<table><tr><th>販売契約</th><th>販売先</th><th>品目・残</th><th>船積期限</th><th>最後</th><th>次</th></tr>'
     + rows.map(r => { const miss = invItemMiss(b, r.items), ok = hasG && r.items.length && !miss.length;
-      return '<tr'+(ok ? ' class="fit" title="B-06 の品目が この契約に全部あります"' : miss.length ? ' class="miss"' : '')+'><td class="co">'+esc(r.c.name)+(isOut(r) ? ' <span class="dup" style="font-size:9px" title="残 0 — 超過になります">残0</span>' : '')+'</td>'
+      return '<tr'+(ok ? ' class="fit" title="B-06 の品目が この契約に全部あります"' : miss.length ? ' class="miss"' : '')+'><td class="co">'+esc(r.c.name)+'</td>'
       + '<td class="by" title="'+esc(r.c.buyer || '')+'">'+esc(r.c.buyerShort || buyerShort(r.c.buyer))+'</td>'
       + '<td class="it">'+itemCell(r)+(miss.length ? '<div class="imiss" title="'+esc('この契約に B-06 の品目 '+miss.join('・')+' がありません')+'">⚠ '+esc(miss.join('・'))+' なし</div>' : '')+'</td>'
       + '<td title="最終船積日 '+esc(r.c.last || '')+'">'+esc(md(r.c.last))+'</td>'
@@ -3305,7 +3305,7 @@ function invHelpOpen(el, td, b, pick){
   const withRemain = () => { if(!X || !C.details) return;
     if(!X.remainP) X.remainP = C.details().then(D => { const rm = new Map();
         D.sale.items.forEach(x => { const o = rm.get(x.coId) || {items:[], remain:null, byItem:{}}; if(x.item && !o.items.includes(x.item)) o.items.push(x.item);
-          if(x.remain!=null){ o.remain = (o.remain || 0) + Math.max(0, x.remain); if(x.item) o.byItem[x.item] = (o.byItem[x.item] || 0) + Math.max(0, x.remain); }   /* 品目ごとの残 (ユーザー 2026-11-27) */
+          if(x.remain!=null){ o.remain = Math.round(((o.remain || 0) + x.remain)*100)/100; if(x.item) o.byItem[x.item] = Math.round(((o.byItem[x.item] || 0) + x.remain)*100)/100; }   /* 品目ごとの残 (ユーザー 2026-11-27)。超過は マイナスのまま (2026-12-02) */
           rm.set(x.coId, o); });
         X.remain = rm; })
       .catch(() => { X.remain = new Map(); });
