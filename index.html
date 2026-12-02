@@ -958,7 +958,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.16', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.17', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -7624,7 +7624,12 @@ async function compassCompareAll(){
       if(S.cpCmp!==out) return;   /* もう次の比較が終わっている */
       for(const b of list){ const id = String(b.compass_id).toLowerCase(), rec = recs.get(id); if(!rec || !out[b.bookkey]) continue;
         out[b.bookkey].rows = applyCpOk(b, cpHeaderRows(b, rec, X).concat(cpDetailRows(b, dts && dts.get(id), cpHdCo(rec, X)))); }
-      renderBoard(); }).catch(() => {});
+      renderBoard(); }).catch(e => {
+        /* 読めないと 明細の違い (Packer ごとの本数・契約) が 黙って出なかった — ほかのユーザーで COMPASS差 が見えない (ユーザー 2026-12-02)。
+           状態欄に出して 1 分後に もう一度 */
+        console.warn('COMPASS 明細の比較: 販売・購買のアイテム一覧を読めません', e);
+        S.cmpInfo = (S.cmpInfo || '').replace(/・明細 ⚠.*$/, '')+'・明細 ⚠ 読めません'; S.cmpErr = '明細: '+String(e.message || e).slice(0, 200); updSync();
+        if(!S._dtlRetry){ S._dtlRetry = setTimeout(() => { S._dtlRetry = null; compassCompareAll(); }, 60e3); } });
     cpLearnFromCompass(list, recs, X).then(n => { if(n) console.info('COMPASS 実績から学習: '+n+' 件'); }).catch(e => console.warn('COMPASS 実績の学習', e));
     S.cmpInfo = 'COMPASS 比較 '+new Date().toLocaleTimeString('ja-JP', {hour:'2-digit', minute:'2-digit'})+'（'+list.length+' 件'+(nd ? '・違い '+nd : '')+(ng ? '・削除 '+ng : '')+'）';
     updSync(); renderBoard();
