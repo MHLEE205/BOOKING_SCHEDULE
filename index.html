@@ -985,7 +985,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.38', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.39', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1467,6 +1467,8 @@ async function loadMasters(){
     M.staffEmail = new Map((staff||[]).filter(r=>r.code && r.email).map(r=>[String(r.email).trim().toLowerCase(), String(r.code)]));
     setPolStaff(await LEENAI.master.get('pol_staff'));
   }catch(e){ errs.push('pol_staff: '+e.message); }
+  /* 書類担当 (doc_staff — IV コード → 担当) INTEROFFICE の 書類引継ぎ担当者名 に使う */
+  try{ M.docStaff = (await LEENAI.master.get('doc_staff')) || []; }catch(e){ M.docStaff = []; errs.push('doc_staff: '+e.message); }
   M.loaded = true; M.err = errs.join(' / ');
   if(errs.length) toast('マスター読込に一部失敗: '+M.err, 'warn');
   fillDatalists();
@@ -7501,7 +7503,10 @@ const IO_FIELDS = [
 const IO_HL_KEYS = ['bkgno', 'inv', 'imp', 'cn', 'dep', 'des', 'carrier', 'vessel', 'cyopen', 'cycut', 'etd', 'eta', 'otsu', 'cntr', 'lc', 'agent', 'vo', 'cot', 'pk', 'note'];
 const ioCmpV = (V, k) => k==='imp' ? str(V.imp).trim()+'|'+str(V.impF).trim() : k==='pk' ? JSON.stringify((V.pk || []).map(x => [x.g, x.p, x.co, x.n, str(x.d)])) : k==='cot' ? String(!!V.cot) : str(V[k]).trim();
 const ioSnapPath = b => 'hist/io/'+String(b.bookkey).replace(/[^\w.-]/g, '_')+'.json';
-const IO_STEPS = ['搬入', '通関', 'D/Rチェック', 'FREIGHT MEMO', 'B/L 発行', 'DOCUMENTS<br>作成', '銀行買い取り', 'L/S 申請', '輸入者へ連絡'];
+const IO_STEPS = ['D/Rチェック', 'DEPOSIT / RR', '振込 / FREIGHT MEMO', 'B/L 発行', '銀行買い取り', 'L/S申請', '輸入者へ連絡'];
+/* 書類引継ぎ担当者名 = doc_staff マスター (Invoice no. の頭の英字 = IV コード — ユーザー 2026-12-03) */
+const ioDocStaff = inv => { const iv = (str(inv).trim().toUpperCase().match(/^[A-Z]+/) || [''])[0]; if(!iv) return '';
+  const r = (S.masters.docStaff || []).find(x => str(x.iv_code).trim().toUpperCase()===iv); return r && r.staff ? staffName(str(r.staff).trim()) : ''; };
 const IO_MON = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
 const ioDated = v => { const d = jstDay(v); if(!d) return ''; const [y, m, dd] = d.split('-'); return IO_MON[+m-1]+' '+dd+', '+y; };
 /* COMPASS の 1 件の記録を読む (読むだけ)。val(c) = 表示の値 (一覧の列は 番号でなく 名前 — COMPASS の一覧の主の名前は番号のことがある)。
@@ -7608,7 +7613,7 @@ async function interofficeOpen(b){
   const V = {title:'新規', bkgno:firstLine(b.bkgno), inv:firstLine(b.invoiceno), imp:'', cn:'', dep:str(b.port).trim(),
     des:firstLine(b.pod).split(/→|->/).pop().trim(), carrier:carrierKey(b.carrier), vessel:vesselForCompass(b.vessel),
     cyopen:day(b.cyopen), cycut:day(b.cycut)+(cutAM(b) ? ' AM' : ''), etd:day(b.etd), eta:day(b.eta), otsu:customsOf(b),
-    cntr:hon ? String(hon) : '', lc:'', agent:'', vo:'', cot:false, note:''};
+    cntr:hon ? String(hon) : '', lc:'', agent:'', vo:'', cot:false, note:'', doc:''};
   /* NOTICE の代わりに B-06 の Grade・Packer・購買契約・本数 (ユーザー 2026-11-30) */
   const pkName = a => { const c = cpkOf(a), o = c && S.cpkName && S.cpkName.get(c.id); return str((o && o.name) || (c && c.name) || a.packer).trim(); };
   const lrOf = () => ((cpCmpOf(b) || {}).rows || []).find(r => r.sub==='later');
@@ -7677,6 +7682,8 @@ async function interofficeOpen(b){
     }catch(e){ notes.push('COMPASS を読めません（B-06 の値だけで作ります）: '+String(e.message || e).slice(0, 160)); }
     LEENAI.loading.hide();
   }
+  V.doc = ioDocStaff(V.inv);
+  if(!V.doc) notes.push('書類担当が マスター (書類担当 — IV コード「'+((str(V.inv).toUpperCase().match(/^[A-Z]+/) || ['?'])[0])+'」) に見つかりません — 手で入れてください');
   /* 前回 B-06 で印刷した内容 — あれば 見出しは「変更」から */
   let prev = null, prevAt = '';
   try{ const g = await memoStore().get(ioSnapPath(b)); if(g.doc && g.doc.v){ prev = g.doc.v; prevAt = g.doc.at || ''; } }catch(e){}
@@ -7696,6 +7703,7 @@ async function interofficeOpen(b){
     + '<tr>'+th('VO NO.', 'vo')+'<td>'+inp('vo')+(indo ? '' : '<div class="muted" style="font-size:11px">インドネシア向けではないので ふつうは空</div>')+'</td></tr>'
     + '<tr>'+th('COTECNA', 'cot')+'<td><label style="color:#e03131;font-weight:700"><input type="checkbox" class="io-c" data-k="cot"'+(V.cot ? ' checked' : '')+'> [COTECNA 自主検査あり]</label>'
     + (kInfo ? '<div class="muted" style="font-size:11px">'+esc(kInfo)+'</div>' : '')+'</td></tr>'
+    + '<tr><th style="text-align:left;white-space:nowrap">書類引継ぎ担当者名</th><td>'+inp('doc')+'</td></tr>'
     + '<tr>'+th('その他連絡事項', 'note')+'<td><textarea class="b6-in io-f" data-k="note" rows="3" style="width:100%">'+esc(V.note)+'</textarea></td></tr>'
     + '<tr>'+th('Packer', 'pk')+'<td><table class="b6-s" style="font-size:12px">'+V.pk.map(x => '<tr><td>'+esc(x.g)+'</td><td>'+esc(x.p)+'</td><td'+(x.co==='COMPASS未入力' ? ' style="color:#e03131;font-weight:700"' : '')+'>'+esc(x.co)+'</td><td class="num">'+esc(String(x.n))+'</td><td class="muted">'+esc(str(x.d))+'</td></tr>').join('')+'</table></td></tr></table>'
     + (ref.length ? '<details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12px">COMPASS の値（S/I・販売契約 — LC NO.・VO NO. が違う時の確認用）</summary><table class="b6-s" style="margin-top:4px;font-size:12px">'
@@ -7762,17 +7770,17 @@ function ioHtml(V, pv){
     + '.fd{border-collapse:collapse;width:100%;table-layout:fixed}.fd td{padding:.6mm 0;vertical-align:top}.fd .lb{width:38mm}.fd .v{width:54mm;padding-right:4mm;white-space:nowrap}.rl{width:18mm;white-space:nowrap}.rv{word-break:break-word}.cot{color:#e03131;font-weight:700;white-space:nowrap}.nt{font-weight:700;white-space:pre-wrap}.imf{font-size:70%}'
     + '.hl{background:#fff176;-webkit-print-color-adjust:exact;print-color-adjust:exact;padding:0 1mm}'
     + '.pkr{font-size:9.5pt;white-space:nowrap}.pkr span{display:inline-block;margin-right:2mm;overflow:hidden;text-overflow:ellipsis;vertical-align:top}.pg{width:19mm}.pp{width:22mm}.pc{width:30mm}.pn{margin-right:0}.pkr .pd{display:block;font-size:8.5pt;color:#333;margin:0 0 .6mm 19mm;white-space:normal}.nin{color:#e03131;font-weight:700}'
-    + '.st{border:1px solid #000;padding:1mm 0}.rw{display:flex;align-items:center;margin:1.9mm 0}'
-    + '.k{width:40mm;height:9.5mm;border:1px solid #000;border-left:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:10pt;line-height:1.15}'
-    + '.w{width:46mm;height:9.5mm;border:1px solid #000;border-left:0}.mid{width:32mm;text-align:center;font-size:9pt;line-height:1.3}.ar{font-size:18pt}'
+    + '.dt{border-collapse:collapse;width:100%;table-layout:fixed;font-size:10.5pt}.dt td,.dt th{border:1px solid #000;height:10mm;padding:0 2.5mm;text-align:left;font-weight:700}'
+    + '.dt th.hd{text-align:center;color:#1d4ed8;background:#f1f3f5;-webkit-print-color-adjust:exact;print-color-adjust:exact}.dt .dk{width:42%}.dt td.dn{font-weight:400}'
     + '</style></head><body>'
     + '<div class="tp"><div class="top">'+box('通関依頼')+box('検査依頼')+box('BOOKING案内')+box('Partialお知らせ')+'</div>'
     /* 右上に 大きく CUT の日付 (青・AM カットは AM も — ユーザー 2026-12-03) */
     + (str(V.cycut).trim() ? '<div class="cut">'+e(V.cycut)+'</div>' : '')+'</div>'
     + '<div class="bx"><h1>BOOKING <span class="'+(V.title==='変更' || V.title==='追加' ? 'hl' : '')+'">('+e(V.title)+')</span></h1><table class="fd">'+fld+'</table></div>'
-    + '<div class="st"><div class="rw"><div class="k">引継ぎ担当者名</div><div class="w" style="width:92mm"></div></div>'
-    + IO_STEPS.map((s, i) => '<div class="rw"><div class="k">'+s+'</div><div class="w"></div><div class="mid">'+(i===4 ? '問題点<br>フィードバック' : '')+'</div><div class="ar">&rarr;</div></div>').join('')
-    + '</div></body></html>';
+    + '<table class="dt"><tr><td class="dk">書類引継ぎ担当者名</td><td class="dn">'+e(V.doc)+'</td></tr></table>'
+    + '<table class="dt" style="margin-top:3mm"><tr><th colspan="2" class="hd">書類（DOCUMENTS）</th></tr>'
+    + IO_STEPS.map(s => '<tr><td class="dk">'+s+'</td><td></td></tr>').join('')
+    + '</table></body></html>';
 }
 function interofficePrint(V){
   const html = ioHtml(V);
