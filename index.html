@@ -964,7 +964,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.19', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.20', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -6182,27 +6182,65 @@ async function dtlLoad(R, b){
   const seen = new Set(); D.parties = [];
   D.purch.items.forEach(x => { if(x.party && !seen.has(x.party)){ seen.add(x.party); D.parties.push({id:x.party, name:x.party, pid:x.partyId || null, alt:x.partyAlt || []}); } });
   D.b = b;
-  /* 同じ Packer・Grade の B-06 行は 1 行に (本数は合計) — 購買契約を分ける時は ✂ */
-  D.groups = dtlGroups(b);
-  D.rows = D.groups.map(g => dtlLine(D, g, g.target));
+  /* 同じ Packer・Grade の B-06 行は 1 行に (本数は合計) — 購買契約を分ける時は ✂。営業所ごとの購買元は 営業所ごとに (ユーザー 2026-12-02) */
+  await plantSplitLoad();
+  D.byPlant = true;
   const sc = R.lookups.find(L => L.kind==='saleco');
-  D.rows.forEach(r => dtlAuto(D, r, sc ? sc.sel : ''));
-  dtlLaterInit(D);
-  D.fS = ''; dtlFocus(D, 0);
+  dtlRegroup(D, sc ? sc.sel : '');
   return D;
 }
 /* ── Packer のまとまり (ユーザー 2026-11-26) ──
    B-06 = 予定 (Packer・品目・本数)。COMPASS の明細 = 契約 (どの購買契約から 何本)。
    同じ Packer・同じ Grade の B-06 行は 1 つのまとまり (本数は合計)。まとまりの中で 購買契約ごとに 明細を分けられる (✂)。
    明細の本数の合計は 必ず B-06 と同じ (違うと送れない)。新しい Packer・行の追加/削除は B-06 の行で */
-const dtlGKey = a => { const c = cpkOf(a), pk = c ? 'id:'+String(c.id).toLowerCase() : cpNorm(a.packer);
+/* 営業所ごとに分ける 購買元 (ユーザー 2026-12-02): 1 つの購買元に 営業所 (Packer の表記) が いくつもあり 契約を 営業所ごとに選ぶ所。
+   COMPASS 入力の画面の「営業所ごと」で 選ぶ (チームで共有 cfg/plant_split.json)。最初の COMPASS 入力だけ —
+   変更入力 は COMPASS の明細 (同じ契約は 1 行) と合わせるので 購買元ごとのまま */
+const PLANT_SPLIT = 'cfg/plant_split.json';
+const cpkNm = c => { const o = c && S.cpkName && S.cpkName.get(c.id); return o ? o.name : c ? c.name : ''; };
+async function plantSplitLoad(){
+  try{ const r = await memoStore().get(PLANT_SPLIT); S.plantSplit = new Set(((r.doc && r.doc.names) || []).map(cpNorm).filter(Boolean)); }
+  catch(e){ S.plantSplit = S.plantSplit || new Set(); }
+  return S.plantSplit;
+}
+async function plantSplitSet(name, on){
+  const k = cpNorm(name); if(!k) return false;
+  for(let i=0; i<2; i++){
+    const r = await memoStore().get(PLANT_SPLIT).catch(e => ({err:e}));
+    if(r.err && r.err.status!==404){ toast('設定を保存できません（読めません）: '+r.err.message, 'warn'); return false; }
+    const names = ((r.doc && r.doc.names) || []).filter(x => cpNorm(x)!==k);
+    if(on) names.push(name);
+    try{ await memoStore().put(PLANT_SPLIT, {names:names, updated_at:new Date().toISOString(), by:(LEENAI.user && LEENAI.user.name) || userEmail()}, r.etag);
+      S.plantSplit = new Set(names.map(cpNorm).filter(Boolean)); return true; }
+    catch(e){ if(e.status!==412){ toast('設定を保存できません: '+e.message, 'warn'); return false; } }
+  }
+  toast('設定を保存できません（同時に更新が重なりました）', 'warn'); return false;
+}
+const dtlGKey = (a, byPlant) => { const c = cpkOf(a);
+  const pl = byPlant && c && S.plantSplit && S.plantSplit.has(cpNorm(cpkNm(c))) && cpNorm(a.packer);
+  const pk = pl ? 'id:'+String(c.id).toLowerCase()+'@'+pl : c ? 'id:'+String(c.id).toLowerCase() : cpNorm(a.packer);
   return pk ? pk+'|'+cpNorm(a.grade) : 'row:'+a.id; };
-function dtlGroups(b){
+/* 営業所ごとに分けられる 購買元 (このブッキングで 同じ購買元に Packer の表記が 2 つ以上) */
+function plantSplitCands(b){
+  const m = new Map();
+  b.rows.filter(a => !a.deleted).forEach(a => { const c = cpkOf(a); if(!c) return; const nm = cpkNm(c), k = cpNorm(nm); if(!k) return;
+    (m.get(k) || m.set(k, {name:nm, id:String(c.id).toLowerCase(), pl:new Set()}).get(k)).pl.add(cpNorm(a.packer)); });
+  return Array.from(m.values()).filter(x => x.pl.size > 1);
+}
+function dtlGroups(b, byPlant){
   const G = new Map();
-  b.rows.filter(a => !a.deleted).forEach(a => { const k = dtlGKey(a); let g = G.get(k);
+  b.rows.filter(a => !a.deleted).forEach(a => { const k = dtlGKey(a, byPlant); let g = G.get(k);
     if(!g){ g = {k:k, packer:str(a.packer).trim(), grade:str(a.grade).trim(), gw:gradeWants(b, a.grade), cpk:cpkOf(a), target:0, n:0}; G.set(k, g); }
     g.target += honOf(a); g.n++; if(/仮|未/.test(str(a.qty_raw))) g.tent = true; });
   return Array.from(G.values());
+}
+/* まとまりを作り直す (最初の COMPASS 入力 — 営業所ごと の切り替えでも) */
+function dtlRegroup(D, co){
+  D.groups = dtlGroups(D.b, D.byPlant);
+  D.rows = D.groups.map(g => dtlLine(D, g, g.target));
+  D.rows.forEach(r => dtlAuto(D, r, co));
+  dtlLaterInit(D);
+  D.fS = ''; dtlFocus(D, 0);
 }
 function dtlLine(D, g, hon){
   const r = {g:g.k, packer:g.packer, grade:g.grade, gw:g.gw, cpk:g.cpk, hon:hon, sale:'', pur:'', howS:'', howP:'', sup:{list:[], how:''}, wt:0, cp:null};
@@ -6448,7 +6486,12 @@ function dtlHtml(D, coId, coName, opt){
     const gl = r.g ? dtlGLines(D, r.g) : [r], first = gl[0]===r, last = gl[gl.length-1]===r, g = r.g ? dtlGOf(D, r.g) : null;
     const lt = dtlLater(D, r), canL = r.g && !gl.some(x => x.cp);
     const lbox = first && canL ? '<label class="cp-lat" title="外すと 今回は COMPASS に送りません（本数・日程が まだの Packer — 後で「変更入力」で追加）" style="display:inline-flex;align-items:center;gap:2px;margin-right:4px;font-size:11px;white-space:nowrap;cursor:pointer"><input type="checkbox" class="cp-dlater" data-g="'+esc(r.g)+'"'+(lt ? '' : ' checked')+'>今回</label>' : '';
-    const pk = first ? lbox+esc(r.packer || '（追加）')+' <span class="muted" style="font-size:11px">'+esc(r.grade || '')+(r.packer && !r.sup.list.length ? ' · 購買元？' : '')+'</span>'+(lt ? ' <span style="display:inline-block;padding:0 6px;border-radius:8px;background:#e2e8f0;color:#475569;font-size:11px;font-weight:700">後で入力</span>' : '')
+    const psc = first && D.byPlant && g && g.cpk ? (D._psc || (D._psc = plantSplitCands(D.b))).find(x => x.id===String(g.cpk.id).toLowerCase()) : null;
+    const pon = psc && S.plantSplit && S.plantSplit.has(cpNorm(psc.name));
+    const pbtn = psc ? ' <button class="b6-btn sm cp-plant" data-n="'+esc(psc.name)+'" data-on="'+(pon ? '' : '1')+'" style="padding:0 6px;font-size:10.5px'+(pon ? ';background:#0d9488;color:#fff;border-color:#0d9488' : '')+'" title="'+esc(pon
+        ? psc.name+' は 営業所ごと（'+psc.pl.size+' 行）に分けています — 押すと 1 行にまとめる（チームで共有）'
+        : psc.name+' を 営業所ごと（'+psc.pl.size+' 行）に分けて 契約を選ぶ（同じ契約は 送る時に 1 行にまとめます・チームで共有）')+'">'+(pon ? '営業所ごと ✔' : '営業所ごと')+'</button>' : '';
+    const pk = first ? lbox+esc(r.packer || '（追加）')+pbtn+' <span class="muted" style="font-size:11px">'+esc(r.grade || '')+(r.packer && !r.sup.list.length ? ' · 購買元？' : '')+'</span>'+(lt ? ' <span style="display:inline-block;padding:0 6px;border-radius:8px;background:#e2e8f0;color:#475569;font-size:11px;font-weight:700">後で入力</span>' : '')
       : '<span class="muted" style="font-size:11px" title="同じ Packer を 別の購買契約に分けた行">↳ '+esc(r.packer || '')+'</span>';
     let hon = gl.length > 1 ? '<input class="b6-in cp-dh" data-r="'+i+'" type="number" min="0" step="1" style="width:52px;text-align:right" value="'+r.hon+'">'
       : '<span title="B-06 の本数 — 変える時は B-06 の Packer 行で（購買契約を分ける時は ✂）">'+esc(String(r.hon))+'</span>';
@@ -6688,6 +6731,12 @@ function dtlWire(m, D, coId, paint){
       const rest = dtlGLines(D, r0.g), g = dtlGOf(D, r0.g);
       if(rest.length===1 && g){ rest[0].hon = g.target; rest[0].wt = Math.round(g.target * D.ton * 100) / 100; }
       D.cur = Math.min(D.cur, D.rows.length-1); dtlFocus(D, D.cur); paint(); return; }
+    const pb = t.closest('.cp-plant');
+    if(pb && D.byPlant){ pb.disabled = true;
+      plantSplitSet(pb.dataset.n, pb.dataset.on==='1').then(ok => { if(!ok){ pb.disabled = false; return; }
+        dtlRegroup(D, coId()); paint();
+        toast(pb.dataset.on==='1' ? pb.dataset.n+' は 営業所ごとに 分けました — 契約を選び直してください（同じ契約は 送る時に 1 行に）' : pb.dataset.n+' を 1 行にまとめました', 'info'); });
+      return; }
     const sp = t.closest('.cp-dsplit');
     if(sp){ const r0 = D.rows[+sp.dataset.r]; if(!r0) return;
       /* 同じ Packer・同じ販売 で 購買は空 (別の購買契約を選ぶ)・本数 0 (分けた分を入れる) */
