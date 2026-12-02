@@ -964,7 +964,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.18', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.19', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -3789,7 +3789,13 @@ async function fmtPaste(td){
   toast(ts.length+' セルに 書式を貼り付けました', 'ok');
 }
 /* 右クリック → 書式パレット (複数セルを選んでいれば まとめて — ユーザー 2026-12-02) */
-function openFmt(ev, td){
+/* 行全体 (ユーザー 2026-12-02): 選んだブッキング (No. を押して青くした行) の 全部のセル */
+function rowTargets(bk){
+  const out = [];
+  $$('#b6-board tr[data-k="'+CSS.escape(bk)+'"] td.ed').forEach(x => { const kk = tdKey(x); if(kk && !out.some(y => sameKey(y, kk))) out.push(kk); });
+  return out;
+}
+function openFmt(ev, td, opt){
   const tr = td.closest('tr'), b = S.bk.get(tr.dataset.k); if(!b) return;
   if(b.deleted){ toast('削除済みのブッキングです', 'warn'); return; }
   const k = td.dataset.f, a = td.dataset.lv==='A' ? b.rows.find(x=>x.id===td.dataset.aid) : null;
@@ -3797,7 +3803,11 @@ function openFmt(ev, td){
   /* 選んでいない所を右クリックしたら 複数選択は外して そのセルだけ */
   const tk = tdKey(td);
   if(S.cellMulti && S.cellMulti.length > 1 && !S.cellMulti.some(x => sameKey(x, tk))) setCellSel(td);
-  const T = fmtTargets(td), multi = T.length > 1;
+  /* 行を選んでいる時 (その行の中を右クリック・No. を右クリック) は 行全体 が最初。「このセルだけ」に切り替えもできる */
+  const rowOk = !(S.cellMulti && S.cellMulti.length > 1) && S.selBk===b.bookkey;
+  let rowMode = rowOk && !(opt && opt.cell), T, multi;
+  const setT = () => { T = rowMode ? rowTargets(b.bookkey) : fmtTargets(td); multi = T.length > 1; };
+  setT();
   closeMenu();
   const m = document.createElement('div'); m.className = 'b6-menu b6-fmt'; m.id = 'b6-menu';
   const cur = () => { const bb = S.bk.get(b.bookkey) || b, aa = a && (bb.rows.find(x => x.id===a.id) || a); return {bb:bb, aa:aa}; };
@@ -3809,7 +3819,8 @@ function openFmt(ev, td){
     /* 太字・下線・取消線: 1 セルは 押すたびに 付ける/外す、複数は 付ける (外すのは ✕ クリア) */
     const tg = (key, label, st) => '<button class="sz'+(f[key]?' on':'')+'" data-fk="'+key+'" data-v="'+(f[key]?'':'1')+'" style="'+st+'">'+label+'</button>';
     const rec = fmtRecent(), clip = S.fmtClip;
-    m.innerHTML = '<div class="fh">'+(multi ? T.length+' セル <span class="muted">— まとめて</span>' : esc(COL_LABEL[k]||k)+' <span class="muted">— '+esc(bkLabel(bb))+'</span>')+'</div>'
+    m.innerHTML = '<div class="fh">'+(rowMode ? '行全体（'+T.length+' セル） <span class="muted">— '+esc(bkLabel(bb))+'</span>' : multi ? T.length+' セル <span class="muted">— まとめて</span>' : esc(COL_LABEL[k]||k)+' <span class="muted">— '+esc(bkLabel(bb))+'</span>')+'</div>'
+      + (rowOk ? '<div class="fr"><span>どこに</span><button class="sz'+(rowMode ? ' on' : '')+'" data-mode="row">行全体</button><button class="sz'+(!rowMode ? ' on' : '')+'" data-mode="cell">このセルだけ</button></div>' : '')
       + (rec.length ? '<div class="fr"><span>よく使う</span>'+rec.map((p, i) => '<button class="pre'+fmtPreCls(p)+'" data-pre="'+i+'" title="'+esc(fmtPreTip(p))+'">Aa</button>').join('')+'</div>' : '')
       + '<div class="fr"><span>文字色</span>'+sw('c', FMT.COLORS, f.c, 'A')+'</div>'
       + '<div class="fr"><span>サイズ</span>'+FMT.SIZES.map(([v,l]) => '<button class="sz'+(!multi && (f.s||'')===v?' on':'')+'" data-fk="s" data-v="'+v+'">'+l+'</button>').join('')+'</div>'
@@ -3829,6 +3840,7 @@ function openFmt(ev, td){
     e.stopPropagation();
     const bt = e.target.closest('button'); if(!bt || bt.disabled) return;
     if(bt.dataset.memo1){ closeMenu(); openCellMemo(b, a, k); return; }
+    if(bt.dataset.mode){ rowMode = bt.dataset.mode==='row'; setT(); draw(); return; }
     if(bt.dataset.copy){ fmtCopy(td); draw(); return; }
     if(bt.dataset.paste){ closeMenu(); await fmtPaste(td); return; }
     if(bt.dataset.pre!=null){ const p = fmtRecent()[+bt.dataset.pre]; if(p){ await applyFmt(T, p, true); fmtRecentAdd(p); } draw(); return; }
@@ -9351,6 +9363,10 @@ function initUI(){
   });
   /* 右クリック → 書式 */
   $('#b6-board').addEventListener('contextmenu', ev => {
+    /* No. を右クリック = その行を選んで 行全体の書式 (ユーザー 2026-12-02) */
+    const no = ev.target.closest('td.no'), trn = no && no.closest('tr[data-k]');
+    if(trn){ const t0 = $$('#b6-board tr[data-k="'+CSS.escape(trn.dataset.k)+'"] td.ed')[0]; if(!t0) return;
+      ev.preventDefault(); if(S.selBk!==trn.dataset.k) selectBooking(trn.dataset.k); setCellSel(null); openFmt(ev, t0); return; }
     const td = ev.target.closest('td.ed'); if(!td || td.querySelector('input,textarea,select')) return;
     ev.preventDefault(); openFmt(ev, td);
   });
