@@ -975,7 +975,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.27', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.28', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -6979,6 +6979,8 @@ async function compassDtlBodies(R, bkId){
    ・作った行の id は cfg/ciauto/<COMPASS id>.json — 消せるのは B-06 が作って まだ誰も中身 (コンテナ No.・運送業者 …) を入れていない行だけ
    ・b6CiPlan('Booking no.') = 作る値を 今ある行 (更新で作ったもの) と比べる (読み取りのみ) ══════════ */
 const CI_ENT = 'crcf9_container_information', CI_ON = 'cfg/ci_auto.json';
+/* 営業所・作業日 も入れるか — 今は 更新 と同じ (入れない)。入れ方は あとで相談 (ユーザー 2026-12-02)。B-06 の記録 (hints) は 覚えるだけ */
+const CI_FILL_EXTRA = false;
 const ciLogPath = id => 'cfg/ciauto/'+String(id).toLowerCase()+'.json';
 /* 人が入れる列 — どれかに値があれば B-06 は消さない */
 const CI_FILLED = ['crcf9_container_no', 'crcf9_seal_no', '_crcf9_dray_id_value', '_crcf9_dray_schedule_id_value', 'crcf9_work_time', 'crcf9_dray_cost', 'crcf9_t_w', 'crcf9_g_w', 'crcf9_n_w2', 'crcf9_vo_number', 'crcf9_shipping_cost', 'crcf9_other_expense', 'crcf9_partial_no'];
@@ -7091,8 +7093,8 @@ async function ciBody(Pn, d, slot){
     if(x.lk){ const set = (await cpEntMeta(x.lk)).entity.EntitySetName, k = (x.nav || x.col)+'@odata.bind'; body[k] = '/'+set+'('+x.v+')'; allowed.add(k); }
     else { body[x.col] = x.v; allowed.add(x.col); }
   }
-  if(slot && slot.plant && d.pnav){ const k = d.pnav+'@odata.bind'; body[k] = '/crcf9_packer_plants('+slot.plant.id+')'; allowed.add(k); }
-  if(slot && /^\d{4}-\d{2}-\d{2}$/.test(slot.d)){ body.crcf9_work_date = compassDate(slot.d, d.wdDateOnly); allowed.add('crcf9_work_date'); }
+  if(CI_FILL_EXTRA && slot && slot.plant && d.pnav){ const k = d.pnav+'@odata.bind'; body[k] = '/crcf9_packer_plants('+slot.plant.id+')'; allowed.add(k); }
+  if(CI_FILL_EXTRA && slot && /^\d{4}-\d{2}-\d{2}$/.test(slot.d)){ body.crcf9_work_date = compassDate(slot.d, d.wdDateOnly); allowed.add('crcf9_work_date'); }
   return {body:body, allowed:allowed};
 }
 async function ciPost(es, body, allowed){
@@ -7116,12 +7118,12 @@ async function ciCreate(b, bkId, opt){
   const n = todo.reduce((t, d) => t + d.hon, 0);
   const fmtD = s => s ? (+s.slice(5, 7))+'/'+(+s.slice(8, 10)) : '—';
   let h = '<div>COMPASS「作業・ドレー」の <b>更新</b> と同じく、明細ごとに 本数分の行を作ります。<b>'+n+' 行</b></div>'
-    + '<table class="b6-s" style="margin-top:8px"><tr><th>明細（購買 / 販売）</th><th>#</th><th>営業所</th><th>作業日</th></tr>'
+    + '<table class="b6-s" style="margin-top:8px"><tr><th>明細（購買 / 販売）</th><th>#</th>'+(CI_FILL_EXTRA ? '<th>営業所</th><th>作業日</th>' : '')+'</tr>'
     + todo.map(d => Array.from({length:d.hon}, (_, i) => { const s = d.slots[i] || {};
         return '<tr>'+(i===0 ? '<td rowspan="'+d.hon+'">'+esc(d.label || '明細')+'<div class="muted" style="font-size:11px">'+esc(d.vals.filter(x => !x.lk).map(x => x.lab+' '+(x.v===true ? 'Yes' : x.v===false ? 'No' : x.v)).join('・'))+'</div></td>' : '')
-          + '<td>'+(i+1)+'</td><td>'+(s.plant ? esc(s.plant.name) : s.pk ? '<span class="ng">'+esc(s.pk)+' — COMPASS の営業所が決まらない（空のまま）</span>' : '<span class="muted">空のまま</span>')+'</td><td>'+fmtD(s.d)+'</td></tr>'; }).join('')).join('')
+          + '<td>'+(i+1)+'</td>'+(CI_FILL_EXTRA ? '<td>'+(s.plant ? esc(s.plant.name) : s.pk ? '<span class="ng">'+esc(s.pk)+' — COMPASS の営業所が決まらない（空のまま）</span>' : '<span class="muted">空のまま</span>')+'</td><td>'+fmtD(s.d)+'</td>' : '')+'</tr>'; }).join('')).join('')
     + '</table>'
-    + '<div class="muted" style="margin-top:6px;font-size:12px">運送業者・作業時刻・運送料 は 今まで通り COMPASS で入力してください。作った後に 更新 を押しても 行は増えません（増えたら「B-06 が作った行を消す」）。</div>';
+    + '<div class="muted" style="margin-top:6px;font-size:12px">'+(CI_FILL_EXTRA ? '' : '営業所・作業日・')+'運送業者・作業時刻・運送料 は 今まで通り COMPASS で入力してください。作った後に 更新 を押しても 行は増えません（増えたら「B-06 が作った行を消す」）。</div>';
   const go = await new Promise(res => modal('🚚 作業・ドレー の行を作りますか？', h, [{label:'作らない', fn:c => { c(); res(false); }}, {label:'作る（'+n+' 行）', pri:true, fn:c => { c(); res(true); }}]));
   if(!go) return;
   LEENAI.loading.show('作業・ドレー の行を作っています…');
@@ -7194,7 +7196,7 @@ async function ciPanel(b){
         return '<tr><td>'+esc(d.label || '明細')+'</td><td>'+d.hon+'</td><td>'+(d.have.length ? d.have.length+' 行'+(m ? ' <span class="muted">（B-06 が作った '+m+'）</span>' : '') : '<span class="ng">0 行 — まだ</span>')+'</td></tr>'; }).join('')
     + '</table>'
     + '<label style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="ci-on"'+(on ? ' checked' : '')+'> COMPASS 入力の後に 作業・ドレー の行も作る（確認してから・<b>チーム全員</b>の設定）</label>'
-    + '<div class="muted" style="margin-top:6px;font-size:12px">COMPASS「作業・ドレー」の 更新 と同じ行を作ります（＋営業所・作業日）。行がある明細には作りません。</div>';
+    + '<div class="muted" style="margin-top:6px;font-size:12px">COMPASS「作業・ドレー」の 更新 と同じ行を作ります'+(CI_FILL_EXTRA ? '（＋営業所・作業日）' : '')+'。行がある明細には作りません。</div>';
   const cm = modal('🚚 作業・ドレー — '+esc(bkLabel(b)), h, [
     {label:'閉じる', fn:c=>c()},
     {label:'🗑 B-06 が作った行を消す', fn:async c=>{ c(); await ciUndo(b, bkId); }},
