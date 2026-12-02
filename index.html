@@ -985,7 +985,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.39', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.40', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -3012,10 +3012,10 @@ async function refreshTick(){
 }
 function mergeChanges(p, ch){ if(!p) return ch; return {B:p.B.concat(ch.B), A:p.A.concat(ch.A)}; }
 async function applyChanges(ch){
-  let changed = false; const newKeys = [];
+  let changed = false; const newKeys = [], cmp = new Set();
   ch.B.forEach(nb => {
     const cur = S.bk.get(nb.bookkey);
-    if(cur){ if(cur.etag===nb.etag) return; markRemote('B', cur, nb); const rows = cur.rows; Object.assign(cur, nb); cur.rows = rows; changed = true; }
+    if(cur){ if(cur.etag===nb.etag) return; markRemote('B', cur, nb); const rows = cur.rows; Object.assign(cur, nb); cur.rows = rows; changed = true; cmp.add(cur); }
     else {
       const inRange = nb.cycut ? ((!S.range.from || nb.cycut>=S.range.from) && (!S.range.to || nb.cycut<=S.range.to)) : S.range.noEtd;
       if(!inRange) return;
@@ -3027,7 +3027,7 @@ async function applyChanges(ch){
     const b = S.bk.get(na.bookkey); if(!b) return;
     const i = b.rows.findIndex(x=>x.id===na.id);
     if(i>=0){ if(b.rows[i].etag===na.etag) return; markRemote('A', b.rows[i], na); b.rows[i] = na; } else { markRemote('A', null, na); b.rows.push(na); }
-    sortRows(b); changed = true;
+    sortRows(b); changed = true; cmp.add(b);
   });
   if(newKeys.length){
     const extra = await S.store.loadAssignments(newKeys, true);
@@ -3035,6 +3035,9 @@ async function applyChanges(ch){
     newKeys.forEach(k => sortRows(S.bk.get(k)));
   }
   if(changed){ fillFilterOptions(); renderBoard(); }
+  /* 他の人の変更・COMPASS 入力も COMPASS と比べ直す (今までは ⟳ を押すまで COMPASS差 が古いまま — ユーザー 2026-12-03) */
+  cmp.forEach(b => cpCompareSoon(b));
+  newKeys.forEach(k => cpCompareSoon(S.bk.get(k)));
 }
 function endEditing(){
   S.editing = null;
@@ -9902,6 +9905,8 @@ function initUI(){
   $('#io-export').addEventListener('click', exportExcel);
   /* 自動更新 */
   setInterval(refreshTick, CFG.REFRESH_MS);
+  /* COMPASS の画面で直接 直された分: 5 分ごとに 全部 比べ直す (タブが見えている時だけ — ユーザー 2026-12-03) */
+  setInterval(() => { if(!document.hidden && S.ready && !S.editing) compassCompareAll(); }, 5*60e3);
   document.addEventListener('visibilitychange', () => { if(!document.hidden) refreshTick(); });
 }
 async function restorePrefs(){
