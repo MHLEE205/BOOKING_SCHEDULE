@@ -975,7 +975,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.24', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.25', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5440,6 +5440,24 @@ const DvCompass = {
       const ci = await dvGetAll(E.entity.EntitySetName+'?$filter='+encodeURIComponent('_crcf9_booking_id_value eq '+b.id));
       console.info('■ '+no+' / Invoice '+b.inv+' — コンテナ情報 '+ci.length+' 行');
       ci.forEach((r, i) => console.info('コンテナ情報 '+(i+1), tidy(r)));
+      /* 更新 が ほかのテーブルも変えたか (読み取りのみ — ユーザー 2026-12-02): コンテナ情報 が指している行 (ブッキング・明細・販売・購買 …) の 更新日時 を並べる。
+         コンテナ情報 を作った時刻 と同じなら 更新 がその行も変えている */
+      const t0 = ci.length ? Math.min(...ci.map(r => Date.parse(r.createdon))) : NaN;
+      const refs = new Map(); refs.set(String(b.id).toLowerCase(), {lab:'ブッキング (ヘッダー)', id:b.id});
+      ci.forEach(r => E.cols.forEach(c => { if(!c.rel || /^(systemuser|team|businessunit|owner|transactioncurrency)$/.test(c.rel.target)) return;
+        const v = r['_'+c.col+'_value']; if(v && !refs.has(String(v).toLowerCase())) refs.set(String(v).toLowerCase(), {lab:c.label || c.col, ent:c.rel.target, id:v}); }));
+      const out = [];
+      for(const [k, x] of refs){
+        try{
+          const ent = x.ent || (await this.meta()).entity.LogicalName, M = await cpEntMeta(ent), es = M.entity.EntitySetName;
+          const r = await dvGet(es+'('+x.id+')?$select=createdon,modifiedon,_modifiedby_value');
+          const mt = Date.parse(r.modifiedon), same = !isNaN(t0) && Math.abs(mt - t0) < 10000;
+          out.push({列:x.lab, テーブル:ent, 作成:str(r['createdon@OData.Community.Display.V1.FormattedValue'] || r.createdon), 更新日時:str(r['modifiedon@OData.Community.Display.V1.FormattedValue'] || r.modifiedon),
+            更新者:str(r['_modifiedby_value@OData.Community.Display.V1.FormattedValue'] || ''), 判定:same ? '★ 更新と同じ時刻' : ''});
+        }catch(e){ out.push({列:x.lab, テーブル:x.ent || '', 判定:'読めません: '+String(e.message || e).slice(0, 60)}); }
+      }
+      console.info('▼ 更新 で変わったか (コンテナ情報を作った時刻: '+(isNaN(t0) ? '—' : new Date(t0).toLocaleString())+' / ★ = 同じ時刻 ±10 秒)');
+      console.table(out);
     }
   },
   async findByBookingNo(no){
