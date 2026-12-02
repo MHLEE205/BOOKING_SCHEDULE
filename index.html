@@ -104,6 +104,9 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-t td.fs-S{font-size:10.5px}.b6-t td.fs-L{font-size:14px}.b6-t td.fs-XL{font-size:17px}
 .b6-t td.fb{font-weight:800}
 .b6-t td.ful{text-decoration:underline}.b6-t td.fst{text-decoration:line-through}.b6-t td.ful.fst{text-decoration:underline line-through}
+/* 文字の一部の書式 (ユーザー 2026-12-02) */
+.pf.fb{font-weight:800}.pf.ful{text-decoration:underline}.pf.fst{text-decoration:line-through}.pf.ful.fst{text-decoration:underline line-through}.pf.fs-S{font-size:10.5px}.pf.fs-L{font-size:14px}.pf.fs-XL{font-size:17px}
+.pf[class*=bg-]{border-radius:2px;padding:0 1px}
 /* 複数セルの選択 (Ctrl/Shift+クリック — ユーザー 2026-12-02) */
 .b6-t td.cmul{box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--accent) 16%,transparent);outline:1px dashed var(--accent);outline-offset:-2px}
 .bg-yellow{background:color-mix(in srgb,#facc15 38%,transparent)!important}
@@ -966,7 +969,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.21', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.22', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1883,7 +1886,7 @@ function renderBoard(){
     h += t.nShow ? boardTable(t.r.code, t.sub, F) : '<div class="muted" style="padding:4px 12px 8px;font-size:12px">この表のブッキングは すべて非表示です</div>';
   });
   const wrap = $('#b6-board'), st = wrap.scrollTop, sl = wrap.scrollLeft;
-  wrap.innerHTML = h; syncColW(wrap); wrap.scrollTop = st; wrap.scrollLeft = sl;
+  wrap.innerHTML = h; partFmtPaint(wrap); syncColW(wrap); wrap.scrollTop = st; wrap.scrollLeft = sl;
   S.renderPending = false;
   allocLinkPlace();
 }
@@ -3697,6 +3700,7 @@ function fmtCls(o, k, b){
   if(f.b) c += ' fb';
   if(f.u) c += ' ful';
   if(f.x) c += ' fst';
+  if(Array.isArray(f.r) && f.r.length) c += ' hpf';
   const bg = f.bg || row.bg;
   if(bg && ok(bg)) c += ' bg-'+bg;
   return c;
@@ -3752,7 +3756,7 @@ async function applyFmt(targets, change, replace){
     const g = groups.get(gk); if(!g.ks.includes(t.f)) g.ks.push(t.f); });
   for(const g of groups.values()){
     const o = g.a || g.b, all = JSON.parse(JSON.stringify(fmtOf(o)));
-    g.ks.forEach(k => { const cur = replace ? Object.assign({}, change) : Object.assign({}, all[k]||{}, change);
+    g.ks.forEach(k => { const old = all[k] || {}, cur = replace ? Object.assign({}, change, old.r ? {r:old.r, h:old.h} : {}) : Object.assign({}, old, change);
       Object.keys(cur).forEach(x => { if(!cur[x]) delete cur[x]; });
       if(Object.keys(cur).length) all[k] = cur; else delete all[k]; });
     const json = Object.keys(all).length ? JSON.stringify(all) : null;
@@ -3846,7 +3850,7 @@ function openFmt(ev, td, opt){
     if(bt.dataset.copy){ fmtCopy(td); draw(); return; }
     if(bt.dataset.paste){ closeMenu(); await fmtPaste(td); return; }
     if(bt.dataset.pre!=null){ const p = fmtRecent()[+bt.dataset.pre]; if(p){ await applyFmt(T, p, true); fmtRecentAdd(p); } draw(); return; }
-    if(bt.dataset.clear){ await applyFmt(T, {c:'', s:'', b:'', u:'', x:'', bg:''}, false); draw(); return; }
+    if(bt.dataset.clear){ await applyFmt(T, {c:'', s:'', b:'', u:'', x:'', bg:'', r:'', h:''}, false); draw(); return; }
     const fk = bt.dataset.fk, v = bt.dataset.v;
     if(fk==='_row') await applyFmt(Array.from(new Set(T.map(t => t.bk))).map(bk => ({bk:bk, lv:'B', id:'', f:'_row'})), {bg:v}, false);
     else { await applyFmt(T, {[fk]: v}, false); remember(); }
@@ -3857,6 +3861,123 @@ function openFmt(ev, td, opt){
   m.style.top = Math.min(ev.clientY, innerHeight - m.offsetHeight - 8)+'px';
   setTimeout(()=>document.addEventListener('click', closeMenu, {once:true}), 0);
 }
+/* ══════════ 文字の一部の書式 (ユーザー 2026-12-02)
+   セルの中の文字をドラッグで選んで 右クリック → 選んだ文字だけ 色・太字・下線・取消線・背景・サイズ。
+   値 (COMPASS・エクセルに行く文字) は変えない。書式は fmt の {r:[{s,e,…}], h:文字のハッシュ} に持ち、描く時だけ付ける。
+   セルの文字が変わったら (h が合わない) 付けない = 消えたのと同じ (位置がずれて 違う所に色が付かないように) ══════════ */
+const pfHash = t => { let h = 5381; const s = str(t); for(let i=0; i<s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return s.length+'.'+(h >>> 0).toString(36); };
+const PF_SKIP = '.rfx-by,.bdg,.cpco,.cpk,.amtg,.bk-memo,.bkh,.cmemo,[data-cmemo],[data-memo],.tg,.ob,.ck,.cu-ph,button,input,textarea,select';
+/* セルの中の 値の文字 の テキストノード (札・メモ・バッジは除く) */
+function pfNodes(td){
+  const out = [], w = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+  let n, at = 0;
+  while((n = w.nextNode())){ const p = n.parentElement; if(p && p!==td && p.closest(PF_SKIP) && td.contains(p.closest(PF_SKIP))) continue;
+    out.push({n:n, at:at}); at += n.data.length; }
+  return {nodes:out, text:out.map(x => x.n.data).join('')};
+}
+/* td → {b, a, k, o, v (値の文字)} */
+function pfCell(td){
+  const tr = td && td.closest('tr'), b = tr && S.bk.get(tr.dataset.k); if(!b) return null;
+  const k = td.dataset.f, a = td.dataset.lv==='A' ? b.rows.find(x => x.id===td.dataset.aid) : null;
+  if(td.dataset.lv==='A' && !a) return null;
+  const o = a || b, v = str(o[k]);
+  return {b:b, a:a, k:k, o:o, v:v};
+}
+/* 今の文字の選択 → そのセルの値の中の 位置 {s, e}。値の文字として表に出ていない列 (日付・承認 など) は null */
+function pfSelOf(td){
+  const sel = getSelection(); if(!sel || sel.isCollapsed || !sel.rangeCount) return null;
+  const rg = sel.getRangeAt(0); if(!td.contains(rg.commonAncestorContainer)) return null;
+  const c = pfCell(td); if(!c || !c.v) return null;
+  const P = pfNodes(td), pos = P.text.indexOf(c.v); if(pos < 0) return null;
+  let gs = Infinity, ge = -1;
+  P.nodes.forEach(x => { if(!rg.intersectsNode(x.n)) return;
+    const s0 = x.n===rg.startContainer ? rg.startOffset : 0, e0 = x.n===rg.endContainer ? rg.endOffset : x.n.data.length;
+    gs = Math.min(gs, x.at + s0); ge = Math.max(ge, x.at + e0); });
+  const s = Math.max(0, gs - pos), e = Math.min(c.v.length, ge - pos);
+  return e > s ? Object.assign(c, {s:s, e:e}) : null;
+}
+/* 描いた後: 一部の書式があるセル (hpf) に span を付ける */
+function partFmtPaint(root){
+  (root || document).querySelectorAll('td.hpf').forEach(td => {
+    const c = pfCell(td); if(!c) return;
+    const f = fmtOf(c.o)[c.k]; if(!f || !Array.isArray(f.r) || f.h!==pfHash(c.v)) return;
+    f.r.forEach(r => {
+      const cls = fmtPreCls(r)+(r.s0 && fmtOkV(r.s0) ? ' fs-'+r.s0 : ''); if(!cls.trim()) return;
+      const P = pfNodes(td), pos = P.text.indexOf(c.v); if(pos < 0) return;
+      const gs = pos + (+r.s || 0), ge = pos + (+r.e || 0);
+      P.nodes.forEach(x => { const ns = Math.max(gs, x.at), ne = Math.min(ge, x.at + x.n.data.length); if(ne <= ns) return;
+        let t = x.n; if(ns > x.at) t = t.splitText(ns - x.at); if(ne - ns < t.data.length) t.splitText(ne - ns);
+        const sp = document.createElement('span'); sp.className = 'pf'+cls; t.parentNode.insertBefore(sp, t); sp.appendChild(t); });
+    });
+  });
+}
+/* 一部の書式を保存: [s, e) に change (replace = 置き換え)。1 文字ずつの書式にして 同じ所をまとめ直す */
+const PF_KEYS = ['c', 's0', 'b', 'u', 'x', 'bg'];
+async function partFmtApply(c, s, e, change, replace){
+  if(!S.hasFmt){ toast('書式の列 (leenai_fmt) がまだ使えません', 'warn'); return; }
+  const b = S.bk.get(c.b.bookkey) || c.b, a = c.a && (b.rows.find(x => x.id===c.a.id) || c.a), o = a || b, v = str(o[c.k]);
+  if(v!==c.v){ toast('セルの文字が変わりました — もう一度 選んでください', 'warn'); return; }
+  const all = JSON.parse(JSON.stringify(fmtOf(o))), cur = Object.assign({}, all[c.k] || {}), h = pfHash(v);
+  const arr = new Array(v.length).fill(null).map(() => ({}));
+  if(cur.h===h && Array.isArray(cur.r)) cur.r.forEach(r => { for(let i = Math.max(0, +r.s || 0); i < Math.min(v.length, +r.e || 0); i++){ const y = {}; PF_KEYS.forEach(q => { if(r[q]) y[q] = r[q]; }); arr[i] = y; } });
+  const ch = {}; Object.keys(change).forEach(q => { ch[q==='s' ? 's0' : q] = change[q]; });
+  for(let i = s; i < e; i++){ const y = replace ? Object.assign({}, ch) : Object.assign({}, arr[i], ch); Object.keys(y).forEach(q => { if(!y[q]) delete y[q]; }); arr[i] = y; }
+  const rs = []; let st = 0;
+  for(let i = 1; i <= v.length; i++){
+    if(i===v.length || JSON.stringify(arr[i])!==JSON.stringify(arr[st])){ if(Object.keys(arr[st]).length) rs.push(Object.assign({s:st, e:i}, arr[st])); st = i; } }
+  if(rs.length){ cur.r = rs; cur.h = h; } else { delete cur.r; delete cur.h; }
+  if(Object.keys(cur).length) all[c.k] = cur; else delete all[c.k];
+  const json = Object.keys(all).length ? JSON.stringify(all) : null;
+  if(json===(o.fmt || null)) return;
+  if(a) await saveAsg(b, a, {fmt:json}, c.k); else await saveBooking(b, {fmt:json}, c.k);
+}
+/* 選んだ文字の 今の書式 (最初の 1 文字) */
+function partFmtAt(c, i){
+  const f = fmtOf(c.o)[c.k]; if(!f || !Array.isArray(f.r) || f.h!==pfHash(c.v)) return {};
+  const r = f.r.find(x => i >= x.s && i < x.e); if(!r) return {};
+  const y = {}; PF_KEYS.forEach(q => { if(r[q]) y[q==='s0' ? 's' : q] = r[q]; }); return y;
+}
+function openPartFmt(ev, td, P){
+  closeMenu();
+  const m = document.createElement('div'); m.className = 'b6-menu b6-fmt'; m.id = 'b6-menu';
+  const word = P.v.slice(P.s, P.e);
+  const draw = () => {
+    const c = pfCell(td) || P, f = partFmtAt(Object.assign({}, c), P.s);
+    const sw = (key, list, cv, pre) => '<button class="sw'+(!cv?' on':'')+'" data-fk="'+key+'" data-v="" title="なし">'+(pre==='A'?'A':'✕')+'</button>'
+      + list.map(([v, l]) => '<button class="sw '+(pre==='A'?'fc-'+v:'bg-'+v)+(cv===v?' on':'')+'" data-fk="'+key+'" data-v="'+v+'" title="'+l+'">'+(pre==='A'?'A':'')+'</button>').join('');
+    const tg = (key, label, st) => '<button class="sz'+(f[key]?' on':'')+'" data-fk="'+key+'" data-v="'+(f[key]?'':'1')+'" style="'+st+'">'+label+'</button>';
+    const rec = fmtRecent(), clip = S.fmtClip;
+    m.innerHTML = '<div class="fh">選んだ文字「'+esc(word.length > 16 ? word.slice(0, 16)+'…' : word)+'」 <span class="muted">— '+esc(COL_LABEL[P.k]||P.k)+'</span></div>'
+      + (rec.length ? '<div class="fr"><span>よく使う</span>'+rec.map((p, i) => '<button class="pre'+fmtPreCls(p)+'" data-pre="'+i+'" title="'+esc(fmtPreTip(p))+'">Aa</button>').join('')+'</div>' : '')
+      + '<div class="fr"><span>文字色</span>'+sw('c', FMT.COLORS, f.c, 'A')+'</div>'
+      + '<div class="fr"><span>サイズ</span>'+FMT.SIZES.map(([v,l]) => '<button class="sz'+((f.s||'')===v?' on':'')+'" data-fk="s" data-v="'+v+'">'+l+'</button>').join('')+'</div>'
+      + '<div class="fr"><span>文字</span>'+tg('b', '太字', 'font-weight:800')+tg('u', '下線', 'text-decoration:underline')+tg('x', '取消線', 'text-decoration:line-through')+'</div>'
+      + '<div class="fr"><span>マーカー</span>'+sw('bg', FMT.BGS, f.bg, 'bg')+'</div>'
+      + '<div class="fr"><span>書式</span><button class="b6-btn sm" data-paste="1"'+(clip ? ' title="'+esc((fmtPreTip(clip) || '書式なし')+' を貼り付け')+'"' : ' disabled title="先に セルの書式をコピー"')+'>📌 貼り付け</button></div>'
+      + '<div class="fr ft2"><button class="b6-btn sm" data-clear="1">選んだ文字の書式をクリア</button><button class="b6-btn sm" data-cellfmt="1" style="margin-left:6px">セル全体の書式 ▸</button><span class="muted" style="font-size:11px;margin-left:auto;white-space:nowrap">👥 全員に共有</span></div>'
+      + '<div class="muted" style="font-size:10px;margin-top:4px">セルの文字を直すと 一部の書式は消えます</div>';
+  };
+  draw();
+  const go = (ch, rep) => partFmtApply(P, P.s, P.e, ch, rep);
+  m.addEventListener('click', async e => {
+    e.stopPropagation();
+    const bt = e.target.closest('button'); if(!bt || bt.disabled) return;
+    if(bt.dataset.cellfmt){ const t2 = document.querySelector(pfSelTd(P)) || td; closeMenu(); openFmt(ev, t2, {cell:true}); return; }
+    if(bt.dataset.paste){ await go(S.fmtClip, true); fmtRecentAdd(S.fmtClip); closeMenu(); return; }
+    if(bt.dataset.pre!=null){ const p = fmtRecent()[+bt.dataset.pre]; if(p){ await go(p, true); fmtRecentAdd(p); } draw(); return; }
+    if(bt.dataset.clear){ await go({}, true); draw(); return; }
+    const fk = bt.dataset.fk; if(!fk) return;
+    await go({[fk]: bt.dataset.v}, false);
+    fmtRecentAdd(partFmtAt(pfCell(td) || P, P.s));
+    draw();
+  });
+  document.body.appendChild(m);
+  m.style.left = Math.min(ev.clientX, innerWidth - m.offsetWidth - 8)+'px';
+  m.style.top = Math.min(ev.clientY, innerHeight - m.offsetHeight - 8)+'px';
+  setTimeout(()=>document.addEventListener('click', closeMenu, {once:true}), 0);
+}
+/* 描き直した後の 同じセル */
+const pfSelTd = P => '#b6-board tr[data-k="'+CSS.escape(P.b.bookkey)+'"] td.ed[data-f="'+CSS.escape(P.k)+'"]'+(P.a ? '[data-aid="'+CSS.escape(P.a.id)+'"]' : '[data-lv="B"]');
 /* ── ブッキング大数・コンテナ (leenai_bkqty 整数 / leenai_cntr テキスト) — B-06 ブッキング テーブルだけ。2026-11-12 ユーザー選択 ──
    確定大数は Packer 行の本数合計 (計) から計算する (保存しない)。船社セルに「ONE 7/8 · HQ」と表示 */
 async function detectQty(){
@@ -9243,6 +9364,8 @@ function initUI(){
     const td = ev.target.closest('td.ed');
     /* 通関依頼は 1 回押すとすぐ選択リスト */
     if(td && (td.dataset.f==='customs' || td.dataset.f==='approval') && !td.querySelector('input,textarea,select') && !S.editing){ setCellSel(td); startEdit(td); return; }
+    /* 文字をドラッグで選んだ時は 入力にしない (一部の書式 — 右クリック) */
+    if(td && !td.querySelector('input,textarea,select')){ const sl = getSelection(); if(sl && !sl.isCollapsed && td.contains(sl.anchorNode)){ if(!td.classList.contains('csel')) setCellSel(td); return; } }
     if(td && !td.querySelector('input,textarea,select')){
       /* 1 回目 = 選択、選んであるセルをもう一度 = 入力 */
       if(td.classList.contains('csel')) startEdit(td); else setCellSel(td);
@@ -9419,6 +9542,11 @@ function initUI(){
     if(trn){ const t0 = $$('#b6-board tr[data-k="'+CSS.escape(trn.dataset.k)+'"] td.ed')[0]; if(!t0) return;
       ev.preventDefault(); if(S.selBk!==trn.dataset.k) selectBooking(trn.dataset.k); setCellSel(null); openFmt(ev, t0); return; }
     const td = ev.target.closest('td.ed'); if(!td || td.querySelector('input,textarea,select')) return;
+    /* 文字の一部を選んでいれば その文字だけの書式 (ユーザー 2026-12-02) */
+    { const sl = getSelection(); if(sl && !sl.isCollapsed && sl.rangeCount && td.contains(sl.getRangeAt(0).commonAncestorContainer)){
+        const P = pfSelOf(td); ev.preventDefault();
+        if(P && !P.b.deleted){ openPartFmt(ev, td, P); return; }
+        toast('この列は 文字の一部の書式に対応していません — セル全体の書式にします', 'info'); openFmt(ev, td, {cell:true}); return; } }
     ev.preventDefault(); openFmt(ev, td);
   });
   /* B-05 */
