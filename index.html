@@ -16,6 +16,8 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-main{flex:1;display:flex;flex-direction:column;padding:10px 14px 0;min-height:0}
 .b6-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);flex-wrap:wrap}
 .b6-info-btn{margin-left:auto;align-self:center;padding:4px 14px;border-radius:999px;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-weight:700;font-size:13px;cursor:pointer}
+.b6-reload-btn{margin-left:6px;align-self:center;width:28px;height:28px;padding:0;border-radius:50%;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-weight:700;font-size:15px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.b6-reload-btn:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}
 .b6-info-btn:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}
 .b6-tab{background:none;border:1px solid transparent;border-bottom:none;color:var(--text2);padding:7px 14px;font:inherit;font-weight:600;cursor:pointer;border-radius:8px 8px 0 0}
 .b6-tab:hover{color:var(--text)}
@@ -626,6 +628,7 @@ details.rp summary{cursor:pointer;font-size:12.5px}
       <button class="b6-tab" data-tab="b05"><span class="ic">⇄</span>B-05連携確認</button>
       <button class="b6-tab" data-tab="io"><span class="ic">📥</span>取込 / <span class="ic">📤</span>出力</button>
       <button class="b6-info-btn" id="b6-info" title="自動バックアップ・操作マニュアル">ℹ INFO</button>
+      <button class="b6-reload-btn" id="f-reload" title="今すぐ読み直す">⟳</button>
     </div>
 
     <!-- ① スケジュール表 -->
@@ -652,7 +655,6 @@ details.rp summary{cursor:pointer;font-size:12.5px}
         <span class="muted b6-sync" id="b6-sync" title="5秒ごとに自動更新。セルを右クリック → 文字色・サイズ・ハイライト"></span>
         <button class="b6-btn sm" id="b6-resort" title="Cut・ETD を変えた行は、押すまで元の位置に置いています">↕ 並べ替える</button>
         <button class="b6-btn sm" id="b6-cols" title="表示する列を選ぶ（COMPASS に入れる列は いつも表示）">☰ 列</button>
-        <button class="b6-btn sm" id="f-reload" title="今すぐ読み直す">⟳</button>
         <button class="b6-btn b6-add" id="b-add">＋ ブッキング追加</button>
         <button class="b6-btn" id="b-memo" hidden>📝 メモ帳</button>
       </div>
@@ -969,7 +971,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.22', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.23', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
