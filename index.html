@@ -16,8 +16,8 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-main{flex:1;display:flex;flex-direction:column;padding:10px 14px 0;min-height:0}
 .b6-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);flex-wrap:wrap}
 .b6-info-btn{margin-left:6px;align-self:center;padding:4px 14px;border-radius:999px;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-weight:700;font-size:13px;cursor:pointer}
-.b6-reload-btn{margin-left:auto;align-self:center;padding:4px 14px;border-radius:999px;border:1px solid #f97316;background:#f97316;color:#fff;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 1px 4px color-mix(in srgb,#f97316 40%,transparent)}
-.b6-reload-btn:hover{background:#ea580c;border-color:#ea580c}
+.b6-reload-btn{margin-left:auto;align-self:center;padding:4px 14px;border-radius:999px;border:1px solid #16a34a;background:#16a34a;color:#fff;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 1px 4px color-mix(in srgb,#16a34a 40%,transparent)}
+.b6-reload-btn:hover{background:#15803d;border-color:#15803d}
 .b6-info-btn:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}
 .b6-tab{background:none;border:1px solid transparent;border-bottom:none;color:var(--text2);padding:7px 14px;font:inherit;font-weight:600;cursor:pointer;border-radius:8px 8px 0 0}
 .b6-tab:hover{color:var(--text)}
@@ -121,11 +121,20 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .bg-purple{background:color-mix(in srgb,#a855f7 26%,transparent)!important}
 .bg-cyan{background:color-mix(in srgb,#06b6d4 28%,transparent)!important}
 .bg-lime{background:color-mix(in srgb,#84cc16 32%,transparent)!important}
-.b6-fmt{padding:8px 10px;min-width:300px}
-.b6-fmt .fh{font-weight:700;font-size:12.5px;margin-bottom:6px}
+.b6-fmt{padding:10px 12px;min-width:320px}
+.b6-fmt .fh{display:flex;align-items:baseline;gap:6px;font-weight:700;font-size:13px;margin-bottom:6px}
+.b6-fmt .fh .sh{margin-left:auto;font-weight:400;font-size:10.5px;color:var(--text3);white-space:nowrap}
 .b6-fmt .fr{display:flex;align-items:center;gap:4px;margin:5px 0}
-.b6-fmt .fr>span{width:92px;font-size:11.5px;color:var(--text2)}
-.b6-fmt button.sw{width:24px;height:24px;padding:0;border:1px solid var(--border);border-radius:5px;background:var(--read);color:var(--text);font-weight:800;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.b6-fmt .fr>span{width:88px;flex:none;font-size:11.5px;color:var(--text2)}
+.b6-fmt .sec{font-size:10.5px;font-weight:700;color:var(--text3);letter-spacing:.04em;margin:9px 0 3px;padding-top:7px;border-top:1px solid var(--border)}
+.b6-fmt button.sw.none{width:auto;padding:0 7px;font-weight:400;font-size:11px;color:var(--text2)}
+.b6-fmt .hint{font-size:10px;color:var(--text3);margin-top:6px;line-height:1.4}
+.b6-fmt button.dz{color:var(--danger)}
+.b6-fmt .fh .memo-b{margin-left:auto!important;width:auto!important;flex:none;align-self:center;padding:3px 12px;border-radius:999px;border:1px solid #f59f00;background:color-mix(in srgb,#f59f00 16%,transparent);color:#e67700;font-weight:800;font-size:11px;letter-spacing:.05em;cursor:pointer;white-space:nowrap}
+.b6-fmt .fh .memo-b:hover{background:color-mix(in srgb,#f59f00 30%,transparent)}
+.b6-fmt .fh .memo-b.has{background:#f59f00;color:#fff}
+[data-theme=dark] .b6-fmt .fh .memo-b:not(.has),[data-theme=focus] .b6-fmt .fh .memo-b:not(.has){color:#ffc078}
+.b6-fmt button.sw{width:26px;height:26px;padding:0;border:1px solid var(--border);border-radius:5px;background:var(--read);color:var(--text);font-weight:800;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .b6-fmt button.sz{width:auto;display:inline-block;padding:2px 8px;border:1px solid var(--border);border-radius:5px;background:var(--read);color:var(--text);font-size:11.5px;cursor:pointer}
 .b6-fmt button.sw.on,.b6-fmt button.sz.on{outline:2px solid var(--accent);outline-offset:1px}
 .b6-fmt .ft2{border-top:1px solid var(--border);padding-top:6px;margin-top:8px}
@@ -975,7 +984,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.34', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.35', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -3827,25 +3836,29 @@ function openFmt(ev, td, opt){
   const draw = () => {
     const {bb, aa} = cur();
     const f = multi ? {} : (fmtOf(aa||bb)[k] || {}), row = multi ? {} : (fmtOf(bb)._row || {});
-    const sw = (key, list, cv, pre) => '<button class="sw'+(!multi && !cv?' on':'')+'" data-fk="'+key+'" data-v="" title="なし">'+(pre==='A'?'A':'✕')+'</button>'
+    const sw = (key, list, cv, pre) => '<button class="sw none'+(!multi && !cv?' on':'')+'" data-fk="'+key+'" data-v="" title="なし（元に戻す）">なし</button>'
       + list.map(([v, l]) => '<button class="sw '+(pre==='A'?'fc-'+v:'bg-'+v)+(cv===v?' on':'')+'" data-fk="'+key+'" data-v="'+v+'" title="'+l+'">'+(pre==='A'?'A':'')+'</button>').join('');
     /* 太字・下線・取消線: 1 セルは 押すたびに 付ける/外す、複数は 付ける (外すのは ✕ クリア) */
     const tg = (key, label, st) => '<button class="sz'+(f[key]?' on':'')+'" data-fk="'+key+'" data-v="'+(f[key]?'':'1')+'" style="'+st+'">'+label+'</button>';
     const rec = fmtRecent(), clip = S.fmtClip;
-    m.innerHTML = '<div class="fh">'+(rowMode ? '行全体（'+T.length+' セル） <span class="muted">— '+esc(bkLabel(bb))+'</span>' : multi ? T.length+' セル <span class="muted">— まとめて</span>' : esc(COL_LABEL[k]||k)+' <span class="muted">— '+esc(bkLabel(bb))+'</span>')+'</div>'
+    /* 見やすく (ユーザー 2026-12-02): 文字 / 背景 / 書式 の 3 つに分ける */
+    const where = rowMode ? '行全体の '+T.length+' セル' : multi ? '選んだ '+T.length+' セル' : 'このセル';
+    m.innerHTML = '<div class="fh">'+(rowMode ? '行全体（'+T.length+' セル）' : multi ? T.length+' セルをまとめて' : esc(COL_LABEL[k]||k))+' <span class="muted" style="font-weight:400;font-size:11.5px">'+esc(bkLabel(bb))+'</span>'+(!multi && !rowMode && MEMO_COLS.has(k) ? '<button class="memo-b'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' has' : '')+'" data-memo1="1" title="このセルにメモ（Shift+F2）'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' — メモあり' : '')+'">📝 MEMO</button>' : '')+'</div>'
       + (rowOk ? '<div class="fr"><span>どこに</span><button class="sz'+(rowMode ? ' on' : '')+'" data-mode="row">行全体</button><button class="sz'+(!rowMode ? ' on' : '')+'" data-mode="cell">このセルだけ</button></div>' : '')
       + (rec.length ? '<div class="fr"><span>よく使う</span>'+rec.map((p, i) => '<button class="pre'+fmtPreCls(p)+'" data-pre="'+i+'" title="'+esc(fmtPreTip(p))+'">Aa</button>').join('')+'</div>' : '')
-      + '<div class="fr"><span>文字色</span>'+sw('c', FMT.COLORS, f.c, 'A')+'</div>'
+      + '<div class="sec">文字</div>'
+      + '<div class="fr"><span>色</span>'+sw('c', FMT.COLORS, f.c, 'A')+'</div>'
       + '<div class="fr"><span>サイズ</span>'+FMT.SIZES.map(([v,l]) => '<button class="sz'+(!multi && (f.s||'')===v?' on':'')+'" data-fk="s" data-v="'+v+'">'+l+'</button>').join('')+'</div>'
-      + '<div class="fr"><span>文字</span>'+tg('b', '太字', 'font-weight:800')+tg('u', '下線', 'text-decoration:underline')+tg('x', '取消線', 'text-decoration:line-through')+'</div>'
-      + '<div class="fr"><span>セル</span>'+sw('bg', FMT.BGS, f.bg, 'bg')+'</div>'
-      + '<div class="fr"><span>ブッキング全体</span>'+sw('_row', FMT.BGS, row.bg, 'bg')+'</div>'
-      + '<div class="fr"><span>書式</span><button class="b6-btn sm" data-copy="1"'+(multi ? ' disabled title="1 つのセルで コピーしてください"' : ' title="このセルの書式をコピー (Alt+C)"')+'>📋 コピー</button>'
-      + '<button class="b6-btn sm" data-paste="1"'+(clip ? ' title="'+esc((fmtPreTip(clip) || '書式なし')+' を貼り付け (Alt+V)')+'"' : ' disabled title="先に 書式をコピー"')+'>📌 貼り付け'
-      + (clip && Object.keys(clip).length ? ' <span class="'+fmtPreCls(clip).trim()+'" style="padding:0 4px;border-radius:3px">Aa</span>' : '')+'</button></div>'
-      + (!multi && MEMO_COLS.has(k) ? '<div class="fr"><button class="b6-btn sm" data-memo1="1">📝 このセルにメモ'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? '（あり）' : '')+'</button><span class="muted" style="font-size:11px">Shift+F2</span></div>' : '')
-      + '<div class="fr ft2"><button class="b6-btn sm" data-clear="1">'+(multi ? T.length+' セルの書式をクリア' : 'このセルの書式をクリア')+'</button><span class="muted" style="font-size:11px;margin-left:auto;white-space:nowrap">👥 全員に共有</span></div>'
-      + '<div class="muted" style="font-size:10px;margin-top:4px">Ctrl+クリック = セルを足す・Shift+クリック = 範囲 → 右クリックで まとめて</div>';
+      + '<div class="fr"><span>太字・線</span>'+tg('b', '太字', 'font-weight:800')+tg('u', '下線', 'text-decoration:underline')+tg('x', '取消線', 'text-decoration:line-through')+'</div>'
+      + '<div class="sec">背景（塗りつぶし）</div>'
+      + '<div class="fr"><span title="'+esc(where)+'">'+(rowMode || multi ? '選んだセル' : 'このセル')+'</span>'+sw('bg', FMT.BGS, f.bg, 'bg')+'</div>'
+      + '<div class="fr"><span title="このブッキングの 全部の行（Packer 行も）">ブッキング全体</span>'+sw('_row', FMT.BGS, row.bg, 'bg')+'</div>'
+      + '<div class="sec">書式</div>'
+      + '<div class="fr"><button class="sz" data-copy="1"'+(multi ? ' disabled title="1 つのセルで コピーしてください"' : ' title="このセルの書式をコピー (Alt+C)"')+'>📋 コピー</button>'
+      + '<button class="sz" data-paste="1"'+(clip ? ' title="'+esc((fmtPreTip(clip) || '書式なし')+' を貼り付け (Alt+V)')+'"' : ' disabled title="先に 書式をコピー"')+'>📌 貼り付け'
+      + (clip && Object.keys(clip).length ? ' <span class="'+fmtPreCls(clip).trim()+'" style="padding:0 4px;border-radius:3px">Aa</span>' : '')+'</button>'
+      + '<button class="sz dz" data-clear="1" style="margin-left:auto" title="'+esc(where)+'の 書式を全部消す">🧹 クリア</button></div>'
+      + '<div class="hint">👥 書式は全員に共有・Ctrl+クリック = セルを足す・Shift+クリック = 範囲 → 右クリックで まとめて</div>';
   };
   draw();
   const remember = () => { if(multi) return; const {bb, aa} = cur(); fmtRecentAdd(fmtOf(aa||bb)[k]); };
@@ -3950,19 +3963,23 @@ function openPartFmt(ev, td, P){
   const word = P.v.slice(P.s, P.e);
   const draw = () => {
     const c = pfCell(td) || P, f = partFmtAt(Object.assign({}, c), P.s);
-    const sw = (key, list, cv, pre) => '<button class="sw'+(!cv?' on':'')+'" data-fk="'+key+'" data-v="" title="なし">'+(pre==='A'?'A':'✕')+'</button>'
+    const sw = (key, list, cv, pre) => '<button class="sw none'+(!cv?' on':'')+'" data-fk="'+key+'" data-v="" title="なし（元に戻す）">なし</button>'
       + list.map(([v, l]) => '<button class="sw '+(pre==='A'?'fc-'+v:'bg-'+v)+(cv===v?' on':'')+'" data-fk="'+key+'" data-v="'+v+'" title="'+l+'">'+(pre==='A'?'A':'')+'</button>').join('');
     const tg = (key, label, st) => '<button class="sz'+(f[key]?' on':'')+'" data-fk="'+key+'" data-v="'+(f[key]?'':'1')+'" style="'+st+'">'+label+'</button>';
     const rec = fmtRecent(), clip = S.fmtClip;
-    m.innerHTML = '<div class="fh">選んだ文字「'+esc(word.length > 16 ? word.slice(0, 16)+'…' : word)+'」 <span class="muted">— '+esc(COL_LABEL[P.k]||P.k)+'</span></div>'
+    m.innerHTML = '<div class="fh">選んだ文字「'+esc(word.length > 16 ? word.slice(0, 16)+'…' : word)+'」 <span class="muted" style="font-weight:400;font-size:11.5px">'+esc(COL_LABEL[P.k]||P.k)+'</span><span class="sh" title="書式は 全員に同じように見えます">👥 全員に共有</span></div>'
       + (rec.length ? '<div class="fr"><span>よく使う</span>'+rec.map((p, i) => '<button class="pre'+fmtPreCls(p)+'" data-pre="'+i+'" title="'+esc(fmtPreTip(p))+'">Aa</button>').join('')+'</div>' : '')
-      + '<div class="fr"><span>文字色</span>'+sw('c', FMT.COLORS, f.c, 'A')+'</div>'
+      + '<div class="sec">文字</div>'
+      + '<div class="fr"><span>色</span>'+sw('c', FMT.COLORS, f.c, 'A')+'</div>'
       + '<div class="fr"><span>サイズ</span>'+FMT.SIZES.map(([v,l]) => '<button class="sz'+((f.s||'')===v?' on':'')+'" data-fk="s" data-v="'+v+'">'+l+'</button>').join('')+'</div>'
-      + '<div class="fr"><span>文字</span>'+tg('b', '太字', 'font-weight:800')+tg('u', '下線', 'text-decoration:underline')+tg('x', '取消線', 'text-decoration:line-through')+'</div>'
-      + '<div class="fr"><span>マーカー</span>'+sw('bg', FMT.BGS, f.bg, 'bg')+'</div>'
-      + '<div class="fr"><span>書式</span><button class="b6-btn sm" data-paste="1"'+(clip ? ' title="'+esc((fmtPreTip(clip) || '書式なし')+' を貼り付け')+'"' : ' disabled title="先に セルの書式をコピー"')+'>📌 貼り付け</button></div>'
-      + '<div class="fr ft2"><button class="b6-btn sm" data-clear="1">選んだ文字の書式をクリア</button><button class="b6-btn sm" data-cellfmt="1" style="margin-left:6px">セル全体の書式 ▸</button><span class="muted" style="font-size:11px;margin-left:auto;white-space:nowrap">👥 全員に共有</span></div>'
-      + '<div class="muted" style="font-size:10px;margin-top:4px">セルの文字を直すと 一部の書式は消えます</div>';
+      + '<div class="fr"><span>太字・線</span>'+tg('b', '太字', 'font-weight:800')+tg('u', '下線', 'text-decoration:underline')+tg('x', '取消線', 'text-decoration:line-through')+'</div>'
+      + '<div class="sec">背景（マーカー）</div>'
+      + '<div class="fr"><span>選んだ文字</span>'+sw('bg', FMT.BGS, f.bg, 'bg')+'</div>'
+      + '<div class="sec">書式</div>'
+      + '<div class="fr"><button class="sz" data-paste="1"'+(clip ? ' title="'+esc((fmtPreTip(clip) || '書式なし')+' を貼り付け')+'"' : ' disabled title="先に セルの書式をコピー"')+'>📌 貼り付け</button>'
+      + '<button class="sz" data-cellfmt="1">セル全体の書式 ▸</button>'
+      + '<button class="sz dz" data-clear="1" style="margin-left:auto" title="選んだ文字の 書式を全部消す">🧹 クリア</button></div>'
+      + '<div class="hint">セルの文字を直すと 一部の書式は消えます</div>';
   };
   draw();
   const go = (ch, rep) => partFmtApply(P, P.s, P.e, ch, rep);
