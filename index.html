@@ -985,7 +985,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.37', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.38', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -7499,7 +7499,7 @@ const IO_FIELDS = [
   ['otsu', '乙仲'], ['cntr', 'CONTAINERS']];
 /* 変更の時の 黄色の印 (ユーザー 2026-11-30): 前回 B-06 で印刷した内容 (hist/io/<bookkey>.json) と違う所に 自動で印・手でも付け外し */
 const IO_HL_KEYS = ['bkgno', 'inv', 'imp', 'cn', 'dep', 'des', 'carrier', 'vessel', 'cyopen', 'cycut', 'etd', 'eta', 'otsu', 'cntr', 'lc', 'agent', 'vo', 'cot', 'pk', 'note'];
-const ioCmpV = (V, k) => k==='imp' ? str(V.imp).trim()+'|'+str(V.impF).trim() : k==='pk' ? JSON.stringify((V.pk || []).map(x => [x.g, x.p, x.co, x.n])) : k==='cot' ? String(!!V.cot) : str(V[k]).trim();
+const ioCmpV = (V, k) => k==='imp' ? str(V.imp).trim()+'|'+str(V.impF).trim() : k==='pk' ? JSON.stringify((V.pk || []).map(x => [x.g, x.p, x.co, x.n, str(x.d)])) : k==='cot' ? String(!!V.cot) : str(V[k]).trim();
 const ioSnapPath = b => 'hist/io/'+String(b.bookkey).replace(/[^\w.-]/g, '_')+'.json';
 const IO_STEPS = ['搬入', '通関', 'D/Rチェック', 'FREIGHT MEMO', 'B/L 発行', 'DOCUMENTS<br>作成', '銀行買い取り', 'L/S 申請', '輸入者へ連絡'];
 const IO_MON = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
@@ -7613,7 +7613,9 @@ async function interofficeOpen(b){
   const pkName = a => { const c = cpkOf(a), o = c && S.cpkName && S.cpkName.get(c.id); return str((o && o.name) || (c && c.name) || a.packer).trim(); };
   const lrOf = () => ((cpCmpOf(b) || {}).rows || []).find(r => r.sub==='later');
   const coOfRow = a => { const lr = lrOf(); if(lr && lr.ids && lr.ids.includes(a.id)) return 'COMPASS未入力'; const co = cpContracts(b), pc = co && co.purch.get(a.id); return pc ? pc.txt : ''; };
-  V.pk = live.map(a => ({g:str(a.grade).trim(), p:pkName(a), co:coOfRow(a), n:honOf(a)}));
+  /* 作業日 = QTY の書いたまま (先頭の「(9) :」は 本数と同じなので 外す — ユーザー 2026-12-03) */
+  const wkDays = a => str(a.qty_raw).replace(/\s+/g, ' ').trim().replace(/^[(（]\s*\d+\s*[)）]\s*[:：]?\s*/, '');
+  V.pk = live.map(a => ({g:str(a.grade).trim(), p:pkName(a), co:coOfRow(a), n:honOf(a), d:wkDays(a)}));
   let indo = IO_INDO.test(V.des) || IO_INDO.test(str(b.pod));
   let kInfo = '', ref = [];
   const notes = [];
@@ -7695,7 +7697,7 @@ async function interofficeOpen(b){
     + '<tr>'+th('COTECNA', 'cot')+'<td><label style="color:#e03131;font-weight:700"><input type="checkbox" class="io-c" data-k="cot"'+(V.cot ? ' checked' : '')+'> [COTECNA 自主検査あり]</label>'
     + (kInfo ? '<div class="muted" style="font-size:11px">'+esc(kInfo)+'</div>' : '')+'</td></tr>'
     + '<tr>'+th('その他連絡事項', 'note')+'<td><textarea class="b6-in io-f" data-k="note" rows="3" style="width:100%">'+esc(V.note)+'</textarea></td></tr>'
-    + '<tr>'+th('Packer', 'pk')+'<td><table class="b6-s" style="font-size:12px">'+V.pk.map(x => '<tr><td>'+esc(x.g)+'</td><td>'+esc(x.p)+'</td><td'+(x.co==='COMPASS未入力' ? ' style="color:#e03131;font-weight:700"' : '')+'>'+esc(x.co)+'</td><td class="num">'+esc(String(x.n))+'</td></tr>').join('')+'</table></td></tr></table>'
+    + '<tr>'+th('Packer', 'pk')+'<td><table class="b6-s" style="font-size:12px">'+V.pk.map(x => '<tr><td>'+esc(x.g)+'</td><td>'+esc(x.p)+'</td><td'+(x.co==='COMPASS未入力' ? ' style="color:#e03131;font-weight:700"' : '')+'>'+esc(x.co)+'</td><td class="num">'+esc(String(x.n))+'</td><td class="muted">'+esc(str(x.d))+'</td></tr>').join('')+'</table></td></tr></table>'
     + (ref.length ? '<details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12px">COMPASS の値（S/I・販売契約 — LC NO.・VO NO. が違う時の確認用）</summary><table class="b6-s" style="margin-top:4px;font-size:12px">'
       + ref.map(([l, v]) => '<tr><th style="text-align:left;white-space:nowrap">'+esc(l)+'</th><td>'+esc(v)+'</td></tr>').join('')+'</table></details>' : '');
   /* 右に 印刷の見本 (入力すると すぐ変わる — ユーザー 2026-11-30)。A4 (794×1123px) を 縮めて */
@@ -7746,24 +7748,27 @@ function ioHtml(V, pv){
   str(V.note).split('\n').map(x => x.trim()).filter(Boolean).forEach(x => put('<td colspan="2" class="nt"><span class="'+hc('note')+'">'+e(x)+'</span></td>'));
   at = Math.max(at, L.findIndex(x => x.k==='eta'));
   (V.pk || []).forEach(x => {
-    put('<td colspan="2" class="pkr'+hc('pk')+'"><span class="pg">'+e(x.g)+'</span><span class="pp">'+e(x.p)+'</span><span class="pc'+(x.co==='COMPASS未入力' ? ' nin' : '')+'">'+e(x.co)+'</span><span class="pn">'+e(x.n)+' 本</span></td>');
+    put('<td colspan="2" class="pkr'+hc('pk')+'"><span class="pg">'+e(x.g)+'</span><span class="pp">'+e(x.p)+'</span><span class="pc'+(x.co==='COMPASS未入力' ? ' nin' : '')+'">'+e(x.co)+'</span><span class="pn">'+e(x.n)+' 本</span>'+(str(x.d).trim() ? '<div class="pd">作業日 '+e(x.d)+'</div>' : '')+'</td>');
   });
   const fld = L.map((x, i) => x.gap ? '<tr><td colspan="4" class="gap"></td></tr>' : '<tr>'+x.h+(R[i] || '<td></td><td></td>')+'</tr>').join('');
   return '<!doctype html><html><head><meta charset="utf-8"><title>INTEROFFICE '+e(V.bkgno)+'</title><style>'
     + (pv ? 'html{background:#fff}body{padding:10mm 12mm!important}' : '')
     + '@page{size:A4 portrait;margin:10mm 12mm}*{box-sizing:border-box}body{margin:0;font-family:"Meiryo","Yu Gothic",sans-serif;color:#000;font-size:11pt}'
-    + '.top{display:grid;grid-template-columns:auto auto;gap:4px 28px;justify-content:end;font-size:9pt;margin:0 6mm 4mm 0}'
+    + '.tp{display:flex;justify-content:flex-end;align-items:center;gap:8mm;margin:0 6mm 4mm 0}.top{display:grid;grid-template-columns:auto auto;gap:4px 28px;font-size:9pt}'
+    + '.cut{color:#1d4ed8;font-size:22pt;font-weight:700;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
     + '.cb{display:inline-flex;align-items:center;gap:6px}.sq{width:11px;height:11px;border:1px solid #000;display:inline-block}'
     + '.bx{border:1px solid #000;padding:2mm 4mm 4mm;margin-bottom:3mm}h1{font-weight:400;font-size:20pt;text-align:center;margin:0 0 3mm}'
     + '.cols{display:flex;gap:6mm;align-items:flex-start}.cols table{border-collapse:collapse}.cols td{padding:.6mm 0;vertical-align:top}.lb{width:42mm;white-space:nowrap}.v{white-space:pre-wrap}.b{font-weight:700}.gap{height:4mm}'
     + '.fd{border-collapse:collapse;width:100%;table-layout:fixed}.fd td{padding:.6mm 0;vertical-align:top}.fd .lb{width:38mm}.fd .v{width:54mm;padding-right:4mm;white-space:nowrap}.rl{width:18mm;white-space:nowrap}.rv{word-break:break-word}.cot{color:#e03131;font-weight:700;white-space:nowrap}.nt{font-weight:700;white-space:pre-wrap}.imf{font-size:70%}'
     + '.hl{background:#fff176;-webkit-print-color-adjust:exact;print-color-adjust:exact;padding:0 1mm}'
-    + '.pkr{font-size:9.5pt;white-space:nowrap}.pkr span{display:inline-block;margin-right:2mm;overflow:hidden;text-overflow:ellipsis;vertical-align:top}.pg{width:19mm}.pp{width:22mm}.pc{width:30mm}.pn{margin-right:0}.nin{color:#e03131;font-weight:700}'
+    + '.pkr{font-size:9.5pt;white-space:nowrap}.pkr span{display:inline-block;margin-right:2mm;overflow:hidden;text-overflow:ellipsis;vertical-align:top}.pg{width:19mm}.pp{width:22mm}.pc{width:30mm}.pn{margin-right:0}.pkr .pd{display:block;font-size:8.5pt;color:#333;margin:0 0 .6mm 19mm;white-space:normal}.nin{color:#e03131;font-weight:700}'
     + '.st{border:1px solid #000;padding:1mm 0}.rw{display:flex;align-items:center;margin:1.9mm 0}'
     + '.k{width:40mm;height:9.5mm;border:1px solid #000;border-left:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:10pt;line-height:1.15}'
     + '.w{width:46mm;height:9.5mm;border:1px solid #000;border-left:0}.mid{width:32mm;text-align:center;font-size:9pt;line-height:1.3}.ar{font-size:18pt}'
     + '</style></head><body>'
-    + '<div class="top">'+box('通関依頼')+box('検査依頼')+box('BOOKING案内')+box('Partialお知らせ')+'</div>'
+    + '<div class="tp"><div class="top">'+box('通関依頼')+box('検査依頼')+box('BOOKING案内')+box('Partialお知らせ')+'</div>'
+    /* 右上に 大きく CUT の日付 (青・AM カットは AM も — ユーザー 2026-12-03) */
+    + (str(V.cycut).trim() ? '<div class="cut">'+e(V.cycut)+'</div>' : '')+'</div>'
     + '<div class="bx"><h1>BOOKING <span class="'+(V.title==='変更' || V.title==='追加' ? 'hl' : '')+'">('+e(V.title)+')</span></h1><table class="fd">'+fld+'</table></div>'
     + '<div class="st"><div class="rw"><div class="k">引継ぎ担当者名</div><div class="w" style="width:92mm"></div></div>'
     + IO_STEPS.map((s, i) => '<div class="rw"><div class="k">'+s+'</div><div class="w"></div><div class="mid">'+(i===4 ? '問題点<br>フィードバック' : '')+'</div><div class="ar">&rarr;</div></div>').join('')
