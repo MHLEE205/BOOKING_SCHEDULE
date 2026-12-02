@@ -110,6 +110,7 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .pf.fb{font-weight:800}.pf.ful{text-decoration:underline}.pf.fst{text-decoration:line-through}.pf.ful.fst{text-decoration:underline line-through}.pf.fs-S{font-size:10.5px}.pf.fs-L{font-size:14px}.pf.fs-XL{font-size:17px}
 .pf[class*=bg-]{border-radius:2px;padding:0 1px}
 /* 複数セルの選択 (Ctrl/Shift+クリック — ユーザー 2026-12-02) */
+.b6-t tr.cpnew>td{box-shadow:inset 0 0 0 2px #12b886!important}
 .b6-t td.cmul{box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--accent) 16%,transparent);outline:1px dashed var(--accent);outline-offset:-2px}
 .bg-yellow{background:color-mix(in srgb,#facc15 38%,transparent)!important}
 .bg-red{background:color-mix(in srgb,#ef4444 28%,transparent)!important}
@@ -984,7 +985,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.36', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.37', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1901,7 +1902,7 @@ function renderBoard(){
     h += t.nShow ? boardTable(t.r.code, t.sub, F) : '<div class="muted" style="padding:4px 12px 8px;font-size:12px">この表のブッキングは すべて非表示です</div>';
   });
   const wrap = $('#b6-board'), st = wrap.scrollTop, sl = wrap.scrollLeft;
-  wrap.innerHTML = h; partFmtPaint(wrap); syncColW(wrap); wrap.scrollTop = st; wrap.scrollLeft = sl;
+  wrap.innerHTML = h; partFmtPaint(wrap); cpNewSched(); syncColW(wrap); wrap.scrollTop = st; wrap.scrollLeft = sl;
   S.renderPending = false;
   allocLinkPlace();
 }
@@ -2222,6 +2223,15 @@ function moveTable(k, dir){
   S.portOrder = o; IDB.set('portOrder', o);
   renderBoard();
 }
+/* COMPASS に入力した直後 (1 分) は ブッキングの全部のセルに 枠 (ユーザー 2026-12-02)。compass_at から — 全員に見える。残りの ms (0 = 出さない) */
+const CP_NEW_MS = 60e3;
+function cpNewMs(b){ if(!b || b.deleted || b.compass_status!=='SENT' || !b.compass_at) return 0; const t = Date.parse(b.compass_at); return isNaN(t) ? 0 : Math.max(0, t + CP_NEW_MS - Date.now()); }
+/* 描いた後: 1 分たったら 枠を外す (描き直さない) */
+function cpNewSched(){
+  clearTimeout(S._cpNewT); let min = Infinity;
+  S.bk.forEach(b => { const r = cpNewMs(b); if(r > 0) min = Math.min(min, r); });
+  if(min < Infinity) S._cpNewT = setTimeout(() => { $$('#b6-board tr.cpnew').forEach(tr => { if(!(cpNewMs(S.bk.get(tr.dataset.k)) > 0)) tr.classList.remove('cpnew'); }); cpNewSched(); }, min + 200);
+}
 function boardTable(region, list, F){
   const cols = boardCols(region, true), span = ROW_SPAN_COLUMNS[region] || [];
   let h = '<table class="b6-t"><thead><tr><th class="no" title="表示順の番号（並び・フィルターで変わります）">No.</th><th title="ブッキング操作"></th><th title="行操作"></th>'+cols.map(c=>'<th class="'+(c.dt?'dt':'')+(c.st?' stc':'')+'" data-f="'+c.k+'">'+esc(c.l)+cpColMark(c.k)+'</th>').join('')+'</tr></thead><tbody>';
@@ -2238,7 +2248,7 @@ function boardTable(region, list, F){
     const cuRow = rows.find(a => !a.deleted && !blank(a.customs)) || rows.find(a => !a.deleted) || rows[0];
     if(span.includes('customs') && n>1) merged.customs = true;
     rows.forEach((a, i) => {
-      const cls = [i===0?'bk-first':'', (b.deleted||a.deleted)?'del':'', S.hl===b.bookkey?'hl':'', S.selBk===b.bookkey?'bsel':'', i===n-1?'bk-last':'', isHidBk(b)?'bk-hid':'', S.keepOrder && S.keepOrder.moved.has(b.bookkey)?'moved':''].join(' ');
+      const cls = [i===0?'bk-first':'', (b.deleted||a.deleted)?'del':'', S.hl===b.bookkey?'hl':'', S.selBk===b.bookkey?'bsel':'', i===n-1?'bk-last':'', isHidBk(b)?'bk-hid':'', S.keepOrder && S.keepOrder.moved.has(b.bookkey)?'moved':'', cpNewMs(b) > 0 ? 'cpnew' : ''].join(' ');
       h += '<tr class="'+cls+'" data-k="'+esc(b.bookkey)+'" data-a="'+esc(a.id)+'">';
       if(i===0) h += '<td class="no" rowspan="'+n+'" title="クリックでこのブッキングを選択（航路を表示・Ctrl+C でコピー・Esc で解除）">'
         + (b.deleted ? '' : '<button class="hb" data-hb="1" title="'+(hid ? '再表示する' : 'このブッキングを非表示（自分の画面だけ）')+'">'+(hid ? '+' : '−')+'</button>') + noTxt+'</td>';
