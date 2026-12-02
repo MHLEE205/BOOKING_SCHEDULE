@@ -104,10 +104,10 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 /* セル書式 (右クリック) — 色は明暗どちらのテーマでも読める濃さ */
 .fc-red{color:#e5484d!important}.fc-blue{color:#3b82f6!important}.fc-green{color:#22a35a!important}.fc-orange{color:#e8890c!important}.fc-purple{color:#9b6cf6!important}.fc-navy{color:#1d3fae!important}.fc-pink{color:#e0457b!important}.fc-teal{color:#0f9b9b!important}.fc-brown{color:#8b5a2b!important}.fc-gray{color:#6b7280!important}[data-theme=dark] .fc-navy,[data-theme=focus] .fc-navy{color:#7d9bff!important}
 .b6-t td.fs-S{font-size:10.5px}.b6-t td.fs-L{font-size:14px}.b6-t td.fs-XL{font-size:17px}
-.b6-t td.fb{font-weight:800}
+.b6-t td.fb{font-weight:800}.b6-t td.fit{font-style:italic}
 .b6-t td.ful{text-decoration:underline}.b6-t td.fst{text-decoration:line-through}.b6-t td.ful.fst{text-decoration:underline line-through}
 /* 文字の一部の書式 (ユーザー 2026-12-02) */
-.pf.fb{font-weight:800}.pf.ful{text-decoration:underline}.pf.fst{text-decoration:line-through}.pf.ful.fst{text-decoration:underline line-through}.pf.fs-S{font-size:10.5px}.pf.fs-L{font-size:14px}.pf.fs-XL{font-size:17px}
+.pf.fb{font-weight:800}.pf.fit{font-style:italic}.pf.ful{text-decoration:underline}.pf.fst{text-decoration:line-through}.pf.ful.fst{text-decoration:underline line-through}.pf.fs-S{font-size:10.5px}.pf.fs-L{font-size:14px}.pf.fs-XL{font-size:17px}
 .pf[class*=bg-]{border-radius:2px;padding:0 1px}
 /* 複数セルの選択 (Ctrl/Shift+クリック — ユーザー 2026-12-02) */
 .b6-t tr.cpnew>td{box-shadow:inset 0 0 0 2px #12b886!important}
@@ -144,7 +144,7 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 /* 購買の 備考 (ユーザー 2026-12-02 — マウスを乗せないと見えなかった) */
 .cp-it td.cp-pnote{font-size:11px;color:var(--text2);min-width:90px;max-width:220px;white-space:normal;word-break:break-all;line-height:1.3}
 .b6-fmt button.pre{width:auto;min-width:34px;height:24px;padding:0 7px;border:1px solid var(--border);border-radius:5px;background:var(--read);color:var(--text);font-size:12px;cursor:pointer}
-.b6-fmt button.pre.fb{font-weight:800}.b6-fmt button.pre.ful{text-decoration:underline}.b6-fmt button.pre.fst{text-decoration:line-through}.b6-fmt button.pre.ful.fst{text-decoration:underline line-through}
+.b6-fmt button.pre.fb{font-weight:800}.b6-fmt button.pre.fit{font-style:italic}.b6-fmt button.pre.ful{text-decoration:underline}.b6-fmt button.pre.fst{text-decoration:line-through}.b6-fmt button.pre.ful.fst{text-decoration:underline line-through}
 .b6-fmt button:disabled{opacity:.45;cursor:default}
 /* 日本地図 */
 .b6-top{display:flex;gap:10px;align-items:flex-start}
@@ -986,7 +986,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.51', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.52', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -3732,6 +3732,7 @@ function fmtCls(o, k, b){
   if(f.b) c += ' fb';
   if(f.u) c += ' ful';
   if(f.x) c += ' fst';
+  if(f.i) c += ' fit';   /* 斜体 (ユーザー 2026-12-03) */
   if(Array.isArray(f.r) && f.r.length) c += ' hpf';
   const bg = f.bg || row.bg;
   if(bg && ok(bg)) c += ' bg-'+bg;
@@ -3777,7 +3778,7 @@ function cellMultiClick(td, range){
   cellMultiPaint();
 }
 /* 書式を まとめて付ける。targets = [{bk, lv, id, f}]。replace = その組み合わせに置き換え (よく使う・貼り付け) */
-const FMT_KEYS = ['c', 's', 'b', 'u', 'x', 'bg'];
+const FMT_KEYS = ['c', 's', 'b', 'u', 'x', 'i', 'bg'];
 async function applyFmt(targets, change, replace){
   if(!S.hasFmt){ toast('書式の列 (leenai_fmt) がまだ使えません。⚙ 診断 →「書式の列を作成・公開」を押してから再読み込みしてください', 'warn'); return; }
   const groups = new Map();
@@ -3806,9 +3807,9 @@ function fmtRecentAdd(f){
   try{ localStorage.setItem('b6.fmtRecent', JSON.stringify(L)); }catch(e){}
 }
 const fmtOkV = v => /^[a-z0-9_-]{1,20}$/i.test(str(v));
-const fmtPreCls = f => (f.c && fmtOkV(f.c) ? ' fc-'+f.c : '')+(f.bg && fmtOkV(f.bg) ? ' bg-'+f.bg : '')+(f.b ? ' fb' : '')+(f.u ? ' ful' : '')+(f.x ? ' fst' : '');
+const fmtPreCls = f => (f.c && fmtOkV(f.c) ? ' fc-'+f.c : '')+(f.bg && fmtOkV(f.bg) ? ' bg-'+f.bg : '')+(f.b ? ' fb' : '')+(f.u ? ' ful' : '')+(f.x ? ' fst' : '')+(f.i ? ' fit' : '');
 const fmtNm = (L, v) => (L.find(x => x[0]===v) || [])[1] || v;
-const fmtPreTip = f => [f.c && '文字 '+fmtNm(FMT.COLORS, f.c), f.s && 'サイズ '+fmtNm(FMT.SIZES, f.s), f.b && '太字', f.u && '下線', f.x && '取消線', f.bg && 'セル '+fmtNm(FMT.BGS, f.bg)].filter(Boolean).join('・');
+const fmtPreTip = f => [f.c && '文字 '+fmtNm(FMT.COLORS, f.c), f.s && 'サイズ '+fmtNm(FMT.SIZES, f.s), f.b && '太字', f.u && '下線', f.x && '取消線', f.i && '斜体', f.bg && 'セル '+fmtNm(FMT.BGS, f.bg)].filter(Boolean).join('・');
 /* 書式を付けるセル: 複数選んでいて その中を右クリックした時は 全部 */
 function fmtTargets(td){
   const k = tdKey(td); if(!k) return [];
@@ -3866,7 +3867,7 @@ function openFmt(ev, td, opt){
       + '<div class="sec">文字<button class="sz dz scl" data-clr="t" title="'+esc(where)+'の 文字の色・サイズ・太字・線を消す">🧹 クリア</button></div>'
       + '<div class="fr"><span>色</span>'+sw('c', FMT.COLORS, f.c, 'A')+'</div>'
       + '<div class="fr"><span>サイズ</span>'+FMT.SIZES.map(([v,l]) => '<button class="sz'+(!multi && (f.s||'')===v?' on':'')+'" data-fk="s" data-v="'+v+'">'+l+'</button>').join('')+'</div>'
-      + '<div class="fr"><span>太字・線</span>'+tg('b', '太字', 'font-weight:800')+tg('u', '下線', 'text-decoration:underline')+tg('x', '取消線', 'text-decoration:line-through')+'</div>'
+      + '<div class="fr"><span>太字・線</span>'+tg('b', '太字', 'font-weight:800')+tg('i', '斜体', 'font-style:italic')+tg('u', '下線', 'text-decoration:underline')+tg('x', '取消線', 'text-decoration:line-through')+'</div>'
       + '<div class="sec">背景（塗りつぶし）<button class="sz dz scl" data-clr="bg" title="'+esc(where)+'の 背景と このブッキング全体の 背景を消す">🧹 クリア</button></div>'
       + '<div class="fr"><span title="'+esc(where)+'">'+(rowMode || multi ? '選んだセル' : 'このセル')+'</span>'+sw('bg', FMT.BGS, f.bg, 'bg')+'</div>'
       + '<div class="fr"><span title="このブッキングの 全部の行（Packer 行も）">ブッキング全体</span>'+sw('_row', FMT.BGS, row.bg, 'bg')+'</div>'
@@ -3887,8 +3888,8 @@ function openFmt(ev, td, opt){
     if(bt.dataset.copy){ fmtCopy(td); draw(); return; }
     if(bt.dataset.paste){ closeMenu(); await fmtPaste(td); return; }
     if(bt.dataset.pre!=null){ const p = fmtRecent()[+bt.dataset.pre]; if(p){ await applyFmt(T, p, true); fmtRecentAdd(p); } draw(); return; }
-    if(bt.dataset.clear){ await applyFmt(T, {c:'', s:'', b:'', u:'', x:'', bg:'', r:'', h:''}, false); draw(); return; }
-    if(bt.dataset.clr==='t'){ await applyFmt(T, {c:'', s:'', b:'', u:'', x:'', r:'', h:''}, false); draw(); return; }
+    if(bt.dataset.clear){ await applyFmt(T, {c:'', s:'', b:'', u:'', x:'', i:'', bg:'', r:'', h:''}, false); draw(); return; }
+    if(bt.dataset.clr==='t'){ await applyFmt(T, {c:'', s:'', b:'', u:'', x:'', i:'', r:'', h:''}, false); draw(); return; }
     if(bt.dataset.clr==='bg'){ await applyFmt(T, {bg:''}, false);
       await applyFmt(Array.from(new Set(T.map(t => t.bk))).map(bk => ({bk:bk, lv:'B', id:'', f:'_row'})), {bg:''}, false); draw(); return; }
     const fk = bt.dataset.fk, v = bt.dataset.v;
@@ -3952,7 +3953,7 @@ function partFmtPaint(root){
   });
 }
 /* 一部の書式を保存: [s, e) に change (replace = 置き換え)。1 文字ずつの書式にして 同じ所をまとめ直す */
-const PF_KEYS = ['c', 's0', 'b', 'u', 'x', 'bg'];
+const PF_KEYS = ['c', 's0', 'b', 'u', 'x', 'i', 'bg'];
 async function partFmtApply(c, s, e, change, replace){
   if(!S.hasFmt){ toast('書式の列 (leenai_fmt) がまだ使えません', 'warn'); return; }
   const b = S.bk.get(c.b.bookkey) || c.b, a = c.a && (b.rows.find(x => x.id===c.a.id) || c.a), o = a || b, v = str(o[c.k]);
@@ -3992,7 +3993,7 @@ function openPartFmt(ev, td, P){
       + '<div class="sec">文字</div>'
       + '<div class="fr"><span>色</span>'+sw('c', FMT.COLORS, f.c, 'A')+'</div>'
       + '<div class="fr"><span>サイズ</span>'+FMT.SIZES.map(([v,l]) => '<button class="sz'+((f.s||'')===v?' on':'')+'" data-fk="s" data-v="'+v+'">'+l+'</button>').join('')+'</div>'
-      + '<div class="fr"><span>太字・線</span>'+tg('b', '太字', 'font-weight:800')+tg('u', '下線', 'text-decoration:underline')+tg('x', '取消線', 'text-decoration:line-through')+'</div>'
+      + '<div class="fr"><span>太字・線</span>'+tg('b', '太字', 'font-weight:800')+tg('i', '斜体', 'font-style:italic')+tg('u', '下線', 'text-decoration:underline')+tg('x', '取消線', 'text-decoration:line-through')+'</div>'
       + '<div class="sec">背景（マーカー）</div>'
       + '<div class="fr"><span>選んだ文字</span>'+sw('bg', FMT.BGS, f.bg, 'bg')+'</div>'
       + '<div class="sec">書式</div>'
