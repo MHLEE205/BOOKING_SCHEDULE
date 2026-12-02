@@ -985,7 +985,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.48', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.50', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -7504,12 +7504,14 @@ const IO_FIELDS = [
   ['otsu', '乙仲'], ['cntr', 'CONTAINERS']];
 /* 変更の時の 黄色の印 (ユーザー 2026-11-30): 前回 B-06 で印刷した内容 (hist/io/<bookkey>.json) と違う所に 自動で印・手でも付け外し */
 const IO_HL_KEYS = ['bkgno', 'inv', 'imp', 'cn', 'dep', 'des', 'carrier', 'vessel', 'cyopen', 'cycut', 'etd', 'eta', 'otsu', 'cntr', 'lc', 'agent', 'vo', 'cot', 'pk', 'note'];
-const ioCmpV = (V, k) => k==='imp' ? str(V.imp).trim()+'|'+str(V.impF).trim() : k==='pk' ? JSON.stringify((V.pk || []).map(x => [x.g, x.p, x.n, str(x.d), str(x.m)])) : k==='cot' ? String(!!V.cot) : str(V[k]).trim();
+const ioCmpV = (V, k) => k==='imp' ? str(V.imp).trim()+'|'+str(V.impF).trim() : k==='pk' ? JSON.stringify((V.pk || []).map(x => [x.g, x.p, x.n, str(x.d), str(x.m), !!x.cot])) : k==='cot' ? String(!!V.cot) : str(V[k]).trim();
 const ioSnapPath = b => 'hist/io/'+String(b.bookkey).replace(/[^\w.-]/g, '_')+'.json';
 /* INTEROFFICE の Packer 表に 印刷する項目 (人ごと — この PC のブラウザに 覚える)。既定は 契約番号なし (ユーザー 2026-12-03) */
 const IO_PKCOLS = [['p', 'Packer'], ['g', 'Grade'], ['co', '契約番号'], ['n', '本数'], ['d', 'QTY']], IO_PKDEF = ['p', 'g', 'n', 'd'];
 const ioPkKey = () => 'b6_io_pkcols_'+str(userEmail()).toLowerCase();
 const ioPkCols = () => { try{ const v = JSON.parse(localStorage.getItem(ioPkKey()) || 'null'); if(Array.isArray(v) && v.length) return IO_PKCOLS.map(x => x[0]).filter(k => v.includes(k)); }catch(e){} return IO_PKDEF.slice(); };
+const IO_HL_COLORS = [['y', '#fff176', '黄色'], ['b', '#b3e5fc', '水色'], ['p', '#f8bbd0', '桃色']];
+const ioHlBg = c => (IO_HL_COLORS.find(x => x[0]===c) || IO_HL_COLORS[0])[1];
 const IO_STEPS = ['D/Rチェック', 'DEPOSIT / RR', '振込 / FREIGHT MEMO', 'B/L 発行', '銀行買い取り', 'L/S申請', '輸入者へ連絡'];
 /* 書類引継ぎ担当者名 = doc_staff マスター (Invoice no. の頭の英字 = IV コード — ユーザー 2026-12-03) */
 /* IMPORTER (略称・長い名前) → 書類担当マスターの「輸入者」で探す。なければ Invoice no. の頭の英字 (IV コード) で (ユーザー 2026-12-03) */
@@ -7690,6 +7692,10 @@ async function interofficeOpen(b){
         if(!L.lc || !L.agent) notes.push('販売契約で '+[!L.lc ? 'LC NO.' : '', !L.agent ? 'AGENT' : ''].filter(Boolean).join('・')+' が見つかりません — 手で入れてください（下の「COMPASS 販売契約の値」で確認できます）');
       }catch(e){ notes.push('販売契約を読めません: '+String(e.message || e).slice(0, 120)); }
       if(indo){ try{ const K = await ioKensa(b.compass_id, cps, D); V.cot = K.hit.length > 0;
+          /* Packer ごとの COTECNA (ユーザー 2026-12-03): 検査 ✓ の購買元と 名前が合う Packer。1 つも合わなければ 全部 */
+          if(V.cot){ const nz = v => str(v).toUpperCase().replace(/[^A-Z0-9぀-ヿ一-鿿]/g, ''), H = K.hit.map(nz).filter(h => h && h!=='');
+            V.pk.forEach(x => { const q = nz(x.p); x.cot = !!q && H.some(h => q.includes(h) || h.includes(q)); });
+            if(!V.pk.some(x => x.cot)) V.pk.forEach(x => { x.cot = true; }); }
           kInfo = K.tables.length ? (K.hit.length ? '検査 ✓ の購買元: '+K.hit.join('・')+'（✓ '+K.n+' 行）' : '検査 ✓ の行はありません') + ' — '+K.tables.join('、')
             : '⚠ COMPASS で「検査」の列が見つかりません — 手でチェックしてください';
         }catch(e){ kInfo = '⚠ 検査 を読めません: '+String(e.message || e).slice(0, 120); } }
@@ -7705,7 +7711,9 @@ async function interofficeOpen(b){
   if(prev) V.title = '変更';
   const inp = (k, w) => '<input class="b6-in io-f" data-k="'+k+'" value="'+esc(V[k] || '')+'" style="width:'+(w || '100%')+'">';
   /* 項目名の右の □ = 黄色の印 (変更の時だけ 印刷に出る) */
-  const hb = k => '<label class="io-hl" title="黄色で強調（見出しが 変更 の時）" style="float:right;font-weight:400;font-size:10.5px;cursor:pointer;display:inline-flex;align-items:center;gap:2px;padding:0 3px;border-radius:3px;background:#fff59d;color:#5c4a00"><input type="checkbox" class="io-h" data-k="'+k+'">黄</label>';
+  /* 強調の色 3 つ (黄・水色・桃) — 小さい ■ を押す・もう一度で 消す (ユーザー 2026-12-03) */
+  const hb = k => '<span class="io-hl" data-k="'+k+'" style="float:right;display:inline-flex;gap:3px;align-items:center;margin-left:6px">'
+    + IO_HL_COLORS.map(([c, bg, nm]) => '<span class="io-sw" data-k="'+k+'" data-c="'+c+'" title="'+nm+'で強調（見出しが 変更・追加 の時）" style="width:11px;height:11px;border-radius:2px;cursor:pointer;background:'+bg+';border:1px solid rgba(0,0,0,.15);opacity:.45"></span>').join('')+'</span>';
   const th = (lb, k) => '<th style="text-align:left;white-space:nowrap">'+esc(lb)+hb(k)+'</th>';
   let h = '<div class="io-wrap" style="display:flex;gap:14px;align-items:flex-start"><div style="flex:1;min-width:380px">' + (notes.length ? '<div style="margin-bottom:8px">'+notes.map(n => '<div style="font-size:12px"><span class="bdg w">⚠</span> '+esc(n)+'</div>').join('')+'</div>' : '')
     + '<div class="muted" style="font-size:12px;margin-bottom:6px">印刷する内容です。直す所があれば ここで直してから「🖨 印刷」（B-06・COMPASS には保存しません）</div>'
@@ -7725,29 +7733,30 @@ async function interofficeOpen(b){
     + '<tr><th style="text-align:left;white-space:nowrap">Packer<div class="muted io-pkhint" style="font-weight:400;font-size:10.5px">セルを押すと 黄色</div></th><td>'
     + '<div style="font-size:11.5px;margin-bottom:4px"><span class="muted">印刷する項目（人ごとに 覚えます）:</span> '+IO_PKCOLS.map(([k, l]) => '<label style="margin-right:8px;white-space:nowrap"><input type="checkbox" class="io-pkcol" data-c="'+k+'"'+(V.pkc.includes(k) ? ' checked' : '')+'> '+l+'</label>').join('')+'</div>'
     + '<table class="b6-s" style="font-size:12px">'+V.pk.map((x, i) => { const c = (f, t, st) => '<td class="io-pkc" data-pkh="'+i+':'+f+'"'+(st ? ' style="'+st+'"' : '')+'>'+t+'</td>';
-        return '<tr>'+c('g', esc(x.g))+c('p', esc(x.p))+c('co', esc(x.co), x.co==='COMPASS未入力' ? 'color:#e03131;font-weight:700' : '')+c('n', esc(String(x.n)), 'text-align:right')+c('d', esc(str(x.d))+(str(x.m) ? '<div style="color:#b45309">'+esc(x.m)+'</div>' : ''), 'white-space:pre-wrap;color:var(--text2)')+'</tr>'; }).join('')+'</table></td></tr></table>'
+        return '<tr>'+c('g', esc(x.g))+c('p', esc(x.p))+c('co', esc(x.co), x.co==='COMPASS未入力' ? 'color:#e03131;font-weight:700' : '')+c('n', esc(String(x.n)), 'text-align:right')+c('d', esc(str(x.d))+(str(x.m) ? '<div style="color:#b45309">'+esc(x.m)+'</div>' : ''), 'white-space:pre-wrap;color:var(--text2)')
+          +'<td style="white-space:nowrap"><label style="color:#e03131;font-size:11px;cursor:pointer"><input type="checkbox" class="io-pkcot" data-i="'+i+'"'+(x.cot ? ' checked' : '')+'> COTECNA</label></td></tr>'; }).join('')+'</table></td></tr></table>'
     + (ref.length ? '<details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12px">COMPASS の値（S/I・販売契約 — LC NO.・VO NO. が違う時の確認用）</summary><table class="b6-s" style="margin-top:4px;font-size:12px">'
       + ref.map(([l, v]) => '<tr><th style="text-align:left;white-space:nowrap">'+esc(l)+'</th><td>'+esc(v)+'</td></tr>').join('')+'</table></details>' : '');
   /* 右に 印刷の見本 (入力すると すぐ変わる — ユーザー 2026-11-30)。A4 (794×1123px) を 縮めて */
   V.indo = indo;
-  const autoHl = () => { V.hl = new Set(prev ? IO_HL_KEYS.filter(k => ioCmpV(V, k)!==ioCmpV(prev, k)) : []);
+  const autoHl = () => { V.hl = new Map((prev ? IO_HL_KEYS.filter(k => ioCmpV(V, k)!==ioCmpV(prev, k)) : []).map(k => [k, 'y']));
     /* Packer は 行ごと・項目ごと: 前回の同じ Packer＋Grade の行と 違う所だけ (なければ 行全部) */
-    V.pkh = new Set(); if(!prev) return;
+    V.pkh = new Map(); if(!prev) return;
     const P = prev.pk || [];
     (V.pk || []).forEach((x, i) => { const o = P.find(y => str(y.p)===str(x.p) && str(y.g)===str(x.g));
-      ['p', 'g', 'co', 'n', 'd'].forEach(f => { if(!o || str(o[f]).trim()!==str(x[f]).trim()) V.pkh.add(i+':'+f); }); }); };
-  V.pkh = new Set();
-  if(V.title==='変更' || V.title==='追加') autoHl(); else V.hl = new Set();
+      ['p', 'g', 'co', 'n', 'd'].forEach(f => { if(!o || str(o[f]).trim()!==str(x[f]).trim()) V.pkh.set(i+':'+f, 'y'); }); }); };
+  V.pkh = new Map();
+  if(V.title==='変更' || V.title==='追加') autoHl(); else V.hl = new Map();
   if(kInfo) console.info('INTEROFFICE COTECNA: '+kInfo);
   const SC = 0.6;
   h += '</div><div style="position:sticky;top:0;flex:0 0 auto;width:'+Math.round(794*SC)+'px;height:'+Math.round(1123*SC)+'px;overflow:hidden;border:1px solid var(--border);box-shadow:0 2px 10px rgba(0,0,0,.18);background:#fff">'
     + '<iframe class="io-pv" title="印刷の見本" style="width:794px;height:1123px;border:0;transform:scale('+SC+');transform-origin:0 0;background:#fff;pointer-events:none"></iframe></div></div>';
-  const read = () => { $$('.io-f', m.el).forEach(x => { V[x.dataset.k] = x.value; }); $$('.io-c', m.el).forEach(x => { V[x.dataset.k] = x.checked; });
-    V.hl = new Set($$('.io-h', m.el).filter(x => x.checked).map(x => x.dataset.k)); };
+  const read = () => { $$('.io-f', m.el).forEach(x => { V[x.dataset.k] = x.value; }); $$('.io-c', m.el).forEach(x => { V[x.dataset.k] = x.checked; }); };
   /* 「黄」は 変更・追加 の時だけ出す (新規では出さない — ユーザー 2026-11-30) */
   const showHl = () => { const on = V.title==='変更' || V.title==='追加';
-    $$('.io-h', m.el).forEach(x => { x.checked = on && V.hl.has(x.dataset.k); }); $$('.io-hl', m.el).forEach(x => { x.style.display = on ? 'inline-flex' : 'none'; });
-    $$('.io-pkc', m.el).forEach(x => { x.style.background = on && V.pkh.has(x.dataset.pkh) ? '#fff176' : ''; x.style.cursor = on ? 'pointer' : ''; });
+    $$('.io-sw', m.el).forEach(x => { const sel = on && V.hl.get(x.dataset.k)===x.dataset.c; x.style.opacity = sel ? '1' : '.45'; x.style.outline = sel ? '1.5px solid #333' : ''; });
+    $$('.io-hl', m.el).forEach(x => { x.style.display = on ? 'inline-flex' : 'none'; });
+    $$('.io-pkc', m.el).forEach(x => { const c = on && V.pkh.get(x.dataset.pkh); x.style.background = c ? ioHlBg(c) : ''; x.style.cursor = on ? 'pointer' : ''; });
     $$('.io-pkhint', m.el).forEach(x => { x.style.display = on ? '' : 'none'; }); };
   const m = modal('🖨 INTEROFFICE を印刷 — '+esc(bkLabel(b)), h, [
     {label:'閉じる', fn:c=>c()},
@@ -7757,12 +7766,20 @@ async function interofficeOpen(b){
       memoStore().put(ioSnapPath(b), {v:snap, at:new Date().toISOString(), by:myName() || userEmail(), title:V.title}).catch(e => console.warn('INTEROFFICE: 印刷の記録を保存できません', e)); }}], true);
   showHl();
   m.el.addEventListener('change', ev => { const t = ev.target; if(!t.matches || !t.matches('select.io-f[data-k="title"]')) return;
-    if(t.value==='変更' || t.value==='追加'){ read(); autoHl(); } else { V.hl = new Set(); V.pkh = new Set(); } showHl(); });
+    if(t.value==='変更' || t.value==='追加'){ read(); autoHl(); } else { V.hl = new Map(); V.pkh = new Map(); } showHl(); });
+  /* COTECNA: 上の ✓ = 全部の Packer・Packer ごとの ✓ が 1 つでもあれば 上も ✓ */
+  m.el.addEventListener('change', ev => { const t = ev.target; if(!t.matches) return;
+    if(t.matches('.io-c[data-k="cot"]')){ (V.pk || []).forEach(x => { x.cot = t.checked; }); $$('.io-pkcot', m.el).forEach(x => { x.checked = t.checked; }); }
+    else if(t.matches('.io-pkcot')){ const x = V.pk[+t.dataset.i]; if(x) x.cot = t.checked; const mc = m.el.querySelector('.io-c[data-k="cot"]'); if(mc) mc.checked = V.pk.some(y => y.cot); } });
   m.el.addEventListener('change', ev => { if(!ev.target.matches || !ev.target.matches('.io-pkcol')) return;
     V.pkc = IO_PKCOLS.map(x => x[0]).filter(k => { const x = m.el.querySelector('.io-pkcol[data-c="'+k+'"]'); return x && x.checked; });
     try{ localStorage.setItem(ioPkKey(), JSON.stringify(V.pkc)); }catch(e){} });
   m.el.addEventListener('click', ev => { const c = ev.target.closest && ev.target.closest('.io-pkc'); if(!c || !(V.title==='変更' || V.title==='追加')) return;
-    const k = c.dataset.pkh; if(V.pkh.has(k)) V.pkh.delete(k); else V.pkh.add(k); showHl(); soon(); });
+    /* 押すごとに 黄 → 水色 → 桃 → なし */
+    const k = c.dataset.pkh, cs = IO_HL_COLORS.map(x => x[0]), nx = cs[cs.indexOf(V.pkh.get(k)) + 1];
+    if(nx) V.pkh.set(k, nx); else V.pkh.delete(k); showHl(); soon(); });
+  m.el.addEventListener('click', ev => { const w = ev.target.closest && ev.target.closest('.io-sw'); if(!w) return; ev.preventDefault();
+    const k = w.dataset.k, c = w.dataset.c; if(V.hl.get(k)===c) V.hl.delete(k); else V.hl.set(k, c); showHl(); soon(); });
   { const box = m.el.querySelector('.b6-modal'); if(box) box.style.maxWidth = '1320px'; m.body.style.maxHeight = '80vh'; }
   const pv = m.el.querySelector('.io-pv');
   const draw = () => { read(); pv.srcdoc = ioHtml(V, true); };
@@ -7779,7 +7796,7 @@ const ioQty = d => str(d).split('\n').map(l => { l = l.replace(/[（]/g, '(').re
   return (m ? '<span class="qn">('+m[1]+')</span>' : '')+'<span'+(rest.length > 28 ? ' class="sm"' : '')+'>'+esc(rest).replace(/,/g, ',<wbr>')+'</span>'; }).join('<br>');
 function ioHtml(V, pv){
   const e = v => esc(str(v));
-  const H = (V.title==='変更' || V.title==='追加') && V.hl ? V.hl : new Set(), hc = k => H.has(k) ? ' hl' : '';
+  const H = (V.title==='変更' || V.title==='追加') && V.hl ? V.hl : new Set(), hc = k => H.has(k) ? ' hl hl-'+(H.get ? H.get(k) : 'y') : '';
   const box = t => '<span class="cb"><span class="sq"></span>'+t+'</span>';
   /* 左 (BOOKING NO.…) と 右 (LC NO.・AGENT・VO・COTECNA・Packer) を 1 つの表に — Packer の明細は CARRIER の行から (ユーザー 2026-11-30) */
   const L = IO_FIELDS.map(f => f[0] ? {k:f[0], h:'<td class="lb">'+e(f[1])+'</td><td class="v'+(f[0]==='imp' ? ' b' : '')+'"><span class="'+hc(f[0])+'">'+e(V[f[0]])+(f[0]==='imp' && str(V.impF).trim() ? '<br><span class="imf">('+e(V.impF)+')</span>' : '')+'</span></td>'} : {gap:true})
@@ -7795,7 +7812,9 @@ function ioHtml(V, pv){
   str(V.note).split('\n').map(x => x.trim()).filter(Boolean).forEach(x => put('<td colspan="2" class="nt"><span class="'+hc('note')+'">'+e(x)+'</span></td>'));
   /* COTECNA は Packer の 真上 (ユーザー 2026-12-03) */
   at = Math.max(at, L.findIndex(x => x.k==='eta') - (V.cot ? 1 : 0));
-  if(V.cot) put('<td colspan="2" class="cot"><span class="'+hc('cot')+'">[COTECNA 自主検査あり]</span></td>');
+  /* 一部の Packer だけ COTECNA の時は その行を 赤字に・見出しに 一言 (ユーザー 2026-12-03) */
+  const cotPart = V.cot && (V.pk || []).some(x => x.cot) && (V.pk || []).some(x => !x.cot);
+  if(V.cot) put('<td colspan="2" class="cot"><span class="'+hc('cot')+'">[COTECNA 自主検査あり'+(cotPart ? '<span class="cotp">（赤字の Packer）</span>' : '')+']</span></td>');
   /* Packer: 確認画面の Packer 表と同じ形の 1 つの表 (Packer・Grade・本数・QTY — 契約番号なし・全部 左寄せ — ユーザー 2026-12-03)。
      ETA の行から 下の行を まとめた 1 つのセル (rowspan) に入れる — 行ごとだと 左の行の高さで すき間が出る */
   const pk = V.pk || [];
@@ -7804,13 +7823,13 @@ function ioHtml(V, pv){
     if(at >= L.length) L.push({h:'<td></td><td></td>'});
     L.push({h:'<td></td><td></td>'});   /* 表が長い時の のびしろ */
     const n = L.length - at;
-    const PH = (V.title==='変更' || V.title==='追加') && V.pkh ? V.pkh : new Set(), ph = (i, f, t) => PH.has(i+':'+f) ? '<span class="hl">'+t+'</span>' : t;
+    const PH = (V.title==='変更' || V.title==='追加') && V.pkh ? V.pkh : new Map(), ph = (i, f, t) => PH.has(i+':'+f) ? '<span class="hl hl-'+(PH.get ? PH.get(i+':'+f) : 'y')+'">'+t+'</span>' : t;
     /* 項目は 人ごとに 選ぶ (V.pkc — 既定は 契約番号なし — ユーザー 2026-12-03)。並びは Packer・Grade・契約番号・本数・QTY */
     const cols = (V.pkc && V.pkc.length ? V.pkc : IO_PKDEF), on = k => cols.includes(k);
     const cell = (x, i) => (on('p') ? '<td class="pp">'+ph(i, 'p', e(x.p))+'</td>' : '')+(on('g') ? '<td class="pg">'+ph(i, 'g', e(x.g))+'</td>' : '')
       +(on('co') ? '<td class="pc'+(x.co==='COMPASS未入力' ? ' nin' : '')+'">'+ph(i, 'co', e(x.co))+'</td>' : '')+(on('n') ? '<td class="pn">'+ph(i, 'n', e(x.n)+'本')+'</td>' : '')
       +(on('d') ? '<td class="pd">'+ph(i, 'd', ioQty(x.d))+(str(x.m).trim() ? '<div class="pm">'+e(x.m)+'</div>' : '')+'</td>' : '');
-    R[at] = '<td colspan="2" rowspan="'+n+'" class="pkr"><table class="pkt'+(on('co') ? ' wco' : '')+'">'+pk.map((x, i) => '<tr>'+cell(x, i)+'</tr>').join('')+'</table></td>';
+    R[at] = '<td colspan="2" rowspan="'+n+'" class="pkr"><table class="pkt'+(on('co') ? ' wco' : '')+'">'+pk.map((x, i) => '<tr'+(cotPart && x.cot ? ' class="pcot"' : '')+'>'+cell(x, i)+'</tr>').join('')+'</table></td>';
     for(let q = at+1; q < L.length; q++) R[q] = 'SKIP';
   }
   const fld = L.map((x, i) => x.gap ? '<tr><td colspan="'+(R[i]==='SKIP' ? 2 : 4)+'" class="gap"></td></tr>' : '<tr>'+x.h+(R[i]==='SKIP' ? '' : R[i] || '<td></td><td></td>')+'</tr>').join('');
@@ -7823,8 +7842,8 @@ function ioHtml(V, pv){
     + '.bx{border:1px solid #000;padding:2mm 4mm 4mm;margin-bottom:3mm}h1{font-weight:400;font-size:20pt;text-align:center;margin:0 0 3mm}'
     + '.cols{display:flex;gap:6mm;align-items:flex-start}.cols table{border-collapse:collapse}.cols td{padding:.6mm 0;vertical-align:top}.lb{width:42mm;white-space:nowrap}.v{white-space:pre-wrap}.b{font-weight:700}.gap{height:4mm}'
     + '.fd{border-collapse:collapse;width:100%;table-layout:fixed}.fd td{padding:.6mm 0;vertical-align:top}.fd .lb{width:38mm}.fd .v{width:54mm;padding-right:4mm;white-space:nowrap}.rl{width:18mm;white-space:nowrap}.rv{word-break:break-word}.cot{color:#e03131;font-weight:700;white-space:nowrap}.nt{font-weight:700;white-space:pre-wrap}.imf{font-size:70%}'
-    + '.hl{background:#fff176;-webkit-print-color-adjust:exact;print-color-adjust:exact;padding:0 1mm}'
-    + '.fd td.pkr{padding:0}.cot{text-align:right}.fd td.pkr{vertical-align:top}.pkt{border-collapse:collapse;table-layout:fixed;width:100%;font-size:8pt}.fd .pkt td{border:1px solid rgba(153,153,153,.2);padding:.5mm .7mm;text-align:left;vertical-align:top;overflow:hidden}.pkt .pg{width:10mm}.pkt .pp{width:18mm}.pkt .pn{width:8mm;white-space:nowrap}.pkt .pc{width:19mm;white-space:nowrap}.wco .pd{white-space:normal}.wco .pd span{font-size:7pt}.pkt .pd{white-space:nowrap;overflow:hidden}.pkt .qn{display:inline-block;width:7.5mm}.pkt .hl{padding:0}.pkt .sm{font-size:7pt;letter-spacing:-.1px}.pkt .pm{font-size:7.5pt;color:#b45309;white-space:pre-wrap}.nin{color:#e03131;font-weight:700}'
+    + '.hl{background:#fff176;-webkit-print-color-adjust:exact;print-color-adjust:exact;padding:0 1mm}'+IO_HL_COLORS.map(([c, bg]) => '.hl-'+c+'{background:'+bg+'}').join('')
+    + '.fd td.pkr{padding:0}.cot{text-align:right}.fd td.pkr{vertical-align:top}.pkt{border-collapse:collapse;table-layout:fixed;width:100%;font-size:8pt}.fd .pkt td{border:1px solid rgba(153,153,153,.2);padding:.5mm .7mm;text-align:left;vertical-align:top;overflow:hidden}.pkt .pg{width:10mm}.pkt .pp{width:18mm}.pkt .pn{width:8mm;white-space:nowrap}.pkt .pc{width:19mm;white-space:nowrap}.wco .pd{white-space:normal}.pkt .pcot td{color:#e03131}.cotp{font-size:8.5pt}.wco .pd span{font-size:7pt}.pkt .pd{white-space:nowrap;overflow:hidden}.pkt .qn{display:inline-block;width:7.5mm}.pkt .hl{padding:0}.pkt .sm{font-size:7pt;letter-spacing:-.1px}.pkt .pm{font-size:7.5pt;color:#b45309;white-space:pre-wrap}.nin{color:#e03131;font-weight:700}'
     + '.dt{border-collapse:collapse;width:100%;table-layout:fixed;font-size:10.5pt}.dt td,.dt th{border:1px solid #000;height:10mm;padding:0 2.5mm;text-align:left;font-weight:700}'
     + '.dt th.hd{text-align:center;color:#1d4ed8;background:#f1f3f5;-webkit-print-color-adjust:exact;print-color-adjust:exact}.dt .dk{width:42%}.dt td.dn{font-weight:400}'
     + '</style></head><body>'
