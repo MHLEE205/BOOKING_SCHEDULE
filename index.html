@@ -102,7 +102,7 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 #b6-alloc [data-ad]{display:none}
 #b6-alloc.fl [data-ad]{display:inline-block}
 /* セル書式 (右クリック) — 色は明暗どちらのテーマでも読める濃さ */
-.fc-red{color:#e5484d!important}.fc-blue{color:#3b82f6!important}.fc-green{color:#22a35a!important}.fc-orange{color:#e8890c!important}.fc-purple{color:#9b6cf6!important}.fc-navy{color:#1d3fae!important}[data-theme=dark] .fc-navy,[data-theme=focus] .fc-navy{color:#7d9bff!important}
+.fc-red{color:#e5484d!important}.fc-blue{color:#3b82f6!important}.fc-green{color:#22a35a!important}.fc-orange{color:#e8890c!important}.fc-purple{color:#9b6cf6!important}.fc-navy{color:#1d3fae!important}.fc-pink{color:#e0457b!important}.fc-teal{color:#0f9b9b!important}.fc-brown{color:#8b5a2b!important}.fc-gray{color:#6b7280!important}[data-theme=dark] .fc-navy,[data-theme=focus] .fc-navy{color:#7d9bff!important}
 .b6-t td.fs-S{font-size:10.5px}.b6-t td.fs-L{font-size:14px}.b6-t td.fs-XL{font-size:17px}
 .b6-t td.fb{font-weight:800}
 .b6-t td.ful{text-decoration:underline}.b6-t td.fst{text-decoration:line-through}.b6-t td.ful.fst{text-decoration:underline line-through}
@@ -127,7 +127,8 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-fmt .fh .sh{margin-left:auto;font-weight:400;font-size:10.5px;color:var(--text3);white-space:nowrap}
 .b6-fmt .fr{display:flex;align-items:center;gap:4px;margin:5px 0}
 .b6-fmt .fr>span{width:88px;flex:none;font-size:11.5px;color:var(--text2)}
-.b6-fmt .sec{font-size:10.5px;font-weight:700;color:var(--text3);letter-spacing:.04em;margin:9px 0 3px;padding-top:7px;border-top:1px solid var(--border)}
+.b6-fmt .sec{font-size:10.5px;font-weight:700;color:var(--text3);letter-spacing:.04em;margin:9px 0 3px;padding-top:7px;border-top:1px solid var(--border);display:flex;align-items:center}
+.b6-fmt .sec .scl{margin-left:auto;font-size:10.5px;font-weight:400;padding:1px 7px;letter-spacing:0}
 .b6-fmt button.sw.none{width:auto;padding:0 7px;font-weight:400;font-size:11px;color:var(--text2)}
 .b6-fmt .hint{font-size:10px;color:var(--text3);margin-top:6px;line-height:1.4}
 .b6-fmt button.dz{color:var(--danger)}
@@ -985,7 +986,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.50', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.51', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -3713,7 +3714,7 @@ function toggleStatus(td){
 /* ══════════ 書式 (文字色・サイズ・太字・ハイライト) — leenai_fmt (JSON) に保存。全員に同じ書式が見える ══════════
    {k: {c:'red', s:'L', b:1, bg:'yellow'}, _row:{bg:'yellow'}}  ← _row はブッキング全体 (全 Packer 行) のハイライト */
 const FMT = {
-  COLORS: [['red','赤'],['blue','青'],['navy','紺'],['green','緑'],['orange','橙'],['purple','紫']],
+  COLORS: [['red','赤'],['blue','青'],['navy','紺'],['green','緑'],['orange','橙'],['purple','紫'],['pink','桃'],['teal','青緑'],['brown','茶'],['gray','灰']],
   BGS:    [['yellow','黄'],['red','赤'],['green','緑'],['blue','青'],['orange','橙'],['gray','灰'],['pink','ピンク'],['purple','紫'],['cyan','水色'],['lime','黄緑']],
   SIZES:  [['S','小'],['','標準'],['L','大'],['XL','特大']],
 };
@@ -3861,11 +3862,12 @@ function openFmt(ev, td, opt){
     m.innerHTML = '<div class="fh">'+(rowMode ? '行全体（'+T.length+' セル）' : multi ? T.length+' セルをまとめて' : esc(COL_LABEL[k]||k))+' <span class="muted" style="font-weight:400;font-size:11.5px">'+esc(bkLabel(bb))+'</span>'+(!multi && !rowMode && MEMO_COLS.has(k) ? '<button class="memo-b'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' has' : '')+'" data-memo1="1" title="このセルにメモ（Shift+F2）'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' — メモあり' : '')+'">📝 MEMO</button>' : '')+'</div>'
       + (rowOk ? '<div class="fr"><span>どこに</span><button class="sz'+(rowMode ? ' on' : '')+'" data-mode="row">行全体</button><button class="sz'+(!rowMode ? ' on' : '')+'" data-mode="cell">このセルだけ</button></div>' : '')
       + (rec.length ? '<div class="fr"><span>よく使う</span>'+rec.map((p, i) => '<button class="pre'+fmtPreCls(p)+'" data-pre="'+i+'" title="'+esc(fmtPreTip(p))+'">Aa</button>').join('')+'</div>' : '')
-      + '<div class="sec">文字</div>'
+      /* 文字だけ・背景だけ の クリア (ユーザー 2026-12-03) */
+      + '<div class="sec">文字<button class="sz dz scl" data-clr="t" title="'+esc(where)+'の 文字の色・サイズ・太字・線を消す">🧹 クリア</button></div>'
       + '<div class="fr"><span>色</span>'+sw('c', FMT.COLORS, f.c, 'A')+'</div>'
       + '<div class="fr"><span>サイズ</span>'+FMT.SIZES.map(([v,l]) => '<button class="sz'+(!multi && (f.s||'')===v?' on':'')+'" data-fk="s" data-v="'+v+'">'+l+'</button>').join('')+'</div>'
       + '<div class="fr"><span>太字・線</span>'+tg('b', '太字', 'font-weight:800')+tg('u', '下線', 'text-decoration:underline')+tg('x', '取消線', 'text-decoration:line-through')+'</div>'
-      + '<div class="sec">背景（塗りつぶし）</div>'
+      + '<div class="sec">背景（塗りつぶし）<button class="sz dz scl" data-clr="bg" title="'+esc(where)+'の 背景と このブッキング全体の 背景を消す">🧹 クリア</button></div>'
       + '<div class="fr"><span title="'+esc(where)+'">'+(rowMode || multi ? '選んだセル' : 'このセル')+'</span>'+sw('bg', FMT.BGS, f.bg, 'bg')+'</div>'
       + '<div class="fr"><span title="このブッキングの 全部の行（Packer 行も）">ブッキング全体</span>'+sw('_row', FMT.BGS, row.bg, 'bg')+'</div>'
       + '<div class="sec">書式</div>'
@@ -3886,6 +3888,9 @@ function openFmt(ev, td, opt){
     if(bt.dataset.paste){ closeMenu(); await fmtPaste(td); return; }
     if(bt.dataset.pre!=null){ const p = fmtRecent()[+bt.dataset.pre]; if(p){ await applyFmt(T, p, true); fmtRecentAdd(p); } draw(); return; }
     if(bt.dataset.clear){ await applyFmt(T, {c:'', s:'', b:'', u:'', x:'', bg:'', r:'', h:''}, false); draw(); return; }
+    if(bt.dataset.clr==='t'){ await applyFmt(T, {c:'', s:'', b:'', u:'', x:'', r:'', h:''}, false); draw(); return; }
+    if(bt.dataset.clr==='bg'){ await applyFmt(T, {bg:''}, false);
+      await applyFmt(Array.from(new Set(T.map(t => t.bk))).map(bk => ({bk:bk, lv:'B', id:'', f:'_row'})), {bg:''}, false); draw(); return; }
     const fk = bt.dataset.fk, v = bt.dataset.v;
     if(fk==='_row') await applyFmt(Array.from(new Set(T.map(t => t.bk))).map(bk => ({bk:bk, lv:'B', id:'', f:'_row'})), {bg:v}, false);
     else { await applyFmt(T, {[fk]: v}, false); remember(); }
