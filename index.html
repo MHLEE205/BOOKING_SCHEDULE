@@ -985,7 +985,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.42', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.43', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -7790,8 +7790,9 @@ function ioHtml(V, pv){
     /* 右上に 大きく CUT の日付 (青・AM カットは AM も — ユーザー 2026-12-03) */
     + (str(V.cycut).trim() ? '<div class="cut">'+e(ioCut(V.cycut))+'</div>' : '')+'</div>'
     + '<div class="bx"><h1>BOOKING <span class="'+(V.title==='変更' || V.title==='追加' ? 'hl' : '')+'">('+e(V.title)+')</span></h1><table class="fd">'+fld+'</table></div>'
-    + '<table class="dt"><tr><td class="dk">書類引継ぎ担当者名</td><td class="dn">'+e(V.doc)+'</td></tr></table>'
-    + '<table class="dt" style="margin-top:3mm"><tr><th colspan="2" class="hd">書類（DOCUMENTS）</th></tr>'
+    /* 書類引継ぎ担当者名は 書類（DOCUMENTS）の 見出しの下・真ん中の線は 全部 同じ位置 (colgroup — ユーザー 2026-12-03) */
+    + '<table class="dt"><colgroup><col style="width:42%"><col></colgroup><tr><th colspan="2" class="hd">書類（DOCUMENTS）</th></tr>'
+    + '<tr><td class="dk">書類引継ぎ担当者名</td><td class="dn">'+e(V.doc)+'</td></tr>'
     + IO_STEPS.map(s => '<tr><td class="dk">'+s+'</td><td></td></tr>').join('')
     + '</table></body></html>';
 }
