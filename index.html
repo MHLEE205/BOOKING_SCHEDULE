@@ -984,7 +984,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.35', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.36', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5396,7 +5396,9 @@ const COMPASS = {
 };
 /* 船社の原文 → 船社名だけ: 「ONE(6→7)」→ ONE・「HA→SK(2)」→ SK・「ONE4〆」「ONE 8'6」→ ONE */
 function carrierKey(raw){
-  const s = PARSE.nfkcSame(firstLine(raw)).replace(/[(（][^)）]*[)）]?/g,'').split(/→|->/).pop().trim();
+  /* 「ONE(5)RAD」= 船社 ONE・(本数)・コンテナ — カッコの後ろは 船社名に入れない (「ONERAD」になって 一覧にない — ユーザー 2026-12-02) */
+  const s0 = PARSE.nfkcSame(firstLine(raw)).split(/→|->/).pop().trim(), cut = s0.split(/[(（]/)[0].trim();
+  const s = cut || s0.replace(/[(（][^)）]*[)）]?/g,'').trim();
   const m = s.match(/[A-Za-z][A-Za-z\s\-.]*/);   /* 点も含める (T.S.LINES — 2026-11-19) */
   return m ? m[0].replace(/[\s\-.]+$/,'').trim() : s;
 }
