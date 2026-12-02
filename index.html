@@ -15,9 +15,9 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 #app{display:flex;flex-direction:column;min-height:100vh;background:var(--frame)}
 .b6-main{flex:1;display:flex;flex-direction:column;padding:10px 14px 0;min-height:0}
 .b6-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);flex-wrap:wrap}
-.b6-info-btn{margin-left:auto;align-self:center;padding:4px 14px;border-radius:999px;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-weight:700;font-size:13px;cursor:pointer}
-.b6-reload-btn{margin-left:6px;align-self:center;width:28px;height:28px;padding:0;border-radius:50%;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-weight:700;font-size:15px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
-.b6-reload-btn:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.b6-info-btn{margin-left:6px;align-self:center;padding:4px 14px;border-radius:999px;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-weight:700;font-size:13px;cursor:pointer}
+.b6-reload-btn{margin-left:auto;align-self:center;padding:4px 14px;border-radius:999px;border:1px solid #f97316;background:#f97316;color:#fff;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 1px 4px color-mix(in srgb,#f97316 40%,transparent)}
+.b6-reload-btn:hover{background:#ea580c;border-color:#ea580c}
 .b6-info-btn:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}
 .b6-tab{background:none;border:1px solid transparent;border-bottom:none;color:var(--text2);padding:7px 14px;font:inherit;font-weight:600;cursor:pointer;border-radius:8px 8px 0 0}
 .b6-tab:hover{color:var(--text)}
@@ -117,6 +117,10 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .bg-blue{background:color-mix(in srgb,#3b82f6 26%,transparent)!important}
 .bg-orange{background:color-mix(in srgb,#f97316 30%,transparent)!important}
 .bg-gray{background:color-mix(in srgb,#9ca3af 30%,transparent)!important}
+.bg-pink{background:color-mix(in srgb,#ec4899 26%,transparent)!important}
+.bg-purple{background:color-mix(in srgb,#a855f7 26%,transparent)!important}
+.bg-cyan{background:color-mix(in srgb,#06b6d4 28%,transparent)!important}
+.bg-lime{background:color-mix(in srgb,#84cc16 32%,transparent)!important}
 .b6-fmt{padding:8px 10px;min-width:300px}
 .b6-fmt .fh{font-weight:700;font-size:12.5px;margin-bottom:6px}
 .b6-fmt .fr{display:flex;align-items:center;gap:4px;margin:5px 0}
@@ -627,8 +631,8 @@ details.rp summary{cursor:pointer;font-size:12.5px}
       <button class="b6-tab on" data-tab="board"><span class="ic">📋</span>スケジュール表</button>
       <button class="b6-tab" data-tab="b05"><span class="ic">⇄</span>B-05連携確認</button>
       <button class="b6-tab" data-tab="io"><span class="ic">📥</span>取込 / <span class="ic">📤</span>出力</button>
+      <button class="b6-reload-btn" id="f-reload" title="今すぐ 最新のデータを読み直す">⟳ 更新</button>
       <button class="b6-info-btn" id="b6-info" title="自動バックアップ・操作マニュアル">ℹ INFO</button>
-      <button class="b6-reload-btn" id="f-reload" title="今すぐ読み直す">⟳</button>
     </div>
 
     <!-- ① スケジュール表 -->
@@ -971,7 +975,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.23', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.24', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -3685,7 +3689,7 @@ function toggleStatus(td){
    {k: {c:'red', s:'L', b:1, bg:'yellow'}, _row:{bg:'yellow'}}  ← _row はブッキング全体 (全 Packer 行) のハイライト */
 const FMT = {
   COLORS: [['red','赤'],['blue','青'],['navy','紺'],['green','緑'],['orange','橙'],['purple','紫']],
-  BGS:    [['yellow','黄'],['red','赤'],['green','緑'],['blue','青'],['orange','橙'],['gray','灰']],
+  BGS:    [['yellow','黄'],['red','赤'],['green','緑'],['blue','青'],['orange','橙'],['gray','灰'],['pink','ピンク'],['purple','紫'],['cyan','水色'],['lime','黄緑']],
   SIZES:  [['S','小'],['','標準'],['L','大'],['XL','特大']],
 };
 function fmtOf(o){
