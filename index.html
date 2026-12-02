@@ -975,7 +975,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.31', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.32', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -3263,8 +3263,17 @@ function invHelpHtml(X, err, val, b){
     else if(!m) return h + '<div class="muted">「'+esc(firstLine(val))+'」を名前に含む販売先が見つかりません — 販売先コード（例: NXX）か 名前の一部を入れてください</div>';
   }
   if(byName) h += '<div class="muted" style="font-size:9.5px;margin-bottom:2px">販売先の名前「'+esc(firstLine(val))+'」で検索 — 番号を押すと入ります</div>';
-  const hidden = rows.filter(r => r.remain!=null && r.remain <= 0).length;
-  rows = rows.filter(r => !(r.remain!=null && r.remain <= 0)).slice(0, 12);
+  const isOut = r => r.remain!=null && r.remain <= 0;
+  let hidden = rows.filter(isOut).length, outNote = '';
+  /* 残 0 の契約しかない時も 候補に出す (ユーザー 2026-12-02「후보에서 안나와」— 販売は 超えても入力できる)。
+     年月まで入れていたら 同じ販売先の ほかの月の 残がある契約も 並べる */
+  if(!rows.some(r => !isOut(r)) && hidden){
+    const alt = m && m[2] ? invRowsFor(X, m[1], b).filter(r => !isOut(r) && !rows.some(y => y.c.id===r.c.id)) : [];
+    rows = alt.concat(rows); hidden = 0;
+    outNote = '<div class="muted" style="margin-bottom:2px;font-size:9.5px">⚠ 残 0（超過）の契約も出しています'+(alt.length ? '・ほかの月の 残がある契約が上' : '')+' — 販売は 超えても入力できます</div>';
+  }
+  rows = rows.filter(r => outNote || !isOut(r)).slice(0, 12);
+  if(outNote) h += outNote;
   if(!rows.length) return h + '<div class="muted">「'+esc(m && !byName ? m[1] : firstLine(val))+'」の販売契約が見つかりません'+(hidden ? '（残 0 の契約 '+hidden+' 件は非表示）' : '')+'</div>';
   const md = d => d ? d.slice(5).replace('-', '/') : '—';
   /* 品目・残 (ユーザー 2026-11-27): 1 つの販売契約に品目が複数ある時は 品目ごとの残を 1 行ずつ。B-06 の Grade に合う品目は 太字。
@@ -3279,7 +3288,7 @@ function invHelpHtml(X, err, val, b){
   };
   h += '<table><tr><th>販売契約</th><th>販売先</th><th>品目・残</th><th>船積期限</th><th>最後</th><th>次</th></tr>'
     + rows.map(r => { const miss = invItemMiss(b, r.items), ok = hasG && r.items.length && !miss.length;
-      return '<tr'+(ok ? ' class="fit" title="B-06 の品目が この契約に全部あります"' : miss.length ? ' class="miss"' : '')+'><td class="co">'+esc(r.c.name)+'</td>'
+      return '<tr'+(ok ? ' class="fit" title="B-06 の品目が この契約に全部あります"' : miss.length ? ' class="miss"' : '')+'><td class="co">'+esc(r.c.name)+(isOut(r) ? ' <span class="dup" style="font-size:9px" title="残 0 — 超過になります">残0</span>' : '')+'</td>'
       + '<td class="by" title="'+esc(r.c.buyer || '')+'">'+esc(r.c.buyerShort || buyerShort(r.c.buyer))+'</td>'
       + '<td class="it">'+itemCell(r)+(miss.length ? '<div class="imiss" title="'+esc('この契約に B-06 の品目 '+miss.join('・')+' がありません')+'">⚠ '+esc(miss.join('・'))+' なし</div>' : '')+'</td>'
       + '<td title="最終船積日 '+esc(r.c.last || '')+'">'+esc(md(r.c.last))+'</td>'
