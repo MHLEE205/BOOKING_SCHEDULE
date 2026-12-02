@@ -975,7 +975,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.25', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.26', date:'2026-12-02', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -6971,6 +6971,262 @@ async function compassDtlBodies(R, bkId){
   });
   return out;
 }
+/* ══════════ 作業・ドレー の行 (コンテナ情報) を B-06 が作る — COMPASS「作業・ドレー」の「更新」の代わり (ユーザー 2026-12-02)
+   調べたこと (2026-12-02): 「更新」= 明細ごとに 本数分の コンテナ情報 crcf9_container_information を作る (0 行 → 本数の行)。
+   ほかの行 (ブッキング・明細・契約) は変えない。もう一度押しても 増えない。C-01 は この行で インボイスの重量を決める。
+   B-06 は 更新 と同じ値 + 営業所・作業日 (B-06 の Packer・日付) で「まだ 0 行の明細」だけ 行を作る。テーブルの形は変えない (行の追加だけ)。
+   ・チームの スイッチ (cfg/ci_auto.json) が ON の時だけ COMPASS 入力の後に 確認して作る。OFF でも「🚚 作業・ドレー」から 手で作れる
+   ・作った行の id は cfg/ciauto/<COMPASS id>.json — 消せるのは B-06 が作って まだ誰も中身 (コンテナ No.・運送業者 …) を入れていない行だけ
+   ・b6CiPlan('Booking no.') = 作る値を 今ある行 (更新で作ったもの) と比べる (読み取りのみ) ══════════ */
+const CI_ENT = 'crcf9_container_information', CI_ON = 'cfg/ci_auto.json';
+const ciLogPath = id => 'cfg/ciauto/'+String(id).toLowerCase()+'.json';
+/* 人が入れる列 — どれかに値があれば B-06 は消さない */
+const CI_FILLED = ['crcf9_container_no', 'crcf9_seal_no', '_crcf9_dray_id_value', '_crcf9_dray_schedule_id_value', 'crcf9_work_time', 'crcf9_dray_cost', 'crcf9_t_w', 'crcf9_g_w', 'crcf9_n_w2', 'crcf9_vo_number', 'crcf9_shipping_cost', 'crcf9_other_expense', 'crcf9_partial_no'];
+const CI_SYS = /^(systemuser|team|businessunit|owner|transactioncurrency|organization)$/;
+async function ciAutoOn(){ try{ const r = await memoStore().get(CI_ON); return !!(r.doc && r.doc.on); }catch(e){ return false; } }
+async function ciAutoSet(on){
+  for(let i=0; i<2; i++){
+    const r = await memoStore().get(CI_ON).catch(e => ({err:e}));
+    if(r.err && r.err.status!==404){ toast('設定を保存できません（読めません）: '+r.err.message, 'warn'); return false; }
+    try{ await memoStore().put(CI_ON, {on:!!on, updated_at:new Date().toISOString(), by:(LEENAI.user && LEENAI.user.name) || userEmail()}, r.etag); return true; }
+    catch(e){ if(e.status!==412){ toast('設定を保存できません: '+e.message, 'warn'); return false; } }
+  }
+  return false;
+}
+/* ブッキングごとの記録 {hints:{'販売id|購買id':[{pk, d}]}, made:[{id, det, at, by}]} — 変える関数 fn で 読んで→書く (412 なら やり直し) */
+async function ciLogGet(id){ try{ const r = await memoStore().get(ciLogPath(id)); return r.doc || {}; }catch(e){ return {}; } }
+async function ciLogEdit(id, fn){
+  for(let i=0; i<3; i++){
+    const r = await memoStore().get(ciLogPath(id)).catch(e => ({err:e}));
+    if(r.err && r.err.status!==404) throw r.err;
+    const doc = Object.assign({hints:{}, made:[]}, r.doc || {});
+    fn(doc); doc.updated_at = new Date().toISOString();
+    try{ await memoStore().put(ciLogPath(id), doc, r.etag); return doc; }
+    catch(e){ if(e.status!==412) throw e; }
+  }
+  throw new Error('記録を保存できません（同時に更新が重なりました）');
+}
+/* COMPASS 入力の時に: 明細 (販売|購買) ごとの コンテナの 営業所 (B-06 の Packer)・作業日 (B-06 の日付) を 順に覚えておく (B-06 の記録だけ・COMPASS には書かない) */
+async function ciHintsSave(b, bkId, D, rows){
+  try{
+    if(!b || !bkId || !D || !D.rows) return;
+    const B = D.b || b, used = new Map(), slotsOfG = new Map(), H = {};
+    const exp = a => { const n0 = Math.max(0, Math.round(honOf(a)) || 0), out = [], ss = (a.slots || []).filter(s => s && s.d);
+      ss.forEach(s => { const n = s.n!=null ? Math.round(+s.n) || 0 : (ss.length===1 ? n0 : 1); for(let i=0; i<n; i++) out.push({pk:str(a.packer).trim(), d:s.d2 ? '' : str(s.d).slice(0, 10)}); });
+      while(out.length < n0) out.push({pk:str(a.packer).trim(), d:''});
+      return out.slice(0, n0); };
+    const want = new Set(rows || []);
+    dtlNow(D).forEach(r => {
+      if(!slotsOfG.has(r.g)) slotsOfG.set(r.g, [].concat(...B.rows.filter(a => !a.deleted && dtlGKey(a, D.byPlant)===r.g).map(exp)));
+      const L = slotsOfG.get(r.g), at = used.get(r.g) || 0, n = Math.round(+r.hon) || 0;
+      used.set(r.g, at + n);
+      if(!want.has(r) || !r.sale || !r.pur || !(n > 0)) return;
+      const k = String(r.sale).toLowerCase()+'|'+String(r.pur).toLowerCase();
+      H[k] = (H[k] || []).concat(L.slice(at, at + n));
+    });
+    if(!Object.keys(H).length) return;
+    await ciLogEdit(bkId, doc => { Object.assign(doc.hints, H); });
+  }catch(e){ console.warn('作業・ドレー: 営業所・作業日 を覚えられません', e); }
+}
+/* 作る値を決める (読み取りのみ)。返す: {es, dets:[{id, hon, label, have, vals:[{col, v, lk, lab}], slots}], err} */
+async function ciPlan(bkId){
+  const C = S.store.compass, M = await C.meta(), DT = await C.details(), E = await cpEntMeta(CI_ENT), DE = await cpEntMeta(DT.ent);
+  if(!DT.cols.bk) throw new Error('明細テーブルに ブッキング を指す列が見つかりません');
+  const es = E.entity.EntitySetName, FVs = '@OData.Community.Display.V1.FormattedValue';
+  const [dets, ci, log, dtm, plants] = await Promise.all([
+    dvGetAll(DT.set+'?$filter='+encodeURIComponent('_'+DT.cols.bk.col+'_value eq '+bkId+' and statecode eq 0')),
+    dvGetAll(es+'?$filter='+encodeURIComponent('_crcf9_booking_id_value eq '+bkId+' and statecode eq 0')),
+    ciLogGet(bkId),
+    dvGet("EntityDefinitions(LogicalName='"+CI_ENT+"')/Attributes/Microsoft.Dynamics.CRM.DateTimeAttributeMetadata?$select=LogicalName,DateTimeBehavior").catch(() => ({value:[]})),
+    dvGetAll('crcf9_packer_plants?$select=crcf9_packer_plantid,crcf9_plant').catch(() => [])]);
+  const dateOnly = new Set((dtm.value || []).filter(x => x.DateTimeBehavior && x.DateTimeBehavior.Value==='DateOnly').map(x => x.LogicalName));
+  const P = plants.map(r => ({id:r.crcf9_packer_plantid, name:str(r.crcf9_plant).trim()})).filter(x => x.name);
+  const plOf = pk => { const k = cpNorm(pk); if(!k) return null; let c = P.filter(x => cpNorm(x.name)===k);
+    if(c.length!==1) c = P.filter(x => { const n = cpNorm(x.name); return n && n.length >= 2 && (n.includes(k) || k.includes(n)); });
+    return c.length===1 ? c[0] : null; };
+  const has = new Map(); ci.forEach(r => { const k = str(r._crcf9_booking_detail_id_value).toLowerCase(); (has.get(k) || has.set(k, []).get(k)).push(r); });
+  const col = n => E.cols.find(c => c.col===n);
+  const lks = E.cols.filter(c => c.rel && c.createOk && !CI_SYS.test(c.rel.target));
+  const rowCache = new Map();
+  const rowOf = async (ent, id) => { const k = ent+'|'+id; if(!rowCache.has(k)){ const X = await cpEntMeta(ent);
+    rowCache.set(k, dvGet(X.entity.EntitySetName+'('+id+')').then(r => ({r:r, X:X})).catch(() => null)); } return rowCache.get(k); };
+  /* 契約・詳細の行から 表示名で列を探す (購買詳細 → 購買契約 の順) */
+  const fromSrc = async (srcs, re, num) => { for(const s of srcs){ if(!s) continue; const c = s.X.cols.find(x => !x.rel && re.test(x.label) && (num ? DTL_NUM.has(x.type) : true));
+    if(c && s.r[c.col] != null) return {v:s.r[c.col], fv:s.r[c.col+FVs], from:s.X.entity.LogicalName+'.'+c.col}; } return null; };
+  const out = [];
+  for(const d of dets){
+    const id = str(d[DE.entity.PrimaryIdAttribute]).toLowerCase(), hon = DT.cols.hon ? +d[DT.cols.hon.col] || 0 : 0;
+    const vals = [];
+    for(const c of lks){
+      const t = c.rel.target; let v = null;
+      if(t===M.entity.LogicalName) v = bkId;
+      else if(t===DT.ent) v = id;
+      else if(t==='crcf9_packer_plant') continue;
+      else { const dc = DE.cols.find(x => x.rel && x.rel.target===t && x.col!==DT.cols.bk.col); if(dc) v = d['_'+dc.col+'_value'] || null; }
+      if(v) vals.push({col:c.col, lk:t, nav:c.rel.nav, v:String(v).toLowerCase(), lab:c.label || c.col});
+    }
+    const vOf = t => (vals.find(x => x.lk===t) || {}).v;
+    const pdT = (col('crcf9_purchase_detail_id') && col('crcf9_purchase_detail_id').rel || {}).target, pcT = (col('crcf9_purchase_contract_id') && col('crcf9_purchase_contract_id').rel || {}).target;
+    const srcs = [pdT && vOf(pdT) ? await rowOf(pdT, vOf(pdT)) : null, pcT && vOf(pcT) ? await rowOf(pcT, vOf(pcT)) : null];
+    const pr = await fromSrc(srcs, /単価/, true);
+    if(pr && col('crcf9_purchase_price')) vals.push({col:'crcf9_purchase_price', v:+pr.v, lab:'購買単価', from:pr.from});
+    const inc = await fromSrc(srcs, /渡し条件|incoterm/i, false);
+    if(inc && col('crcf9_incoterms')) vals.push({col:'crcf9_incoterms', v:str(inc.fv != null ? inc.fv : inc.v).trim(), lab:'渡し条件', from:inc.from});
+    if(DT.cols.wt && hon > 0 && d[DT.cols.wt.col] != null && col('crcf9_n_w')){ let w = (+d[DT.cols.wt.col] || 0) / hon; if(w > 0 && w < 1000) w *= 1000;
+      vals.push({col:'crcf9_n_w', v:Math.round(w*100)/100, lab:'N/W', from:'明細の '+DT.cols.wt.label+' ÷ 本数'}); }
+    [['crcf9_ismanual', true, 'IsManual'], ['crcf9_inspection', false, '検査'], ['crcf9_inspection_end', false, '検査完了']].forEach(([k, v, l]) => { if(col(k)) vals.push({col:k, v:v, lab:l}); });
+    /* 営業所・作業日 (COMPASS 入力の時に覚えた B-06 の Packer・日付) */
+    const hk = str(d['_'+DT.cols.sale.col+'_value']).toLowerCase()+'|'+str(d['_'+DT.cols.purch.col+'_value']).toLowerCase();
+    const hs = ((log.hints || {})[hk] || []).slice(0, Math.round(hon) || 0);
+    const slots = hs.map(h => { const p = plOf(h.pk); return {pk:h.pk, plant:p, d:h.d || ''}; });
+    const label = [str(d['_'+DT.cols.purch.col+'_value'+FVs]), str(d['_'+DT.cols.sale.col+'_value'+FVs])].filter(Boolean).join(' / ');
+    out.push({id:id, hon:hon, label:label, have:has.get(id) || [], vals:vals, slots:slots, wdDateOnly:dateOnly.has('crcf9_work_date'), pnav:(col('crcf9_parker_plant_id') && col('crcf9_parker_plant_id').rel || {}).nav});
+  }
+  return {es:es, E:E, dets:out, made:log.made || []};
+}
+/* 1 本分の 送る body (lookup は @odata.bind) と 許す列 */
+async function ciBody(Pn, d, slot){
+  const body = {}, allowed = new Set();
+  for(const x of d.vals){
+    if(x.lk){ const set = (await cpEntMeta(x.lk)).entity.EntitySetName, k = (x.nav || x.col)+'@odata.bind'; body[k] = '/'+set+'('+x.v+')'; allowed.add(k); }
+    else { body[x.col] = x.v; allowed.add(x.col); }
+  }
+  if(slot && slot.plant && d.pnav){ const k = d.pnav+'@odata.bind'; body[k] = '/crcf9_packer_plants('+slot.plant.id+')'; allowed.add(k); }
+  if(slot && /^\d{4}-\d{2}-\d{2}$/.test(slot.d)){ body.crcf9_work_date = compassDate(slot.d, d.wdDateOnly); allowed.add('crcf9_work_date'); }
+  return {body:body, allowed:allowed};
+}
+async function ciPost(es, body, allowed){
+  const E = await cpEntMeta(CI_ENT);
+  if(es!==E.entity.EntitySetName) throw new Error('write blocked: '+es);
+  const bad = Object.keys(body).filter(k => !allowed.has(k)); if(bad.length) throw new Error('write blocked (列): '+bad.join(', '));
+  const pid = E.entity.PrimaryIdAttribute;
+  const r = await dvFetch(es+'?$select='+pid, {method:'POST', headers:{'Content-Type':'application/json', 'Prefer':'return=representation'}, body:JSON.stringify(body)});
+  return (await r.json())[pid];
+}
+/* 作る: 0 行の明細だけ。確認画面 → 作る → 結果 */
+async function ciCreate(b, bkId, opt){
+  opt = opt || {};
+  const C = S.store.compass;
+  if(!C || C.demo || !bkId){ toast('作業・ドレー の行は 実際の COMPASS でだけ作れます', 'warn'); return; }
+  LEENAI.loading.show('作業・ドレー の行を 準備しています（読み取りのみ）…');
+  let Pn; try{ Pn = await ciPlan(bkId); }catch(e){ LEENAI.loading.hide(); toast('作業・ドレー: '+String(e.message || e).slice(0, 160), 'danger'); return; }
+  LEENAI.loading.hide();
+  const todo = Pn.dets.filter(d => !d.have.length && d.hon > 0 && Math.round(d.hon)===d.hon);
+  if(!todo.length){ if(!opt.auto) toast('作る行はありません（明細は どれも 作業・ドレー の行があります）', 'info'); return; }
+  const n = todo.reduce((t, d) => t + d.hon, 0);
+  const fmtD = s => s ? (+s.slice(5, 7))+'/'+(+s.slice(8, 10)) : '—';
+  let h = '<div>COMPASS「作業・ドレー」の <b>更新</b> と同じく、明細ごとに 本数分の行を作ります。<b>'+n+' 行</b></div>'
+    + '<table class="b6-s" style="margin-top:8px"><tr><th>明細（購買 / 販売）</th><th>#</th><th>営業所</th><th>作業日</th></tr>'
+    + todo.map(d => Array.from({length:d.hon}, (_, i) => { const s = d.slots[i] || {};
+        return '<tr>'+(i===0 ? '<td rowspan="'+d.hon+'">'+esc(d.label || '明細')+'<div class="muted" style="font-size:11px">'+esc(d.vals.filter(x => !x.lk).map(x => x.lab+' '+(x.v===true ? 'Yes' : x.v===false ? 'No' : x.v)).join('・'))+'</div></td>' : '')
+          + '<td>'+(i+1)+'</td><td>'+(s.plant ? esc(s.plant.name) : s.pk ? '<span class="ng">'+esc(s.pk)+' — COMPASS の営業所が決まらない（空のまま）</span>' : '<span class="muted">空のまま</span>')+'</td><td>'+fmtD(s.d)+'</td></tr>'; }).join('')).join('')
+    + '</table>'
+    + '<div class="muted" style="margin-top:6px;font-size:12px">運送業者・作業時刻・運送料 は 今まで通り COMPASS で入力してください。作った後に 更新 を押しても 行は増えません（増えたら「B-06 が作った行を消す」）。</div>';
+  const go = await new Promise(res => modal('🚚 作業・ドレー の行を作りますか？', h, [{label:'作らない', fn:c => { c(); res(false); }}, {label:'作る（'+n+' 行）', pri:true, fn:c => { c(); res(true); }}]));
+  if(!go) return;
+  LEENAI.loading.show('作業・ドレー の行を作っています…');
+  const ok = [], ng = [];
+  try{
+    /* 直前に もう一度: その明細の行が まだ 0 か (ほかの人が 更新 を押した時) */
+    const now = await dvGetAll(Pn.es+'?$select=_crcf9_booking_detail_id_value&$filter='+encodeURIComponent('_crcf9_booking_id_value eq '+bkId+' and statecode eq 0'));
+    const busy = new Set(now.map(r => str(r._crcf9_booking_detail_id_value).toLowerCase()));
+    for(const d of todo){
+      if(busy.has(d.id)){ ng.push((d.label || '明細')+' — もう 行があります（作りませんでした）'); continue; }
+      for(let i=0; i<d.hon; i++){
+        try{ const X = await ciBody(Pn, d, d.slots[i]); const id = await ciPost(Pn.es, X.body, X.allowed); ok.push({id:id, det:d.id}); }
+        catch(e){ ng.push((d.label || '明細')+' #'+(i+1)+' — '+String(e.message || e).slice(0, 200)); }
+      }
+    }
+  }finally{ LEENAI.loading.hide(); }
+  if(ok.length){
+    const by = (LEENAI.user && LEENAI.user.name) || userEmail(), at = new Date().toISOString();
+    try{ await ciLogEdit(bkId, doc => { doc.made = (doc.made || []).concat(ok.map(x => ({id:x.id, det:x.det, at:at, by:by}))); }); }
+    catch(e){ ng.push('作った行の記録を保存できません（消す時は COMPASS で）: '+e.message); }
+    logHist(b, [{lv:'B', k:'_cp', from:'', to:'COMPASS 作業・ドレー の行を '+ok.length+' 行 作りました（更新 の代わり）'}]);
+  }
+  if(!ng.length){ toast('作業・ドレー の行を '+ok.length+' 行 作りました', 'ok'); return; }
+  modal('作業・ドレー の行の結果', (ok.length ? '<div><span class="bdg o">✔</span> '+ok.length+' 行 作りました</div>' : '')+'<div style="margin-top:6px"><span class="bdg d">✕</span> '+ng.map(esc).join('<br>')+'</div>', [{label:'閉じる', fn:c=>c()}]);
+}
+/* B-06 が作った行を消す: まだ誰も中身を入れていない行だけ */
+async function ciUndo(b, bkId){
+  const log = await ciLogGet(bkId), made = log.made || [];
+  if(!made.length){ toast('B-06 が作った 作業・ドレー の行はありません', 'info'); return; }
+  const E = await cpEntMeta(CI_ENT), es = E.entity.EntitySetName, have = new Set(E.cols.map(c => c.rel ? '_'+c.col+'_value' : c.col));
+  const sel = CI_FILLED.filter(k => have.has(k)).concat([E.entity.PrimaryIdAttribute]).join(',');
+  LEENAI.loading.show('B-06 が作った行を 確かめています…');
+  const del = [], keep = [], gone = [];
+  try{ for(const x of made){
+    try{ const r = await dvGet(es+'('+x.id+')?$select='+sel); const f = CI_FILLED.filter(k => have.has(k) && r[k] != null && r[k] !== '');
+      if(f.length) keep.push(x); else del.push(x); }
+    catch(e){ if(e.status===404) gone.push(x); else keep.push(x); } } }
+  finally{ LEENAI.loading.hide(); }
+  if(!del.length){ toast('消せる行はありません（'+(keep.length ? keep.length+' 行は 中身が入っています' : '')+(gone.length ? ' '+gone.length+' 行は もうありません' : '')+'）', 'warn');
+    if(gone.length) await ciLogEdit(bkId, doc => { const g = new Set(gone.map(x => x.id)); doc.made = (doc.made || []).filter(x => !g.has(x.id)); }).catch(() => {}); return; }
+  const go = await new Promise(res => modal('🗑 B-06 が作った 作業・ドレー の行を消しますか？',
+    '<div>B-06 が作って まだ中身（コンテナ No.・運送業者 など）が入っていない <b>'+del.length+' 行</b> を COMPASS から消します。</div>'
+    + (keep.length ? '<div style="margin-top:6px"><span class="bdg w">⚠</span> 中身が入っている '+keep.length+' 行は 消しません</div>' : '')
+    + '<div class="muted" style="margin-top:6px;font-size:12px">消した後は COMPASS で 更新 を押すと 今まで通り 行が作られます。</div>',
+    [{label:'やめる', fn:c => { c(); res(false); }}, {label:'消す（'+del.length+' 行）', pri:true, fn:c => { c(); res(true); }}]));
+  if(!go) return;
+  const ok = [], ng = [];
+  LEENAI.loading.show('消しています…');
+  try{ for(const x of del){
+    try{ if(!made.some(y => y.id===x.id)) throw new Error('blocked'); await dvFetch(es+'('+x.id+')', {method:'DELETE'}); ok.push(x.id); }
+    catch(e){ if(e.status===404) ok.push(x.id); else ng.push(String(e.message || e).slice(0, 160)); } } }
+  finally{ LEENAI.loading.hide(); }
+  const rm = new Set(ok.concat(gone.map(x => x.id)));
+  await ciLogEdit(bkId, doc => { doc.made = (doc.made || []).filter(x => !rm.has(x.id)); }).catch(() => {});
+  if(ok.length) logHist(b, [{lv:'B', k:'_cp', from:'', to:'B-06 が作った COMPASS 作業・ドレー の行を '+ok.length+' 行 消しました'}]);
+  if(!ng.length) toast(ok.length+' 行 消しました', 'ok');
+  else modal('消した結果', '<div>消した: '+ok.length+' 行</div><div style="margin-top:6px"><span class="bdg d">✕</span> '+ng.map(esc).join('<br>')+'</div>', [{label:'閉じる', fn:c=>c()}]);
+}
+/* 🚚 作業・ドレー の画面: 明細ごとの行数・スイッチ・作る・消す */
+async function ciPanel(b){
+  const C = S.store.compass, bkId = b.compass_id;
+  if(!C || C.demo || !bkId){ toast('作業・ドレー の行は 実際の COMPASS でだけ使えます', 'warn'); return; }
+  LEENAI.loading.show('作業・ドレー の行を 読んでいます（読み取りのみ）…');
+  let Pn, on;
+  try{ [Pn, on] = await Promise.all([ciPlan(bkId), ciAutoOn()]); }catch(e){ LEENAI.loading.hide(); toast('作業・ドレー: '+String(e.message || e).slice(0, 160), 'danger'); return; }
+  LEENAI.loading.hide();
+  const mine = new Set(Pn.made.map(x => String(x.id).toLowerCase()));
+  const h = '<table class="b6-s"><tr><th>明細（購買 / 販売）</th><th>本数</th><th>作業・ドレー の行</th></tr>'
+    + Pn.dets.map(d => { const m = d.have.filter(r => mine.has(str(r.crcf9_container_informationid).toLowerCase())).length;
+        return '<tr><td>'+esc(d.label || '明細')+'</td><td>'+d.hon+'</td><td>'+(d.have.length ? d.have.length+' 行'+(m ? ' <span class="muted">（B-06 が作った '+m+'）</span>' : '') : '<span class="ng">0 行 — まだ</span>')+'</td></tr>'; }).join('')
+    + '</table>'
+    + '<label style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="ci-on"'+(on ? ' checked' : '')+'> COMPASS 入力の後に 作業・ドレー の行も作る（確認してから・<b>チーム全員</b>の設定）</label>'
+    + '<div class="muted" style="margin-top:6px;font-size:12px">COMPASS「作業・ドレー」の 更新 と同じ行を作ります（＋営業所・作業日）。行がある明細には作りません。</div>';
+  const cm = modal('🚚 作業・ドレー — '+esc(bkLabel(b)), h, [
+    {label:'閉じる', fn:c=>c()},
+    {label:'🗑 B-06 が作った行を消す', fn:async c=>{ c(); await ciUndo(b, bkId); }},
+    {label:'行を作る…', pri:true, fn:async c=>{ c(); await ciCreate(b, bkId); }}]);
+  const cb = cm.el.querySelector('#ci-on');
+  if(cb) cb.addEventListener('change', async () => { cb.disabled = true; const ok = await ciAutoSet(cb.checked); cb.disabled = false;
+    if(!ok) cb.checked = !cb.checked; else toast(cb.checked ? '自動で作る: ON（チーム全員）' : '自動で作る: OFF', 'info'); });
+}
+/* COMPASS 入力・明細の追加の後 (スイッチ ON の時だけ) */
+async function ciAfterSend(b, bkId){
+  try{ if(!bkId || S.store.compass.demo || !(await ciAutoOn())) return; await ciCreate(b, bkId, {auto:true}); }
+  catch(e){ console.warn('作業・ドレー の自動作成', e); }
+}
+/* 調べる用 (読み取りのみ): b6CiPlan('Booking no.') → B-06 が作る値 と 今ある行 (更新 で作った) を比べる */
+async function ciPlanCheck(no){
+  const C = S.store.compass; if(!C || C.demo){ console.warn('COMPASS につながっていません'); return; }
+  const bs = await C.findByBookingNo(String(no).trim()); if(!bs.length){ console.warn('COMPASS にありません:', no); return; }
+  const FVs = '@OData.Community.Display.V1.FormattedValue';
+  for(const bk of bs){
+    const Pn = await ciPlan(bk.id);
+    console.info('■ '+no+' / Invoice '+bk.inv+' — 明細 '+Pn.dets.length+' 行');
+    Pn.dets.forEach(d => {
+      const ex = d.have[0];
+      const rows = d.vals.map(x => { const k = x.lk ? '_'+x.col+'_value' : x.col, cur = ex ? ex[k] : undefined;
+        const same = ex ? String(cur == null ? '' : cur).toLowerCase()===String(x.v).toLowerCase() || (typeof x.v==='number' && Math.abs((+cur || 0) - x.v) < 0.005) : null;
+        return {列:x.lab, 'B-06 が作る値':x.lk ? (ex && ex[k+FVs]) || x.v : x.v, 'COMPASS（更新で作った行）':ex ? (x.lk ? ex[k+FVs] || cur : cur) : '（行なし）', 一致:same==null ? '' : same ? '✔' : '✕ 違う', 元:x.from || ''}; });
+      console.info('明細 '+(d.label || d.id)+' — 本数 '+d.hon+' / COMPASS の行 '+d.have.length+' / 営業所・作業日: '+(d.slots.length ? d.slots.map(s => (s.plant ? s.plant.name : s.pk ? s.pk+'(?)' : '—')+' '+(s.d || '—')).join('、') : '（B-06 の記録なし）'));
+      console.table(rows);
+    });
+  }
+}
+window.b6CiPlan = no => ciPlanCheck(no);
 /* ③「本当に COMPASS に反映しますか？」→ ④ 送信 */
 function confirmCompass(b, R, picks){
   const body = compassBody(R, picks);
@@ -7097,6 +7353,8 @@ async function sendCompass(b, R, body, test){
   logHist(b, [{lv:'B', k:'_cpin', from:'', to:'COMPASS に入力しました（ID '+id+'）'}]);
   toast('COMPASS に入力しました（'+bkLabel(b)+' / ID '+id+'）', 'ok');
   cpProg('③ 明細を COMPASS に作成しています…'); { const tD = Date.now(); await sendCompassDetails(R, id); console.info('COMPASS 入力: ③ 明細 '+(Date.now() - tD)+' ms'); }
+  /* 作業・ドレー の行 (更新 の代わり — ユーザー 2026-12-02): 営業所・作業日 を覚えて、スイッチ ON なら 確認して作る */
+  cpProg(null); await ciHintsSave(b, id, R.dtl, R.dtl && R.dtl.rows && !R.dtl.err ? dtlNow(R.dtl) : []); ciAfterSend(S.bk.get(b.bookkey) || b, id);
   /* 割当量・Invoice の一覧が変わったので 次は読み直す */
   if(C.forget) C.forget();
 }
@@ -7130,7 +7388,7 @@ async function compassInfo(b){
   /* ボタンは 必要な時だけ (違いがないのに「変更を送る」が出て紛らわしい — ユーザー 2026-11-25)。
      違いがある・まだ比べていない → 「違いを直す」 / COMPASS にない → 「もう一度入力」 */
   const nd0 = cpDiffN(b), cmp0 = cpCmpOf(b);
-  const btns = [{label:'閉じる', fn:c=>c()}];
+  const btns = [{label:'閉じる', fn:c=>c()}, {label:'🚚 作業・ドレー…', fn:c=>{ c(); ciPanel(b); }}];
   if(nd0 || !cmp0) btns.push({label:'🚢 '+(nd0 ? 'COMPASS との違い '+nd0+' 件を直す…' : 'COMPASS と比べる…'), pri:true, fn:c=>{ c(); compassUpdate(b); }});
   const btnsGone = [{label:'閉じる', fn:c=>c()}, {label:'🚢 もう一度入力', pri:true, fn:c=>{ c(); compassResend(b); }}];
   const title = '🔍 COMPASS に入っている内容 — '+esc(bkLabel(b));
@@ -8307,6 +8565,7 @@ async function compassDtlUpdate(b){
       catch(e){ ng.push('追加 '+x.label+' — '+String(e.message || e).slice(0, 200)); }
     }
     if(ok.length) logHist(b, [{lv:'B', k:'_cp', from:'', to:'COMPASS の明細を変更入力\n'+ok.join('\n')}]);
+    if(post.length && ok.some(x => /^追加 /.test(x))){ await ciHintsSave(b, b.compass_id, D, post.map(x => x.r)); setTimeout(() => ciAfterSend(S.bk.get(b.bookkey) || b, b.compass_id), 400); }
     /* 全部送れたら ヘッダーの変更入力と同じく「COMPASS 入力の後の変更」マーク (↺・履歴の色) を消す */
     if(ok.length && !ng.length) await saveBooking(b, {compass_at:new Date().toISOString()}, 'bkgno');
     if(C.forget) C.forget();
