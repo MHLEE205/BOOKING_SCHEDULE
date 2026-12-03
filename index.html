@@ -988,7 +988,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.55', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.56', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -4865,7 +4865,7 @@ async function restoreMemo(){
   if(o) toggleMemo(true);
 }
 /* ── セルごとのメモ (Invoice no. 〜 ETA)。cell/<bookkey>__B-<列>.json · cell/<bookkey>__A-<行id>-<列>.json ── */
-const MEMO_COLS = new Set(['invoiceno','pod','carrier','vessel','grade','packer','qty_raw','cyopen','cycut','etd','eta']);
+const MEMO_COLS = new Set(['bkgno','invoiceno','pod','carrier','vessel','grade','packer','qty_raw','cyopen','cycut','etd','eta','delivery','customs','dray','poapply','podist','drayfax','banyu','memo']);   /* 搬入先・状況の列も (ユーザー 2026-12-03) */
 function cellMemoId(b, a, k){
   return bkMemoId(b)+'__'+(a ? 'A-'+str(a.id).replace(/[^\w-]/g,'_')+'-' : 'B-')+k;
 }
