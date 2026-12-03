@@ -128,7 +128,9 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-fmt .fr{display:flex;align-items:center;gap:4px;margin:5px 0}
 .b6-fmt .fr>span{width:88px;flex:none;font-size:11.5px;color:var(--text2)}
 .b6-fmt .sec{font-size:10.5px;font-weight:700;color:var(--text3);letter-spacing:.04em;margin:9px 0 3px;padding-top:7px;border-top:1px solid var(--border);display:flex;align-items:center}
-.b6-fmt .sec .scl{margin-left:auto;font-size:10.5px;font-weight:400;padding:1px 7px;letter-spacing:0}
+.b6-fmt .sec .scl{margin-left:auto;font-size:10.5px;font-weight:400;padding:0 6px;letter-spacing:0;border:0!important;background:none!important;color:var(--text3)!important}.b6-fmt .sec .scl:hover{color:var(--danger)!important;text-decoration:underline}
+.b6-fmt button.sz.call{margin-left:auto;border-color:color-mix(in srgb,var(--danger) 45%,transparent);background:color-mix(in srgb,var(--danger) 8%,transparent);font-weight:700}
+.b6-fmt .fh .memo-d{flex:none;align-self:center;margin-left:4px;padding:3px 8px;border-radius:999px;border:1px solid var(--border);background:var(--read);color:var(--danger);font-size:11px;cursor:pointer}.b6-fmt .fh .memo-d:hover{border-color:var(--danger)}
 .b6-fmt button.sw.none{width:auto;padding:0 7px;font-weight:400;font-size:11px;color:var(--text2)}
 .b6-fmt .hint{font-size:10px;color:var(--text3);margin-top:6px;line-height:1.4}
 .b6-fmt button.dz{color:var(--danger)}
@@ -986,7 +988,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.52', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.53', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -3860,22 +3862,22 @@ function openFmt(ev, td, opt){
     const rec = fmtRecent(), clip = S.fmtClip;
     /* 見やすく (ユーザー 2026-12-02): 文字 / 背景 / 書式 の 3 つに分ける */
     const where = rowMode ? '行全体の '+T.length+' セル' : multi ? '選んだ '+T.length+' セル' : 'このセル';
-    m.innerHTML = '<div class="fh">'+(rowMode ? '行全体（'+T.length+' セル）' : multi ? T.length+' セルをまとめて' : esc(COL_LABEL[k]||k))+' <span class="muted" style="font-weight:400;font-size:11.5px">'+esc(bkLabel(bb))+'</span>'+(!multi && !rowMode && MEMO_COLS.has(k) ? '<button class="memo-b'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' has' : '')+'" data-memo1="1" title="このセルにメモ（Shift+F2）'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' — メモあり' : '')+'">📝 MEMO</button>' : '')+'</div>'
+    m.innerHTML = '<div class="fh">'+(rowMode ? '行全体（'+T.length+' セル）' : multi ? T.length+' セルをまとめて' : esc(COL_LABEL[k]||k))+' <span class="muted" style="font-weight:400;font-size:11.5px">'+esc(bkLabel(bb))+'</span>'+(!multi && !rowMode && MEMO_COLS.has(k) ? '<button class="memo-b'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' has' : '')+'" data-memo1="1" title="このセルにメモ（Shift+F2）'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' — メモあり' : '')+'">📝 MEMO</button>'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? '<button class="memo-d" data-memodel="1" title="このセルのメモを削除">🗑 メモ削除</button>' : '') : '')+'</div>'
       + (rowOk ? '<div class="fr"><span>どこに</span><button class="sz'+(rowMode ? ' on' : '')+'" data-mode="row">行全体</button><button class="sz'+(!rowMode ? ' on' : '')+'" data-mode="cell">このセルだけ</button></div>' : '')
       + (rec.length ? '<div class="fr"><span>よく使う</span>'+rec.map((p, i) => '<button class="pre'+fmtPreCls(p)+'" data-pre="'+i+'" title="'+esc(fmtPreTip(p))+'">Aa</button>').join('')+'</div>' : '')
       /* 文字だけ・背景だけ の クリア (ユーザー 2026-12-03) */
-      + '<div class="sec">文字<button class="sz dz scl" data-clr="t" title="'+esc(where)+'の 文字の色・サイズ・太字・線を消す">🧹 クリア</button></div>'
+      + '<div class="sec">文字<button class="sz dz scl" data-clr="t" title="'+esc(where)+'の 文字の色・サイズ・太字・斜体・線を消す">文字だけ消す</button></div>'
       + '<div class="fr"><span>色</span>'+sw('c', FMT.COLORS, f.c, 'A')+'</div>'
       + '<div class="fr"><span>サイズ</span>'+FMT.SIZES.map(([v,l]) => '<button class="sz'+(!multi && (f.s||'')===v?' on':'')+'" data-fk="s" data-v="'+v+'">'+l+'</button>').join('')+'</div>'
       + '<div class="fr"><span>太字・線</span>'+tg('b', '太字', 'font-weight:800')+tg('i', '斜体', 'font-style:italic')+tg('u', '下線', 'text-decoration:underline')+tg('x', '取消線', 'text-decoration:line-through')+'</div>'
-      + '<div class="sec">背景（塗りつぶし）<button class="sz dz scl" data-clr="bg" title="'+esc(where)+'の 背景と このブッキング全体の 背景を消す">🧹 クリア</button></div>'
+      + '<div class="sec">背景（塗りつぶし）<button class="sz dz scl" data-clr="bg" title="'+esc(where)+'の 背景と このブッキング全体の 背景を消す">背景だけ消す</button></div>'
       + '<div class="fr"><span title="'+esc(where)+'">'+(rowMode || multi ? '選んだセル' : 'このセル')+'</span>'+sw('bg', FMT.BGS, f.bg, 'bg')+'</div>'
       + '<div class="fr"><span title="このブッキングの 全部の行（Packer 行も）">ブッキング全体</span>'+sw('_row', FMT.BGS, row.bg, 'bg')+'</div>'
       + '<div class="sec">書式</div>'
       + '<div class="fr"><button class="sz" data-copy="1"'+(multi ? ' disabled title="1 つのセルで コピーしてください"' : ' title="このセルの書式をコピー (Alt+C)"')+'>📋 コピー</button>'
       + '<button class="sz" data-paste="1"'+(clip ? ' title="'+esc((fmtPreTip(clip) || '書式なし')+' を貼り付け (Alt+V)')+'"' : ' disabled title="先に 書式をコピー"')+'>📌 貼り付け'
       + (clip && Object.keys(clip).length ? ' <span class="'+fmtPreCls(clip).trim()+'" style="padding:0 4px;border-radius:3px">Aa</span>' : '')+'</button>'
-      + '<button class="sz dz" data-clear="1" style="margin-left:auto" title="'+esc(where)+'の 書式を全部消す">🧹 クリア</button></div>'
+      + '<button class="sz dz call" data-clear="1" title="'+esc(where)+'の 文字・背景の書式を 全部消す（メモは消えません）">🧹 書式を全部クリア</button></div>'
       + '<div class="hint">👥 書式は全員に共有・Ctrl+クリック = セルを足す・Shift+クリック = 範囲 → 右クリックで まとめて</div>';
   };
   draw();
@@ -3884,6 +3886,12 @@ function openFmt(ev, td, opt){
     e.stopPropagation();
     const bt = e.target.closest('button'); if(!bt || bt.disabled) return;
     if(bt.dataset.memo1){ closeMenu(); openCellMemo(b, a, k); return; }
+    /* メモ削除 (ユーザー 2026-12-03) */
+    if(bt.dataset.memodel){ const {bb, aa} = cur(), id = cellMemoId(bb, aa, k);
+      closeMenu(); if(!confirm('このセルのメモを削除しますか？（全員のメモから消えます）')) return;
+      try{ await memoStore().del('cell/'+id+'.json', null); S.memoCell.delete(id); if(S.memoTxt) S.memoTxt.delete(id); renderBoard(); toast('メモを削除しました', 'info'); }
+      catch(err){ toast('メモを削除できません: '+String(err.message || err).slice(0, 120), 'danger'); }
+      return; }
     if(bt.dataset.mode){ rowMode = bt.dataset.mode==='row'; setT(); draw(); return; }
     if(bt.dataset.copy){ fmtCopy(td); draw(); return; }
     if(bt.dataset.paste){ closeMenu(); await fmtPaste(td); return; }
