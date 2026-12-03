@@ -988,7 +988,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.60', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.61', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -3850,6 +3850,78 @@ async function fmtPaste(td){
   const ts = fmtTargets(td); await applyFmt(ts, S.fmtClip, true); fmtRecentAdd(S.fmtClip);
   toast(ts.length+' セルに 書式を貼り付けました', 'ok');
 }
+/* ══ セルの コピー・貼り付け (文字＋書式 — ユーザー 2026-12-03) ══
+   Ctrl+C = 選んだセル (Ctrl/Shift+クリックで複数) の 値と書式 を覚える (エクセル用に 文字も クリップボードへ)。
+   Ctrl+V = 選んだセルを 左上にして 同じ形で 貼り付け (行 = 表の行の順・列 = 表の列の順)。承認 は 貼り付けない */
+function cpTdOf(k){
+  const bd = $('#b6-board'); if(!bd || !k) return null;
+  if(k.lv==='A') return bd.querySelector('td.ed[data-lv="A"][data-aid="'+CSS.escape(k.id)+'"][data-f="'+CSS.escape(k.f)+'"]');
+  const b = Array.from(S.bk.values()).find(x => x.id===k.id); if(!b) return null;
+  return bd.querySelector('tr[data-k="'+CSS.escape(b.bookkey)+'"] td.ed[data-lv="B"][data-f="'+CSS.escape(k.f)+'"]');
+}
+function cpPos(td){
+  if(!td) return null;
+  const tb = td.closest('table'), tr = td.closest('tr'); if(!tb || !tr) return null;
+  const rows = $$('tr[data-k]', tb), first = rows.find(x => x.dataset.k===tr.dataset.k) || tr;
+  const cols = $$('td.ed', first).map(x => x.dataset.f);
+  return {tb:tb, rows:rows, cols:cols, r:rows.indexOf(tr), c:cols.indexOf(td.dataset.f)};
+}
+function cpObjOf(td){
+  const tr = td.closest('tr'), b = tr && S.bk.get(tr.dataset.k); if(!b) return null;
+  const a = td.dataset.lv==='A' ? b.rows.find(x => x.id===td.dataset.aid) : null; if(td.dataset.lv==='A' && !a) return null;
+  return {b:b, a:a, o:a || b, k:td.dataset.f};
+}
+function cellClipCopy(keys){
+  const tds = (keys || []).map(cpTdOf).filter(Boolean); if(!tds.length) return;
+  const its = tds.map(td => { const P = cpPos(td), O = cpObjOf(td); if(!P || !O || P.r < 0 || P.c < 0) return null;
+    const f = fmtOf(O.o)[O.k]; return {r:P.r, c:P.c, f:O.k, v:O.o[O.k]==null ? '' : O.o[O.k], fmt:f ? JSON.parse(JSON.stringify(f)) : null}; }).filter(Boolean);
+  if(!its.length) return;
+  const r0 = Math.min.apply(null, its.map(x => x.r)), c0 = Math.min.apply(null, its.map(x => x.c));
+  its.forEach(x => { x.dr = x.r - r0; x.dc = x.c - c0; });
+  S.cellClip = its;
+  /* エクセルにも貼れるように 文字 (タブ区切り) */
+  const R = Math.max.apply(null, its.map(x => x.dr)) + 1, C = Math.max.apply(null, its.map(x => x.dc)) + 1;
+  const g = Array.from({length:R}, () => new Array(C).fill(''));
+  its.forEach(x => { g[x.dr][x.dc] = str(x.v).replace(/\t/g, ' ').replace(/\r?\n/g, ' / '); });
+  try{ navigator.clipboard.writeText(g.map(r => r.join('\t')).join('\n')); }catch(e){}
+  toast(its.length+' セルを コピーしました（文字＋書式）— 貼り付け先のセルを選んで Ctrl+V', 'info');
+}
+async function cellClipPaste(td){
+  const its = S.cellClip; if(!its || !its.length){ toast('先に セルを コピーしてください（Ctrl+C）', 'warn'); return; }
+  const P = cpPos(td); if(!P || P.r < 0 || P.c < 0) return;
+  const groups = new Map(); let skip = 0, risky = false;
+  for(const x of its){
+    const tr = P.rows[P.r + x.dr], f = P.cols[P.c + x.dc]; if(!tr || !f){ skip++; continue; }
+    let t = tr.querySelector('td.ed[data-f="'+CSS.escape(f)+'"]');
+    if(!t){ const fr = P.rows.find(y => y.dataset.k===tr.dataset.k); t = fr && fr.querySelector('td.ed[data-f="'+CSS.escape(f)+'"]'); }
+    const O = t && cpObjOf(t); if(!O || O.b.deleted || (O.a && O.a.deleted) || f==='approval'){ skip++; continue; }
+    const gk = (O.a ? 'A|'+O.a.id : 'B|'+O.b.id);
+    const G = groups.get(gk) || groups.set(gk, {b:O.b, a:O.a, o:O.o, patch:{}, all:JSON.parse(JSON.stringify(fmtOf(O.o))), ks:[], fch:false}).get(gk);
+    if(G.ks.includes(f)) continue;
+    let v = x.v;
+    if(DATE_KEYS.includes(f)){ const d = parseDateIn(str(v), O.o[f]); if(d===undefined){ skip++; continue; } v = d || ''; }
+    if(f==='port') v = str(v).trim().toUpperCase();
+    if(str(O.o[f])!==str(v)){
+      if(f==='qty_raw' && O.a){ const pp = applyParse(O.a, str(v), O.b); delete pp._r; Object.assign(G.patch, pp); }
+      else G.patch[f] = DATE_KEYS.includes(f) && O.a==null ? (v || null) : v;
+      if(f==='bkgno' || f==='invoiceno') risky = true;
+    }
+    if(S.hasFmt){ const cur = JSON.stringify(G.all[f] || null), nw = JSON.stringify(x.fmt || null);
+      if(cur!==nw){ if(x.fmt) G.all[f] = x.fmt; else delete G.all[f]; G.fch = true; } }
+    G.ks.push(f);
+  }
+  const todo = Array.from(groups.values()).filter(G => Object.keys(G.patch).length || G.fch);
+  if(!todo.length){ toast('貼り付けても 変わるところがありません'+(skip ? '（'+skip+' セルは 貼れない所）' : ''), 'info'); return; }
+  if(risky && !confirm('Booking no.・Invoice no. も 上書きします。よろしいですか？')) return;
+  let n = 0;
+  for(const G of todo){
+    if(G.fch) G.patch.fmt = Object.keys(G.all).length ? JSON.stringify(G.all) : null;
+    if(!G.a && (('cycut' in G.patch) || ('etd' in G.patch))) holdOrder(G.b);
+    try{ if(G.a) await saveAsg(G.b, G.a, G.patch, G.ks[0]); else await saveBooking(G.b, G.patch, G.ks[0]); n += G.ks.length; }
+    catch(e){ console.warn('貼り付け', e); }
+  }
+  toast(n+' セルに 貼り付けました'+(skip ? '（'+skip+' セルは 貼れない所なので とばしました）' : '')+' — 戻すのは Ctrl+Z', 'ok');
+}
 /* 右クリック → 書式パレット (複数セルを選んでいれば まとめて — ユーザー 2026-12-02) */
 /* 行全体 (ユーザー 2026-12-02): 選んだブッキング (No. を押して青くした行) の 全部のセル */
 function rowTargets(bk){
@@ -3894,8 +3966,10 @@ function openFmt(ev, td, opt){
       + '<div class="sec">背景（塗りつぶし）<button class="sz dz scl" data-clr="bg" title="'+esc(where)+'の 背景と このブッキング全体の 背景を消す">背景だけ消す</button></div>'
       + '<div class="fr"><span title="'+esc(where)+'">'+(rowMode || multi ? '選んだセル' : 'このセル')+'</span>'+sw('bg', FMT.BGS, f.bg, 'bg')+'</div>'
       + '<div class="fr"><span title="このブッキングの 全部の行（Packer 行も）">ブッキング全体</span>'+sw('_row', FMT.BGS, row.bg, 'bg')+'</div>'
-      + '<div class="sec">書式</div>'
-      + '<div class="fr"><button class="sz" data-copy="1"'+(multi ? ' disabled title="1 つのセルで コピーしてください"' : ' title="このセルの書式をコピー (Alt+C)"')+'>📋 コピー</button>'
+      + '<div class="sec">コピー・貼り付け</div>'
+      + '<div class="fr"><span title="文字と書式を そのまま">文字＋書式</span><button class="sz" data-ccopy="1" title="'+esc(where)+'の 文字と書式をコピー (Ctrl+C)">📋 コピー</button>'
+      + '<button class="sz" data-cpaste="1"'+(S.cellClip ? ' title="このセルを 左上にして 貼り付け (Ctrl+V)"' : ' disabled title="先に セルをコピー"')+'>📌 貼り付け'+(S.cellClip ? ' <span class="muted" style="font-size:10.5px">'+S.cellClip.length+' セル</span>' : '')+'</button></div>'
+      + '<div class="fr"><span>書式だけ</span><button class="sz" data-copy="1"'+(multi ? ' disabled title="1 つのセルで コピーしてください"' : ' title="このセルの書式をコピー (Alt+C)"')+'>📋 コピー</button>'
       + '<button class="sz" data-paste="1"'+(clip ? ' title="'+esc((fmtPreTip(clip) || '書式なし')+' を貼り付け (Alt+V)')+'"' : ' disabled title="先に 書式をコピー"')+'>📌 貼り付け'
       + (clip && Object.keys(clip).length ? ' <span class="'+fmtPreCls(clip).trim()+'" style="padding:0 4px;border-radius:3px">Aa</span>' : '')+'</button>'
       + '<button class="sz dz call" data-clear="1" title="'+esc(where)+'の 文字・背景の書式を 全部消す（メモは消えません）">🧹 書式を全部クリア</button></div>'
@@ -3915,6 +3989,8 @@ function openFmt(ev, td, opt){
       return; }
     if(bt.dataset.mode){ rowMode = bt.dataset.mode==='row'; setT(); draw(); return; }
     if(bt.dataset.copy){ fmtCopy(td); draw(); return; }
+    if(bt.dataset.ccopy){ cellClipCopy(T); draw(); return; }
+    if(bt.dataset.cpaste){ closeMenu(); await cellClipPaste(td); return; }
     if(bt.dataset.paste){ closeMenu(); await fmtPaste(td); return; }
     if(bt.dataset.pre!=null){ const p = fmtRecent()[+bt.dataset.pre]; if(p){ await applyFmt(T, p, true); fmtRecentAdd(p); } draw(); return; }
     if(bt.dataset.clear){ await applyFmt(T, {c:'', s:'', b:'', u:'', x:'', i:'', bg:'', r:'', h:''}, false); draw(); return; }
@@ -9862,6 +9938,10 @@ function initUI(){
     /* 書式のコピー・貼り付け: Alt+C / Alt+V (ユーザー 2026-12-02) */
     if(ev.altKey && !ev.ctrlKey && !ev.metaKey && /^[cC]$/.test(ev.key)){ ev.preventDefault(); fmtCopy(td); return; }
     if(ev.altKey && !ev.ctrlKey && !ev.metaKey && /^[vV]$/.test(ev.key)){ ev.preventDefault(); fmtPaste(td); return; }
+    /* セルの コピー・貼り付け (文字＋書式): Ctrl+C / Ctrl+V */
+    if((ev.ctrlKey || ev.metaKey) && !ev.altKey && /^[cC]$/.test(ev.key)){ const sl = getSelection(); if(sl && !sl.isCollapsed) return;
+      ev.preventDefault(); cellClipCopy(S.cellMulti && S.cellMulti.length > 1 ? S.cellMulti.slice() : [tdKey(td)]); return; }
+    if((ev.ctrlKey || ev.metaKey) && !ev.altKey && /^[vV]$/.test(ev.key) && S.cellClip){ ev.preventDefault(); cellClipPaste(td); return; }
     if(ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const f = td.dataset.f, plain = true;
     /* 日本語入力 (IME) — 空の入力欄を開いて そのまま変換が入るように */
@@ -9989,6 +10069,7 @@ function initUI(){
     if(document.querySelector('.b6-modal-bg')) return;
     if(ev.key==='Escape'){ selectBooking(null); return; }
     if((ev.ctrlKey || ev.metaKey) && (ev.key==='c' || ev.key==='C')){
+      if(ev.defaultPrevented || S.cellSel) return;   /* セルを選んでいる時は セルのコピー */
       const sel = getSelection(); if(sel && !sel.isCollapsed) return;
       const b = S.bk.get(S.selBk); if(b){ ev.preventDefault(); copyBooking(b); }
     }
