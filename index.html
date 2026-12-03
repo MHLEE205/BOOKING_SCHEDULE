@@ -232,6 +232,12 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-mnote.out{opacity:0;transform:scale(.92)}
 .b6-mnote .ck{flex:none;width:34px;height:34px;border-radius:50%;background:#16a34a;color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700}
 .b6-mnote .tx{font-size:12px;color:var(--text2);margin-top:2px}
+.mbkrow{margin:6px 0 10px;overflow-x:auto;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.mbkrow table.b6-t{pointer-events:none;width:max-content;min-width:100%;font-size:12px}
+.mbkrow table.b6-t th:nth-child(2),.mbkrow table.b6-t th:nth-child(3),.mbkrow table.b6-t td.ops,.mbkrow table.b6-t td.no .hb{display:none}
+.b6-mcard.wide{width:min(1500px,96vw)}
+.b6-mc .mbk .mbkrow{margin:6px 0 0}
+.b6-modal.b6-mcm:has(.mbkrow){max-width:min(1500px,96vw)}
 .b6-mcard .mgz{position:absolute;right:4px;bottom:4px;width:16px;height:16px;cursor:nwse-resize;border-radius:0 0 12px 0;background:linear-gradient(135deg,transparent 50%,var(--text3) 50%,var(--text3) 58%,transparent 58%,transparent 70%,var(--text3) 70%,var(--text3) 78%,transparent 78%);opacity:.5}.b6-mcard .mgz:hover{opacity:1}
 .b6-mcard{width:min(480px,92vw);background:var(--surface);color:var(--text);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.35);padding:14px 16px;animation:b6pop .18s ease-out}
 @keyframes b6pop{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
@@ -1162,7 +1168,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.83', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.84', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5039,8 +5045,16 @@ function msgBkInfo(b){
   return {k:b.bookkey, l:bkLabel(b), bkg:firstLine(b.bkgno), inv:firstLine(b.invoiceno), ves:str(b.vessel), car:str(b.carrier), pol:str(b.port), pod:str(b.pod),
     cut:d(b.cycut), etd:d(b.etd), eta:d(b.eta), rows:rows.slice(0, 8), more:Math.max(0, rows.length - 8), hon:rows.reduce((t, r) => t + (+r.h || 0), 0)};
 }
+/* 付けた ブッキングは B-06 の表と 同じ形で (今の表示 — ユーザー 2026-12-03)。表に無い時 (期間外など) は 送った時の 写し */
+function msgBkRow(x){
+  const b = x && x.k && S.bk && S.bk.get(x.k); if(!b) return '';
+  let t = ''; try{ t = boardTable(b.region, [b], Object.assign({}, filt(), {del:true})); }catch(e){ return ''; }
+  if(!/<td/.test(t)) return '';
+  return '<div class="mbkrow" title="B-06 の表と同じ（今の内容）">'+t+'</div>';
+}
 function msgBkHtml(x){
   if(!x) return '';
+  const row = msgBkRow(x); if(row) return row;
   if(!x.bkg && !x.ves && !x.rows) return '<div class="mbki"><div class="t">📦 '+esc(x.l)+'</div></div>';   /* 古い形 */
   const kv = (k, v) => v ? '<span><i>'+k+'</i>'+esc(v)+'</span>' : '';
   return '<div class="mbki"><div class="t">📦 '+esc(x.bkg || x.l)+(x.inv ? ' <span class="iv">'+esc(x.inv)+'</span>' : '')+'</div>'
@@ -5059,7 +5073,7 @@ function msgCard(doc){
   const M = msgS(); if(M.cards.has(doc.id)) return; M.cards.add(doc.id);
   let wrap = document.getElementById('b6-msgs');
   if(!wrap){ wrap = document.createElement('div'); wrap.id = 'b6-msgs'; document.body.appendChild(wrap); }
-  const c = document.createElement('div'); c.className = 'b6-mcard'; c._id = doc.id;
+  const c = document.createElement('div'); c.className = 'b6-mcard'+(doc.bk && msgBkRow(doc.bk) ? ' wide' : ''); c._id = doc.id;
   c.innerHTML = '<div class="mh"><span class="pv" style="--pc:'+presColor(doc.from)+'">'+esc(presInit(doc.fromName))+'</span><b>'+esc(doc.fromName)+'</b>'
       + (doc.all ? '<span class="mall">全員へ</span>' : '')+'<span class="muted">'+esc(msgT(doc.at))+'</span></div>'
     + '<div class="bub">'+esc(doc.text).replace(/\n/g, '<br>')+msgImgHtml(doc)+'</div>'
