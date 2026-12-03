@@ -250,6 +250,7 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-mc .mimgs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.b6-mc .mimgs:empty{display:none}
 .b6-mc .mim{position:relative}.b6-mc .mim img{height:80px;border-radius:6px;border:1px solid var(--border)}
 .b6-mc .mim button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:0;background:var(--danger);color:#fff;font-size:11px;cursor:pointer;padding:0}
+.b6-mc .mbkh{margin-top:6px;font-size:11px;color:var(--text3)}
 .b6-mc .mbk{display:block;margin-top:6px;font-size:12px;cursor:pointer}
 .b6-ml{min-width:min(560px,90vw)}
 .b6-ml .mtabs{display:flex;gap:4px;margin-bottom:8px;border-bottom:1px solid var(--border)}
@@ -1113,7 +1114,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.76', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.77', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -4930,7 +4931,7 @@ function msgCompose(toEmail){
     + '<div class="mbub"><textarea class="b6-in mtx" rows="4" placeholder="メッセージ" title="画像は Ctrl+V で 貼り付け・Ctrl+Enter で 送る"></textarea></div>'
     + '<div class="mimgs"></div>'
     /* 説明は 減らす (ユーザー 2026-12-03)。ブッキングは 表で No. を選んでいる時だけ */
-    + (bk ? '<label class="mbk"><input type="checkbox" id="msg-bk" checked> 📦 '+esc(bkLabel(bk))+'</label>' : '')
+    + (bk ? '<label class="mbk"><input type="checkbox" id="msg-bk" checked> 📦 '+esc(bkLabel(bk))+'</label>' : '<div class="mbkh">📦 表の No. を選んでから開くと ブッキングを付けられます</div>')
     + '</div>';
   let bg = null;
   const close = () => { if(bg) bg.remove(); };
