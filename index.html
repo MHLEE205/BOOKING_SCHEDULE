@@ -988,7 +988,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.58', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.59', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -7886,14 +7886,14 @@ function ioHtml(V, pv){
     + '.hl{background:#fff176;-webkit-print-color-adjust:exact;print-color-adjust:exact;padding:0 1mm}'+IO_HL_COLORS.map(([c, bg]) => '.hl-'+c+'{background:'+bg+'}').join('')
     + '.fd td.pkr{padding:0}.cot{text-align:right}.fd td.pkr{vertical-align:top}.pkt{border-collapse:collapse;table-layout:fixed;width:100%;font-size:8pt}.fd .pkt td{border:1px solid rgba(153,153,153,.2);padding:.5mm .7mm;text-align:left;vertical-align:top;overflow:hidden}.pkt .pg{width:10mm}.pkt .pp{width:18mm}.pkt .pn{width:8mm;white-space:nowrap}.pkt .pc{width:19mm;white-space:nowrap}.wco .pd{white-space:normal}.pkt .pcot td{color:#e03131}.cotp{font-size:8.5pt}.wco .pd span{font-size:7pt}.pkt .pd{white-space:nowrap;overflow:hidden}.pkt .qn{display:inline-block;width:7.5mm}.pkt .hl{padding:0}.pkt .sm{font-size:7pt;letter-spacing:-.1px}.pkt .pm{font-size:7.5pt;color:#b45309;white-space:pre-wrap}.nin{color:#e03131;font-weight:700}'
     + '.dt{border-collapse:collapse;width:100%;table-layout:fixed;font-size:10.5pt}.dt td,.dt th{border:1px solid #000;height:10mm;padding:0 2.5mm;text-align:left;font-weight:700}'
-    + '.dt th.hd{text-align:center;color:#1d4ed8;background:#f1f3f5;-webkit-print-color-adjust:exact;print-color-adjust:exact}.dt .dk{width:42%}.dt td.dn{font-weight:400}'
+    + '.dt th.hd{text-align:center;color:#1d4ed8;background:#f1f3f5;-webkit-print-color-adjust:exact;print-color-adjust:exact}.dt .dk{width:32%}.dt td.dn{font-weight:400}'
     + '</style></head><body>'
     + '<div class="tp"><div class="top">'+box('通関依頼')+box('検査依頼')+box('BOOKING案内')+box('Partialお知らせ')+'</div>'
     /* 右上に 大きく CUT の日付 (青・AM カットは AM も — ユーザー 2026-12-03) */
     + (str(V.cycut).trim() ? '<div class="cut">'+e(ioCut(V.cycut))+(ioCutWd(V.cycut) ? '<span class="wd">'+ioCutWd(V.cycut)+'</span>' : '')+'</div>' : '')+'</div>'
     + '<div class="bx"><h1>BOOKING <span class="'+(V.title==='変更' || V.title==='追加' ? 'hl' : '')+'">('+e(V.title)+')</span></h1><table class="fd">'+fld+'</table></div>'
     /* 書類引継ぎ担当者名は 書類（DOCUMENTS）の 見出しの下・真ん中の線は 全部 同じ位置 (colgroup — ユーザー 2026-12-03) */
-    + '<table class="dt"><colgroup><col style="width:42%"><col></colgroup><tr><th colspan="2" class="hd">書類（DOCUMENTS）</th></tr>'
+    + '<table class="dt"><colgroup><col style="width:32%"><col></colgroup><tr><th colspan="2" class="hd">書類（DOCUMENTS）</th></tr>'
     + '<tr><td class="dk">書類引継ぎ担当者名</td><td class="dn">'+e(V.doc)+'</td></tr>'
     + IO_STEPS.map(s => '<tr><td class="dk">'+s+'</td><td></td></tr>').join('')
     + '</table>'
