@@ -150,6 +150,7 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-fmt button.pre{width:auto;min-width:34px;height:24px;padding:0 7px;border:1px solid var(--border);border-radius:5px;background:var(--read);color:var(--text);font-size:12px;cursor:pointer}
 .b6-fmt button.pre.fb{font-weight:800}.b6-fmt button.pre.fit{font-style:italic}.b6-fmt button.pre.ful{text-decoration:underline}.b6-fmt button.pre.fst{text-decoration:line-through}.b6-fmt button.pre.ful.fst{text-decoration:underline line-through}
 .b6-fmt button:disabled{opacity:.45;cursor:default}
+.b6-fmt{position:fixed}.b6-fmt .fmz{position:absolute;right:1px;bottom:1px;width:14px;height:14px;cursor:nwse-resize;border-radius:0 0 7px 0;background:linear-gradient(135deg,transparent 50%,var(--text3) 50%,var(--text3) 58%,transparent 58%,transparent 70%,var(--text3) 70%,var(--text3) 78%,transparent 78%);opacity:.55}.b6-fmt .fmz:hover{opacity:1}
 /* 日本地図 */
 .b6-top{display:flex;gap:10px;align-items:flex-start}
 .b6-topl{flex:1;min-width:0}
@@ -990,7 +991,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.65', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.66', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -4029,7 +4030,7 @@ function openFmt(ev, td, opt){
       + '<button class="sz" data-paste="1"'+(clip ? ' title="'+esc((fmtPreTip(clip) || '書式なし')+' を貼り付け (Alt+V)')+'"' : ' disabled title="先に 書式をコピー"')+'>📌 貼り付け'
       + (clip && Object.keys(clip).length ? ' <span class="'+fmtPreCls(clip).trim()+'" style="padding:0 4px;border-radius:3px">Aa</span>' : '')+'</button>'
       + '<button class="sz dz call" data-clear="1" title="'+esc(where)+'の 文字・背景の書式を 全部消す（メモは消えません）">🧹 書式を全部クリア</button></div>'
-      + '<div class="hint">👥 書式は全員に共有・Ctrl+クリック = セルを足す・Shift+クリック = 範囲 → 右クリックで まとめて</div>';
+      + '<div class="hint">👥 書式は全員に共有・Ctrl+クリック = セルを足す・Shift+クリック = 範囲 → 右クリックで まとめて</div>'+'<div class="fmz" title="ドラッグで メニュー全体を 大きく・小さく（ダブルクリックで 元の大きさ）"></div>';
   };
   draw();
   const remember = () => { if(multi) return; const {bb, aa} = cur(); fmtRecentAdd(fmtOf(aa||bb)[k]); };
@@ -4059,8 +4060,7 @@ function openFmt(ev, td, opt){
     draw();
   });
   document.body.appendChild(m);
-  m.style.left = Math.min(ev.clientX, innerWidth - m.offsetWidth - 8)+'px';
-  m.style.top = Math.min(ev.clientY, innerHeight - m.offsetHeight - 8)+'px';
+  fmtMenuPlace(m, ev.clientX, ev.clientY);
   setTimeout(()=>document.addEventListener('click', closeMenu, {once:true}), 0);
 }
 /* ══════════ 文字の一部の書式 (ユーザー 2026-12-02)
@@ -4161,7 +4161,7 @@ function openPartFmt(ev, td, P){
       + '<div class="fr"><button class="sz" data-paste="1"'+(clip ? ' title="'+esc((fmtPreTip(clip) || '書式なし')+' を貼り付け')+'"' : ' disabled title="先に セルの書式をコピー"')+'>📌 貼り付け</button>'
       + '<button class="sz" data-cellfmt="1">セル全体の書式 ▸</button>'
       + '<button class="sz dz" data-clear="1" style="margin-left:auto" title="選んだ文字の 書式を全部消す">🧹 クリア</button></div>'
-      + '<div class="hint">セルの文字を直すと 一部の書式は消えます</div>';
+      + '<div class="hint">セルの文字を直すと 一部の書式は消えます</div>'+'<div class="fmz" title="ドラッグで メニュー全体を 大きく・小さく（ダブルクリックで 元の大きさ）"></div>';
   };
   draw();
   const go = (ch, rep) => partFmtApply(P, P.s, P.e, ch, rep);
@@ -4178,8 +4178,7 @@ function openPartFmt(ev, td, P){
     draw();
   });
   document.body.appendChild(m);
-  m.style.left = Math.min(ev.clientX, innerWidth - m.offsetWidth - 8)+'px';
-  m.style.top = Math.min(ev.clientY, innerHeight - m.offsetHeight - 8)+'px';
+  fmtMenuPlace(m, ev.clientX, ev.clientY);
   setTimeout(()=>document.addEventListener('click', closeMenu, {once:true}), 0);
 }
 /* 描き直した後の 同じセル */
@@ -5130,6 +5129,32 @@ function menu(ev, items){
   m.style.left = Math.min(r.left, innerWidth - m.offsetWidth - 8)+'px';
   m.style.top = Math.min(r.bottom+2, innerHeight - m.offsetHeight - 8)+'px';
   setTimeout(()=>document.addEventListener('click', closeMenu, {once:true}), 0);
+}
+/* 書式メニューの 大きさ — 右下の角をドラッグで メニュー全体を 拡大・縮小 (人ごとに記憶 — ユーザー 2026-12-03)。
+   zoom を付けると left/top も zoom 倍になる (Edge) → 画面の位置 ÷ zoom で置く */
+const FMZ_MIN = 0.6, FMZ_MAX = 1.6;
+function fmtMenuZ(){ let z = 1; try{ z = +localStorage.getItem('b6.fmtZoom') || 1; }catch(e){} return Math.min(FMZ_MAX, Math.max(FMZ_MIN, z)); }
+function fmtMenuPlace(m, x, y){
+  const z = fmtMenuZ(); m.style.zoom = z;
+  const w = m.offsetWidth * z, h = m.offsetHeight * z;
+  m.style.left = Math.max(4, Math.min(x, innerWidth - w - 8)) / z + 'px';
+  m.style.top = Math.max(4, Math.min(y, innerHeight - h - 8)) / z + 'px';
+  if(m._fmz) return; m._fmz = true;
+  const setZ = z2 => { const r = m.getBoundingClientRect(); m.style.zoom = z2; m.style.left = r.left / z2 + 'px'; m.style.top = r.top / z2 + 'px'; };
+  m.addEventListener('dblclick', ev => { if(!ev.target.closest('.fmz')) return; setZ(1); try{ localStorage.removeItem('b6.fmtZoom'); }catch(e){} });
+  m.addEventListener('pointerdown', ev => {
+    const g = ev.target.closest('.fmz'); if(!g || ev.button!==0) return;
+    ev.preventDefault(); ev.stopPropagation(); g.setPointerCapture(ev.pointerId);
+    const z0 = +m.style.zoom || 1, r0 = m.getBoundingClientRect(), sx = ev.clientX, sy = ev.clientY;
+    let z1 = z0;
+    const mv = e => { const k = ((r0.width + e.clientX - sx) / r0.width + (r0.height + e.clientY - sy) / r0.height) / 2;
+      z1 = Math.round(Math.min(FMZ_MAX, Math.max(FMZ_MIN, z0 * k)) * 100) / 100; setZ(z1); };
+    const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up);
+      try{ localStorage.setItem('b6.fmtZoom', String(z1)); }catch(e){}
+      /* 離した時の クリックで メニューが閉じないように */
+      const eat = e => e.stopPropagation(); window.addEventListener('click', eat, true); setTimeout(() => window.removeEventListener('click', eat, true), 0); };
+    g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+  });
 }
 function closeMenu(){ const m = $('#b6-menu'); if(m) m.remove(); }
 function metaHtml(o){ return '更新: '+esc(o.modifiedby||'—')+' · '+esc(fmtDT(o.modifiedon))+'<br>作成者: '+esc(o.createdby||'—')+' · 由来: '+esc(o.source||'—')+(o.batch?' ('+esc(o.batch)+')':''); }
