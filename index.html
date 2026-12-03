@@ -990,7 +990,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.64', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.65', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1921,7 +1921,7 @@ const ALLOC_LINK = '<span class="alk" data-alloc="1" title="割り当て表 (販
 const allocPref = (k, v) => { try{ if(v===undefined) return localStorage.getItem('b6_alloc_'+k); localStorage.setItem('b6_alloc_'+k, v); }catch(e){ return null; } };
 function allocLinkPlace(){
   const wrap = $('#b6-board'); if(!wrap) return;
-  const on = !!($('#b6-alloc') && $('#b6-alloc').classList.contains('on'));
+  const on = !!($('#b6-alloc') && $('#b6-alloc').classList.contains('on')) || allocPopOn();
   /* 割り当て は 上の「📊 割り当て」ボタン 1 つに (表の見出しのリンクは やめた — ユーザー 2026-11-19) */
   const bt = $('#b-alloc'); if(bt) bt.classList.toggle('on', on);
   $$('#b6-board .b6-rhd').forEach(hd => {
@@ -1977,12 +1977,15 @@ function allocZoom(d){
   allocPref('z', String(z));
   const p = $('#b6-alloc'); if(p) p.querySelector('.zm').textContent = Math.round(z*100)+'%';
   allocBoot(true);
+  if(allocPopOn()) allocBoot(true, S.allocPop);
   return z;
 }
 /* iframe の中を「割り当て」だけの画面にする。読み込み途中なら少し待ってもう一度 */
-function allocBoot(zoomOnly){
-  const p = $('#b6-alloc'), fr = p && p.querySelector('iframe'); if(!fr) return false;
-  let w; try{ w = fr.contentWindow; if(!w || !w.document) return false; }catch(e){ return false; }
+/* w0 = 別ウィンドウ (もう 1 つの画面) の時。無ければ 右のパネルの iframe */
+function allocBoot(zoomOnly, w0){
+  let w = w0;
+  if(!w){ const p = $('#b6-alloc'), fr = p && p.querySelector('iframe'); if(!fr) return false; try{ w = fr.contentWindow; }catch(e){ return false; } }
+  try{ if(!w || w.closed || !w.document) return false; }catch(e){ return false; }
   const d = w.document, z = +(allocPref('z') || 0.8);
   if(d.documentElement) d.documentElement.style.zoom = z;
   if(zoomOnly) return true;
@@ -2024,7 +2027,8 @@ function allocBoot(zoomOnly){
   allocFilterMemo(w);
   if(!w._allocLoaded) w.switchTab('alloc');
   allocSide(d);
-  allocRemainHon();
+  allocRemainHon(w0);
+  if(w0) d.title = '割り当て — B-06';
   return true;
 }
 /* 割り当て: POL・POD の絞り込み (ユーザー 2026-11-27 改め)
@@ -2099,11 +2103,11 @@ function honRemainCalc(BD, BK){
 }
 const honRemainTip = x => '残本数: 本数 '+x.hon+' − 明細で使った '+(x.allocHon || 0)+'本'
   + (x.nEst ? ' （うち '+x.est+'本 は 本数が空の明細 '+x.nEst+' 件を N/W から推定 — 1本 '+Math.round(x.perHon*10)/10+' MT）' : '');
-async function allocRemainHon(){
-  const fr = $('#b6-alloc iframe'); let w, d;
-  try{ w = fr && fr.contentWindow; d = w && w.document; }catch(e){ return; }
+async function allocRemainHon(w0){
+  const fr = $('#b6-alloc iframe'); let w = w0, d;
+  try{ if(!w) w = fr && fr.contentWindow; d = w && !w.closed && w.document; }catch(e){ return; }
   const bt = d && d.getElementById('bT'); if(!bt) return;
-  if(!bt._b6obs){ bt._b6obs = new w.MutationObserver(() => allocRemainHon()); bt._b6obs.observe(bt, {childList:true}); }
+  if(!bt._b6obs){ bt._b6obs = new w.MutationObserver(() => allocRemainHon(w0));bt._b6obs.observe(bt, {childList:true}); }
   let BD, BK; try{ BD = w.eval('BD'); BK = w.eval('BK'); }catch(e){ console.warn('割り当て 残本数: BD・BK を読めません', e); return; }
   if(!Array.isArray(BD) || !BD.length || !Array.isArray(BK)) return;
   const rh = honRemainCalc(BD, BK);
@@ -2143,6 +2147,7 @@ function allocOpen(){
     p = document.createElement('div'); p.id = 'b6-alloc';
     p.innerHTML = '<div class="rz" title="ドラッグで幅を変える (ダブルクリックで元に戻す)"></div>'
       + '<div class="ah"><b>割り当て</b><button data-az="-0.1" title="小さく">−</button><span class="zm"></span><button data-az="0.1" title="大きく">＋</button>'
+      + '<button data-apop="1" title="別のウィンドウで開く — もう 1 つの画面 (ディスプレイ 2) へ。B-06 を閉じると 一緒に閉じます">🗗</button>'
       + '<button data-am="1" title="最小化（もう一度押すと 元の大きさ）">▁</button><button data-ad="1" title="右に戻す（固定）">⇥</button><button data-ar="1" title="読み直す">↻</button><button data-ax="1" title="閉じる">✕</button></div>'
       + '<iframe title="割り当て"></iframe>' + ['n','s','w','e','nw','ne','sw','se'].map(d => '<div class="ae" data-ed="'+d+'" title="ドラッグで大きさを変える"></div>').join('');
     document.body.appendChild(p);
@@ -2154,7 +2159,8 @@ function allocOpen(){
     p.addEventListener('wheel', ev => { if(!ev.ctrlKey) return; ev.preventDefault(); allocZoom(ev.deltaY < 0 ? 0.05 : -0.05); }, {passive:false});
     p.querySelector('.ah').addEventListener('click', ev => {
       const b = ev.target.closest('button'); if(!b) return;
-      if(b.dataset.az) allocZoom(+b.dataset.az);
+      if(b.dataset.apop) allocPopOpen();
+      else if(b.dataset.az) allocZoom(+b.dataset.az);
       else if(b.dataset.ar){ try{ fr.contentWindow.location.reload(); }catch(e){ fr.src = ALLOC_URL; } }
       else if(b.dataset.ax) allocClose();
       else if(b.dataset.am) allocMin(!p.classList.contains('min'));
@@ -2210,7 +2216,41 @@ function allocOpen(){
   p.classList.add('on'); if(p.classList.contains('min')) allocMin(false); allocLayout(); allocZoom(0); allocLinkPlace();
 }
 function allocClose(){ const p = $('#b6-alloc'); if(p) p.classList.remove('on'); allocLinkPlace(); }
-function allocToggle(){ const p = $('#b6-alloc'); if(p && p.classList.contains('on')){ if(p.classList.contains('min')) allocMin(false); else allocClose(); } else allocOpen(); }
+/* 割り当てを 別ウィンドウで (もう 1 つの画面へ — ユーザー 2026-12-03)。
+   中身は 右のパネルと同じ (ログインを渡す・POL/POD・残本)。位置・大きさは 人ごとに記憶。B-06 を閉じる・読み直すと 一緒に閉じる。
+   初めての時は Edge が「画面の配置 (ウィンドウ管理)」の許可を聞く → 許可すると 別の画面へ自動で移す */
+function allocPopOn(){ try{ return !!(S.allocPop && !S.allocPop.closed); }catch(e){ return false; } }
+function allocPopOpen(){
+  if(allocPopOn()){ S.allocPop.focus(); allocClose(); return; }
+  let r = null; try{ r = JSON.parse(allocPref('pop') || 'null'); }catch(e){}
+  /* 画面の情報は 先に頼む (window.open がクリックの「許可」を使ってしまうので) */
+  const sdP = ('getScreenDetails' in window) ? window.getScreenDetails().catch(() => null) : Promise.resolve(null);
+  const f = r ? 'left='+r.x+',top='+r.y+',width='+r.w+',height='+r.h : 'width=1100,height=800';
+  const w = window.open(ALLOC_URL, 'b6alloc', 'popup,'+f);
+  if(!w){ toast('別ウィンドウが 止められました — アドレスバー右の ポップアップの印 から 許可してください', 'danger'); return; }
+  S.allocPop = w;
+  allocClose();
+  sdP.then(sd => {
+    if(!sd || w.closed) return;
+    try{
+      if(r){ w.moveTo(r.x, r.y); return; }   /* 前の位置 (別の画面でも) */
+      const o = sd.screens.find(s => s !== sd.currentScreen); if(!o) return;
+      w.moveTo(o.availLeft + 20, o.availTop + 20); w.resizeTo(Math.min(1400, o.availWidth - 40), o.availHeight - 40);
+    }catch(e){ console.info('割り当て: 別の画面へ移せません', e); }
+  });
+  if(!S.allocPopUnload){ S.allocPopUnload = true; window.addEventListener('pagehide', () => { try{ if(S.allocPop) S.allocPop.close(); }catch(e){} }); }
+  clearInterval(S.allocPopT);
+  S.allocPopT = setInterval(() => {
+    if(w.closed){ clearInterval(S.allocPopT); if(S.allocPop===w) S.allocPop = null; allocLinkPlace(); return; }
+    try{
+      const d = w.document;
+      if(d && !d.getElementById('b6-al-css')) allocBoot(false, w);   /* 開いた直後・F5 で読み直した時 */
+      if(w.outerWidth > 200) allocPref('pop', JSON.stringify({x:w.screenX, y:w.screenY, w:w.innerWidth, h:w.innerHeight}));
+    }catch(e){}
+  }, 500);
+  allocLinkPlace();
+}
+function allocToggle(){ if(allocPopOn()){ S.allocPop.focus(); return; } const p = $('#b6-alloc'); if(p && p.classList.contains('on')){ if(p.classList.contains('min')) allocMin(false); else allocClose(); } else allocOpen(); }
 /* 地域の並び順 (人ごとに記憶) — 港の行で地域をドラッグ・表の見出しの ▲▼ で変更 (2026-11-12) */
 function regionsOrdered(){
   const o = S.regionOrder || [];
