@@ -992,7 +992,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.67', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.68', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -6462,7 +6462,7 @@ async function compassCheck(b){
         const lr = !blank(f.key) && (learned[f.k]||{})[cpNorm(f.key)];
         /* 乙仲: 「海運貨物取扱業者」の 搬入港 が POL と同じものを候補に (1 件なら自動) */
         const pc = f.k==='otsu' && pol ? (() => { const al = cpAliases('port', pol); return L.list.filter(x => x.port && al.includes(cpNorm(x.port))); })()
-          : f.k==='freight' ? freightCands(o.list, pol, pod, car, b.cycut || b.etd || todayStr()) : [];
+          : f.k==='freight' ? freightCands(o.list, pol, pod, car, b.etd || b.cycut || todayStr()) : [];
         if(f.k==='otsu'){ L.cands = pc; L.candLabel = pol+' の乙仲'; if(o.portLabel) L.nameCol = (L.nameCol||'')+' · 港＝'+o.portLabel; }
         if(f.k==='freight'){
           /* 表示は 港→港 船社 | 金額 | 期限。候補が上、ほかは 出発港 → 到着港 の順 */
@@ -6518,7 +6518,7 @@ async function compassCheck(b){
 }
 /* 海上運賃区分を 必ず選ぶか — COMPASS に その列がある時 (列が無い COMPASS では 送れないので 止めない) */
 const freightNeed = L => !!(L && L.kind==='freight' && L.extra && !/^（/.test(str(L.col)));
-/* 海上運賃区分 (船社別単価) の候補: 出発港 = POL・到着港 = POD・船社 が合い、見積期限が Cut 以降 (期限の新しい順) */
+/* 海上運賃区分 (船社別単価) の候補: 出発港 = POL・到着港 = POD・船社 が合い、見積期限が ETD 以降 (ユーザー 2026-12-03 — 以前は Cut) (期限の新しい順) */
 function freightCands(list, pol, pod, car, ref){
   const P = cpAliases('port', pol), D = cpAliases('pod', pod), C = cpAliases('carrier', car);
   const near = (v, al) => { const n = cpNorm(v); return !!n && al.some(a => n===a || (a.length>=3 && n.startsWith(a)) || (n.length>=3 && a.startsWith(n))); };
@@ -7013,7 +7013,7 @@ function openCompassUI(b, R){
         + (L.cands.length
           ? '<div class="cp-lk"><select class="b6-sel cp-pick" data-i="'+i+'"><option value="">— 選んでください（必須）—</option>'+L.cands.map(op).join('')+'</select>'
             + '<span class="cp-note">'+(ok ? '<span class="cp-ok" title="'+esc(L.note)+'">✓</span>' : '')+'</span></div>'
-            + '<div class="cp-why">'+esc(rt)+' の運賃（見積期限が CY Cut 以降）'+L.cands.length+' 件</div>'
+            + '<div class="cp-why">'+esc(rt)+' の運賃（見積期限が ETD 以降）'+L.cands.length+' 件</div>'
           : '<div class="cp-red">⚠ '+esc(rt)+' の運賃が COMPASS にありません（見積期限内）— 先に COMPASS に 運賃を入力してください</div>'
             + (/読めません/.test(L.note) ? '<div class="cp-why">'+esc(L.note)+'</div>' : ''))
         + '</td></tr>';
