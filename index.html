@@ -1168,7 +1168,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.87', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.88', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1957,6 +1957,7 @@ function cellHtml(col, b, a){
       if(b.compass_status==='SENT' && !(cpCmpOf(b) || {}).gone){ const lr = ((cpCmpOf(b) || {}).rows || []).find(r => r.sub==='later');
         h += lr ? '<br><span class="bdg w" data-cplater="1" style="cursor:pointer" title="'+esc('COMPASS に 一部の Packer だけ入力済み '+fmtDT(b.compass_at)+'\nまだ: '+lr.later.join('・')+'\n— 決まったら クリック →「変更入力」で追加')+'">COMPASS一部</span>'
           : '<br><span class="bdg o" title="COMPASS 入力済み '+esc(fmtDT(b.compass_at))+'">COMPASS済</span>'; }
+      { const cw = ciBadOf(b); if(cw) h += ' <span class="bdg w" data-ciw="1" style="cursor:pointer" title="'+esc('作業・ドレー が 明細と合っていません\n'+cw.join('\n')+'\n— クリックで 🚚 作業・ドレー（明細に合わせて 作り直す）')+'">⚠ 作業・ドレー</span>'; }
       if(b.compass_status==='ERROR') h += '<br><span class="bdg d" title="COMPASS 入力に失敗 '+esc(fmtDT(b.compass_at))+'">COMPASS失敗</span>';
       const cmp = cpCmpOf(b), cdn = cpDiffN(b);
       if(cmp && cmp.gone) h += '<br><span class="bdg d" data-cpg="1" style="cursor:pointer" title="COMPASS にこのブッキングがありません（COMPASS で削除）— クリックで 再入力">COMPASS削除</span>';
@@ -6343,18 +6344,21 @@ const DvCompass = {
     /* コンテナ情報 (読み取りのみ): 営業所 (crcf9_parker_plant_id → crcf9_packer_plant の crcf9_plant)・渡し条件 crcf9_incoterms・作業日 crcf9_work_date。
        読めなくても 契約番号の表示は今まで通り */
     try{
-      if(!this._ciEs){ const E = await cpEntMeta('crcf9_container_information'); this._ciEs = E.entity.EntitySetName; }
+      if(!this._ciEs){ const E = await cpEntMeta('crcf9_container_information'); this._ciEs = E.entity.EntitySetName; this._ciPdT = ((E.cols.find(c => c.col==='crcf9_purchase_detail_id') || {}).rel || {}).target || ''; }
       if(!this._plMap){ try{ this._plMap = new Map((await dvGetAll('crcf9_packer_plants?$select=crcf9_packer_plantid,crcf9_plant')).map(r => [str(r.crcf9_packer_plantid).toLowerCase(), str(r.crcf9_plant).trim()])); }catch(e){ this._plMap = new Map(); } }
       const byId = new Map(); out.forEach(o => o.rows.forEach(r => byId.set(r.id, r)));
       const FVs = '@OData.Community.Display.V1.FormattedValue', PL = '_crcf9_parker_plant_id_value', DT = '_crcf9_booking_detail_id_value';
       for(let i=0; i<ids.length; i+=20){
         const f = ids.slice(i, i+20).filter(x => /^[0-9a-f-]{36}$/i.test(x)).map(x => '_crcf9_booking_id_value eq '+x).join(' or ');
         if(!f) continue;
-        (await dvGetAll(this._ciEs+'?$select='+[DT, PL, 'crcf9_incoterms', 'crcf9_work_date'].join(',')+'&$filter='+encodeURIComponent('statecode eq 0 and ('+f+')'))).forEach(c => {
-          const r = byId.get(str(c[DT]).toLowerCase()); if(!r) return;
+        (await dvGetAll(this._ciEs+'?$select='+[DT, PL, 'crcf9_incoterms', 'crcf9_work_date', '_crcf9_purchase_detail_id_value', '_crcf9_booking_id_value'].join(',')+'&$filter='+encodeURIComponent('statecode eq 0 and ('+f+')'))).forEach(c => {
+          const r = byId.get(str(c[DT]).toLowerCase());
+          if(!r){ const ob = out.get(str(c._crcf9_booking_id_value).toLowerCase()); if(ob) ob.ciOrphan = (ob.ciOrphan || 0) + 1; return; }   /* 消えた明細を指す行 */
           if(!this._ciLog){ this._ciLog = 1; console.info('COMPASS コンテナ情報 1 件目:', JSON.stringify(c)); }
-          r.ci.push({plant:this._plMap.get(str(c[PL]).toLowerCase()) || str(c[PL+FVs]).trim(), inc:str(c['crcf9_incoterms'+FVs] != null ? c['crcf9_incoterms'+FVs] : (c.crcf9_incoterms == null ? '' : c.crcf9_incoterms)).trim(), wd:str(c.crcf9_work_date).slice(0, 10)}); });
+          r.ci.push({pd:str(c._crcf9_purchase_detail_id_value).toLowerCase(), plant:this._plMap.get(str(c[PL]).toLowerCase()) || str(c[PL+FVs]).trim(), inc:str(c['crcf9_incoterms'+FVs] != null ? c['crcf9_incoterms'+FVs] : (c.crcf9_incoterms == null ? '' : c.crcf9_incoterms)).trim(), wd:str(c.crcf9_work_date).slice(0, 10)}); });
       }
+      const pdSame = !!(pL && this._ciPdT && pL.rel.target===this._ciPdT);   /* 明細の購買 と コンテナ情報の購買詳細 が 同じテーブルの時だけ ID を比べる */
+      out.forEach(o => { o.ciOk = true; o.ciPdOk = pdSame; });
     }catch(e){ console.warn('COMPASS コンテナ情報 (営業所・渡し条件) を読めません', e); }
     out.forEach(o => { o.hon = Math.round(o.hon*100)/100; o.rows.sort((x, y) => str(x.at).localeCompare(str(y.at))); });
     return out;
@@ -8029,6 +8033,7 @@ function ciVerifyHtml(v){
 /* 検証して 知らせる: 一致 → 短い知らせ / 不一致 → 赤い画面 */
 async function ciVerifyTell(b, bkId, what){
   let v;
+  setTimeout(() => compassCompareAll(), 800);   /* 表の ⚠ 作業・ドレー も 直す */
   try{ v = await ciVerify(b, bkId); }catch(e){ toast('作業・ドレー の検証が できません: '+String(e.message || e).slice(0, 140), 'warn'); return; }
   if(v.ok){ toast('✔ 検証 OK — 購買契約ごとの 本数 と 作業・ドレー の行数・ID が 一致（'+v.cpHon+' 本）', 'ok'); return; }
   modal('⚠ 検証 — 作業・ドレー が 明細と 合っていません', '<div>'+esc(what || 'COMPASS 入力')+' の後に 確かめました。<b>COMPASS「作業・ドレー」を 確認してください。</b></div>'+ciVerifyHtml(v)
@@ -9098,6 +9103,20 @@ async function cpCompareOne(b){
   S.cpCmp = S.cpCmp || {}; S.cpCmp[b.bookkey] = {rows:rows, dt:dts && dts.get(id)};
   S.cpSeenAt = S.cpSeenAt || {}; S.cpSeenAt[b.bookkey] = new Date().toISOString();
   renderBoard();
+}
+/* 作業・ドレー の ⚠ (ユーザー 2026-12-03): COMPASS 比較で読んだ 明細・コンテナ情報 から — 行数 ≠ 本数・購買詳細 ID が違う・消えた明細の行 */
+function ciBadOf(b){
+  const o = cpCmpOf(b), d = o && !o.gone && o.dt; if(!d || !d.ciOk || !d.rows || !d.rows.length) return null;
+  const bad = [];
+  d.rows.forEach((r, i) => {
+    if(Math.round(r.hon)!==r.hon) return;
+    const ci = r.ci || [], nm = '明細 '+(i+1)+'（本数 '+r.hon+'）';
+    if(ci.length!==r.hon) bad.push(nm+' — 作業・ドレー '+ci.length+' 行');
+    const w = d.ciPdOk && r.p ? ci.filter(c => c.pd && c.pd!==str(r.p).toLowerCase()).length : 0;
+    if(w) bad.push(nm+' — '+w+' 行の 購買契約 ID が違う');
+  });
+  if(d.ciOrphan) bad.push('消えた明細の行が '+d.ciOrphan+' 行');
+  return bad.length ? bad : null;
 }
 const cpCmpOf = b => (b.compass_status==='SENT' && S.cpCmp && S.cpCmp[b.bookkey]) || null;
 const cpDiffN = b => { const o = cpCmpOf(b); return o && o.rows ? o.rows.filter(r => !r.soft && !r.okd).length : 0; };
@@ -10585,6 +10604,8 @@ function initUI(){
     if(bh){ const b = S.bk.get(bh.closest('tr').dataset.k); if(b) openBkHist(b); return; }
     const cpl = ev.target.closest('[data-cplater]');
     if(cpl){ const b = S.bk.get(cpl.closest('tr').dataset.k); if(b) compassDtlUpdate(b); return; }
+    const ciw = ev.target.closest('[data-ciw]');
+    if(ciw){ const b = S.bk.get(ciw.closest('tr').dataset.k); if(b) ciPanel(b); return; }
     const cpd = ev.target.closest('[data-cpd]');
     if(cpd){ const b = S.bk.get(cpd.closest('tr').dataset.k); if(b) compassUpdate(b); return; }
     const bd = ev.target.closest('[data-bkdup]');
@@ -10628,7 +10649,7 @@ function initUI(){
   });
   $('#b6-board').addEventListener('dblclick', ev => {
     const td = ev.target.closest('td.ed');
-    if(td && !td.classList.contains('stcell') && td.dataset.f!=='customs' && td.dataset.f!=='approval' && !td.querySelector('input,textarea,select') && !ev.target.closest('[data-cmemo],[data-bkh],[data-bkdup],[data-cpd],[data-cplater],[data-cpg],[data-am],[data-bq],[data-cpk],[data-memo],.tg,.ob')) startEdit(td);
+    if(td && !td.classList.contains('stcell') && td.dataset.f!=='customs' && td.dataset.f!=='approval' && !td.querySelector('input,textarea,select') && !ev.target.closest('[data-cmemo],[data-bkh],[data-bkdup],[data-cpd],[data-ciw],[data-cplater],[data-cpg],[data-am],[data-bq],[data-cpk],[data-memo],.tg,.ob')) startEdit(td);
   });
   /* 表の外を押したら選択を外す (選んだまま ほかで文字を打って書き換わらないように) */
   document.addEventListener('mousedown', ev => { if(S.cellSel && !S.editing && !ev.target.closest('#b6-board') && !ev.target.closest('#b6-menu')) setCellSel(null); });
