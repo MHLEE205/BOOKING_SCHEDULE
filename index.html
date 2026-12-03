@@ -988,7 +988,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.54', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.55', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -7738,6 +7738,9 @@ async function interofficeOpen(b){
     LEENAI.loading.hide();
   }
   if(!(S.masters.docStaff || []).length){ try{ S.masters.docStaff = (await LEENAI.master.get('doc_staff')) || []; }catch(e){} }
+  /* CONTAINERS に コンテナの種類 (B-06 の 船社(本数) の RAD・DRY など — ユーザー 2026-12-03): 1 種類だけなら「RAD × 5」、混ざっていれば「5 (DRY 3・RAD 2)」 */
+  { const ct = cntrNorm(str(b.cntr)).replace(/\s+/g, ' ').trim();
+    if(ct && V.cntr && !/[A-Z]/i.test(V.cntr)) V.cntr = /^[A-Z ]+$/i.test(ct) ? ct.toUpperCase()+' × '+V.cntr : V.cntr+' ('+ct+')'; }
   V.doc = ioDocStaff(V.inv, [V.imp, V.impF]);
   if(!V.doc) notes.push('書類担当が マスター (書類担当 — 輸入者「'+(V.imp || '?')+'」・IV コード「'+((str(V.inv).toUpperCase().match(/^[A-Z]+/) || ['?'])[0])+'」) に見つかりません — 手で入れてください');
   /* 前回 B-06 で印刷した内容 — あれば 見出しは「変更」から */
