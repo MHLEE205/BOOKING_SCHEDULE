@@ -988,7 +988,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.56', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.57', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -7874,8 +7874,8 @@ function ioHtml(V, pv){
   return '<!doctype html><html><head><meta charset="utf-8"><title>INTEROFFICE '+e(V.bkgno)+'</title><style>'
     + (pv ? 'html{background:#fff}body{padding:10mm 12mm!important}' : '')
     + '@page{size:A4 portrait;margin:10mm 12mm}*{box-sizing:border-box}body{margin:0;font-family:"Meiryo","Yu Gothic",sans-serif;color:#000;font-size:11pt}'
-    + '.tp{position:relative;display:flex;justify-content:flex-end;align-items:center;margin:0 6mm 4mm 0;padding-right:44mm}.top{display:grid;grid-template-columns:auto auto;gap:4px 28px;font-size:9pt}'
-    + '.cut{position:absolute;right:-2mm;bottom:-8.7mm;z-index:2;line-height:1;background:#fff;padding:0 2mm;color:#1d4ed8;font-size:26.4pt;font-weight:700;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    + '.tp{position:relative;display:flex;justify-content:flex-end;align-items:center;margin:0 6mm 4mm 0;padding-right:60mm}.top{display:grid;grid-template-columns:auto auto;gap:4px 28px;font-size:9pt}'
+    + '.cut{position:absolute;right:-2mm;bottom:-9.4mm;z-index:2;line-height:1;background:#fff;padding:0 2mm;color:#1d4ed8;font-size:30.4pt;font-weight:700;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
     + '.cb{display:inline-flex;align-items:center;gap:6px}.sq{width:11px;height:11px;border:1px solid #000;display:inline-block}'
     + '.bx{border:1px solid #000;padding:2mm 4mm 4mm;margin-bottom:3mm}h1{font-weight:400;font-size:20pt;text-align:center;margin:0 0 3mm}'
     + '.cols{display:flex;gap:6mm;align-items:flex-start}.cols table{border-collapse:collapse}.cols td{padding:.6mm 0;vertical-align:top}.lb{width:42mm;white-space:nowrap}.v{white-space:pre-wrap}.b{font-weight:700}.gap{height:4mm}'
