@@ -227,6 +227,11 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-msgb .n,.b6-ml .mtabs .n{display:inline-block;min-width:16px;padding:0 4px;margin-left:3px;border-radius:8px;background:var(--danger);color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center}
 .b6-msgb .n{position:absolute;top:-7px;right:-8px}
 #b6-msgs{position:fixed;inset:0;z-index:9800;background:rgba(0,0,0,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;overflow:auto;padding:20px}
+#b6-mnotes{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:9850;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.b6-mnote{pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:12px;min-width:260px;max-width:min(440px,90vw);padding:14px 20px;border-radius:18px;background:var(--surface);color:var(--text);border:2px solid color-mix(in srgb,var(--mc) 55%,transparent);box-shadow:0 12px 36px rgba(0,0,0,.25);font-size:14px;animation:b6pop .2s ease-out;transition:opacity .25s,transform .25s}
+.b6-mnote.out{opacity:0;transform:scale(.92)}
+.b6-mnote .ck{flex:none;width:34px;height:34px;border-radius:50%;background:#16a34a;color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700}
+.b6-mnote .tx{font-size:12px;color:var(--text2);margin-top:2px}
 .b6-mcard .mgz{position:absolute;right:4px;bottom:4px;width:16px;height:16px;cursor:nwse-resize;border-radius:0 0 12px 0;background:linear-gradient(135deg,transparent 50%,var(--text3) 50%,var(--text3) 58%,transparent 58%,transparent 70%,var(--text3) 70%,var(--text3) 78%,transparent 78%);opacity:.5}.b6-mcard .mgz:hover{opacity:1}
 .b6-mcard{width:min(480px,92vw);background:var(--surface);color:var(--text);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.35);padding:14px 16px;animation:b6pop .18s ease-out}
 @keyframes b6pop{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
@@ -1157,7 +1162,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.82', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.83', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -4914,11 +4919,21 @@ function msgRcptSend(doc, kind){
   SpMemo.put(msgDir(doc.from)+'/r_'+doc.id+'_'+msgKey(me)+'_'+kind+'.json', {type:'rcpt', kind:kind, id:doc.id, by:me.toLowerCase(), byName:myName() || me, at:new Date().toISOString(), t:str(doc.text).slice(0, 40)}).catch(() => {});
 }
 async function msgSentSave(sd){ msgS().sent.set(sd.id, sd); try{ await SpMemo.put(msgDir(userEmail())+'/s_'+sd.id+'.json', sd); }catch(e){} }
+/* 「確認しました」は 画面の真ん中に (5 秒で消える・押しても消える — ユーザー 2026-12-03) */
+function msgNote(who, t){
+  let w = document.getElementById('b6-mnotes');
+  if(!w){ w = document.createElement('div'); w.id = 'b6-mnotes'; document.body.appendChild(w); }
+  const n = document.createElement('div'); n.className = 'b6-mnote';
+  n.innerHTML = '<span class="ck">✔</span><div><b>'+esc(who)+'</b> さんが 確認しました<div class="tx">「'+esc(str(t).slice(0, 40))+'」</div></div>';
+  const bye = () => { n.classList.add('out'); setTimeout(() => { n.remove(); if(!w.children.length) w.remove(); }, 250); };
+  n.addEventListener('click', bye); setTimeout(bye, 5000);
+  w.appendChild(n);
+}
 async function msgRcpt(r){
   const M = msgS();
   let sd = M.sent.get(r.id);
   if(!sd){ try{ sd = (await SpMemo.get(msgDir(userEmail())+'/s_'+r.id+'.json')).doc; }catch(e){} }
-  if(r.kind==='read') toast('✔ '+r.byName+' さんが 確認しました —「'+(r.t || '画像')+'」', 'ok');
+  if(r.kind==='read') msgNote(r.byName, r.t || '画像');
   if(!sd) return;
   const t = (sd.to || []).find(x => x.email===r.by); if(!t) return;
   if(r.kind==='read'){ t.st = 'read'; t.read = r.at; } else if(t.st==='wait' || t.st==='gone'){ t.st = 'dlv'; t.dlv = r.at; }
