@@ -300,10 +300,10 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-mcl .b6-ml .b6-btn{border-radius:999px}
 .b6-mcl .b6-ml .b6-btn.pri{background:color-mix(in srgb,var(--mc) 85%,#fff);border-color:transparent;color:#fff}
 .b6-mcl .b6-ml>.muted{text-align:center;padding:26px 12px!important;border:1.5px dashed var(--border);border-radius:18px}
-.b6-mc .mcol{display:flex;align-items:center;gap:5px;margin-top:8px;font-size:12px}
-.b6-mc .mcol button{width:18px;height:18px;border-radius:50%;border:2px solid var(--surface);background:var(--c);box-shadow:0 0 0 1px var(--border);cursor:pointer;padding:0}
+.b6-mc .mcol{display:flex;align-items:center;justify-content:flex-start;gap:4px;margin-top:8px;font-size:12px}
+.b6-mc .mcol button{width:14px;height:14px;border-radius:50%;border:2px solid var(--surface);background:var(--c);box-shadow:0 0 0 1px var(--border);cursor:pointer;padding:0}
 .b6-mc .mcol button:hover{transform:scale(1.15)}.b6-mc .mcol button.on{box-shadow:0 0 0 2px var(--c)}
-.b6-mc .mcol .mcc{position:relative;width:18px;height:18px;border-radius:50%;border:1px dashed var(--text3);display:inline-flex;align-items:center;justify-content:center;font-size:11px;color:var(--text3);cursor:pointer;overflow:hidden}
+.b6-mc .mcol .mcc{position:relative;width:14px;height:14px;border-radius:50%;border:1px dashed var(--text3);display:inline-flex;align-items:center;justify-content:center;font-size:11px;color:var(--text3);cursor:pointer;overflow:hidden}
 .b6-mc .mcol .mcc input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .b6-ml .mts.read{color:#16a34a;font-weight:700}.b6-ml .mts.dlv{color:#b45309}.b6-ml .mts.gone{color:var(--danger)}.b6-ml .mts.wait{color:var(--text3)}
 .b6-pres .pv img{width:100%;height:100%;object-fit:cover}
@@ -1078,7 +1078,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.74', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.75', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -4890,13 +4890,13 @@ function msgCompose(toEmail){
   if(!live.length){ toast('今 B-06 を開いている人が いません（開いている人にだけ 送れます）', 'warn'); return; }
   const bk = S.selBk && S.bk.get(S.selBk), files = [];
   const h = '<div class="b6-mc">'
-    + '<div class="mlab">だれに？</div><div class="mto"><label class="mall2"><input type="checkbox" data-all="1"> 👥 全員（'+live.length+' 人）</label>'
+    + '<div class="mto"><label class="mall2"><input type="checkbox" data-all="1"> 👥 全員（'+live.length+' 人）</label>'
     + live.map(u => '<label><input type="checkbox" data-em="'+esc(u.email)+'"'+(u.email===toEmail ? ' checked' : '')+'> <span class="pv" style="--pc:'+presColor(u.email || u.name)+'">'+esc(presInit(u.name))+'</span>'+esc(u.name)+'</label>').join('')+'</div>'
-    + '<div class="mbub"><textarea class="b6-in mtx" rows="4" placeholder="メッセージ（画像・キャプチャは Ctrl+V で 貼り付け・Ctrl+Enter で 送る）"></textarea></div>'
+    + '<div class="mbub"><textarea class="b6-in mtx" rows="4" placeholder="メッセージ" title="画像は Ctrl+V で 貼り付け・Ctrl+Enter で 送る"></textarea></div>'
     + '<div class="mimgs"></div>'
-    + (bk ? '<label class="mbk"><input type="checkbox" id="msg-bk" checked> 📦 ブッキング「'+esc(bkLabel(bk))+'」を付ける（押すと そのブッキングへ）</label>' : '<div class="muted" style="font-size:11px">ブッキングを付けるには 先に 表の No. を押して 選んでから ✉</div>')
-    + '<div class="muted" style="font-size:11px;margin-top:4px">今 B-06 を開いている人にだけ 送れます・届くまで 数秒・1 週間で 消えます</div>'
-    + '<div class="mcol" title="メッセージの色（自分だけ・このパソコンに記憶）">🎨 '+MSG_COLORS.map(c => '<button data-mc="'+c+'" style="--c:'+c+'"'+(c===msgColor() ? ' class="on"' : '')+'></button>').join('')
+    /* 説明は 減らす (ユーザー 2026-12-03)。ブッキングは 表で No. を選んでいる時だけ */
+    + (bk ? '<label class="mbk"><input type="checkbox" id="msg-bk" checked> 📦 '+esc(bkLabel(bk))+'</label>' : '')
+    + '<div class="mcol" title="色（自分だけ）">'+MSG_COLORS.map(c => '<button data-mc="'+c+'" style="--c:'+c+'"'+(c===msgColor() ? ' class="on"' : '')+'></button>').join('')
     + '<label class="mcc" title="好きな色">＋<input type="color" value="'+msgColor()+'"></label></div></div>';
   let bg = null;
   const close = () => { if(bg) bg.remove(); };
