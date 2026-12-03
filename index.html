@@ -110,7 +110,9 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .pf.fb{font-weight:800}.pf.fit{font-style:italic}.pf.ful{text-decoration:underline}.pf.fst{text-decoration:line-through}.pf.ful.fst{text-decoration:underline line-through}.pf.fs-S{font-size:10.5px}.pf.fs-L{font-size:14px}.pf.fs-XL{font-size:17px}
 .pf[class*=bg-]{border-radius:2px;padding:0 1px}
 /* 複数セルの選択 (Ctrl/Shift+クリック — ユーザー 2026-12-02) */
-.b6-t tr.cpnew>td{box-shadow:inset 0 0 0 2px #12b886!important}
+/* COMPASS 入力直後: ブッキングの 外側だけ 赤い枠 (ユーザー 2026-12-03 — 前は 全部のセルに 緑) */
+.b6-t tr.cpnew>td{--ct:0px;--cb:0px;--cl:0px;--cr:0px;box-shadow:inset 0 var(--ct) 0 0 #e03131,inset 0 calc(-1*var(--cb)) 0 0 #e03131,inset var(--cl) 0 0 0 #e03131,inset calc(-1*var(--cr)) 0 0 0 #e03131!important}
+.b6-t tr.cpnew>td.cpe-t{--ct:2px}.b6-t tr.cpnew>td.cpe-b{--cb:2px}.b6-t tr.cpnew>td.cpe-l{--cl:2px}.b6-t tr.cpnew>td.cpe-r{--cr:2px}
 .b6-t td.cmul{box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--accent) 16%,transparent);outline:1px dashed var(--accent);outline-offset:-2px}
 .bg-yellow{background:color-mix(in srgb,#facc15 38%,transparent)!important}
 .bg-red{background:color-mix(in srgb,#ef4444 28%,transparent)!important}
@@ -988,7 +990,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.61', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.62', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1908,7 +1910,7 @@ function renderBoard(){
     h += t.nShow ? boardTable(t.r.code, t.sub, F) : '<div class="muted" style="padding:4px 12px 8px;font-size:12px">この表のブッキングは すべて非表示です</div>';
   });
   const wrap = $('#b6-board'), st = wrap.scrollTop, sl = wrap.scrollLeft;
-  wrap.innerHTML = h; partFmtPaint(wrap); cpNewSched(); syncColW(wrap); wrap.scrollTop = st; wrap.scrollLeft = sl;
+  wrap.innerHTML = h; partFmtPaint(wrap); syncColW(wrap); cpNewSched(); wrap.scrollTop = st; wrap.scrollLeft = sl;
   S.renderPending = false;
   allocLinkPlace();
 }
@@ -2229,12 +2231,26 @@ function moveTable(k, dir){
   S.portOrder = o; IDB.set('portOrder', o);
   renderBoard();
 }
-/* COMPASS に入力した直後 (1 分) は ブッキングの全部のセルに 枠 (ユーザー 2026-12-02)。compass_at から — 全員に見える。残りの ms (0 = 出さない) */
-const CP_NEW_MS = 60e3;
+/* COMPASS に入力した直後 (2 分 — ユーザー 2026-12-03) は ブッキングの 外側に 赤い枠 (ユーザー 2026-12-02)。compass_at から — 全員に見える。残りの ms (0 = 出さない) */
+const CP_NEW_MS = 120e3;
+/* 外側の辺にある セルに 印 (画面の位置で — 結合セルがあるので) */
+function cpNewPaint(){
+  const G = new Map();
+  $$('#b6-board tr.cpnew').forEach(tr => { const k = tr.dataset.k + '|' + (tr.closest('table') ? $$('#b6-board table').indexOf(tr.closest('table')) : 0); (G.get(k) || G.set(k, []).get(k)).push(tr); });
+  G.forEach(trs => {
+    const tds = [].concat.apply([], trs.map(tr => Array.from(tr.children)));
+    const rs = tds.map(td => td.getBoundingClientRect()); if(!rs.length || !rs.some(r => r.width)) return;
+    const T = Math.min.apply(null, rs.map(r => r.top)), B = Math.max.apply(null, rs.map(r => r.bottom)), L = Math.min.apply(null, rs.map(r => r.left)), Rr = Math.max.apply(null, rs.map(r => r.right));
+    tds.forEach((td, i) => { const r = rs[i];
+      td.classList.toggle('cpe-t', Math.abs(r.top - T) < 2); td.classList.toggle('cpe-b', Math.abs(r.bottom - B) < 2);
+      td.classList.toggle('cpe-l', Math.abs(r.left - L) < 2); td.classList.toggle('cpe-r', Math.abs(r.right - Rr) < 2); });
+  });
+}
 function cpNewMs(b){ if(!b || b.deleted || b.compass_status!=='SENT' || !b.compass_at) return 0; const t = Date.parse(b.compass_at); return isNaN(t) ? 0 : Math.max(0, t + CP_NEW_MS - Date.now()); }
 /* 描いた後: 1 分たったら 枠を外す (描き直さない) */
 function cpNewSched(){
   clearTimeout(S._cpNewT); let min = Infinity;
+  try{ cpNewPaint(); }catch(e){}
   S.bk.forEach(b => { const r = cpNewMs(b); if(r > 0) min = Math.min(min, r); });
   if(min < Infinity) S._cpNewT = setTimeout(() => { $$('#b6-board tr.cpnew').forEach(tr => { if(!(cpNewMs(S.bk.get(tr.dataset.k)) > 0)) tr.classList.remove('cpnew'); }); cpNewSched(); }, min + 200);
 }
