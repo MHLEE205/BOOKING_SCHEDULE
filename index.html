@@ -988,7 +988,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.53', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.54', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1475,6 +1475,7 @@ async function loadMasters(){
   M.loaded = true; M.err = errs.join(' / ');
   if(errs.length) toast('マスター読込に一部失敗: '+M.err, 'warn');
   fillDatalists();
+  applyColNames();   /* 人ごとの 列の名前 */
   await applyStaffPin();
 }
 
@@ -2696,21 +2697,41 @@ function selectBooking(k){
   if(S.selBk) $$('#b6-board tr[data-k="'+CSS.escape(S.selBk)+'"]').forEach(tr => tr.classList.add('bsel'));
   renderMap();
 }
+/* 選べる列の 名前を 人ごとに変える (この PC のブラウザ・ログインした人ごと — ユーザー 2026-12-03)。画面の表示だけ (データは変わらない) */
+let COL_LABEL_ORIG = null;
+const NAME_COLS = OPT_COLS.filter(k => k!=='approval');   /* approval: name is fixed (user 2026-12-03) */
+const colNameKey = () => 'b6_colnames_'+str(userEmail()).toLowerCase();
+const colNames = () => { try{ const v = JSON.parse(localStorage.getItem(colNameKey()) || '{}'); return v && typeof v==='object' ? v : {}; }catch(e){ return {}; } };
+function applyColNames(){
+  if(!COL_LABEL_ORIG) COL_LABEL_ORIG = Object.assign({}, COL_LABEL);
+  const N = colNames(); NAME_COLS.forEach(k => { const v = str(N[k]).trim(); COL_LABEL[k] = v ? v.slice(0, 20) : COL_LABEL_ORIG[k]; });
+}
 /* 列の 表示／非表示 (この PC のブラウザに覚える)。COMPASS に入れる列は 固定 */
 function openColPick(){
+  applyColNames();
   const hid = colHidden();
   const all = boardCols('KANTO', true).map(c => c.k).concat(OPT_COLS.filter(k => hid.has(k)));
   const order = ['port','approval','bkgno','invoiceno','pod','carrier','vessel','grade','packer','qty_raw','cyopen','cycut','etd','eta','delivery'].concat(ALL_STATUS_COLS).filter(k => all.includes(k) || OPT_COLS.includes(k));
   const row = k => { const opt = OPT_COLS.includes(k);
-    return '<label style="display:flex;align-items:center;gap:6px;padding:3px 4px;'+(opt ? 'cursor:pointer' : 'opacity:.6')+'"><input type="checkbox" class="colpk" data-k="'+k+'"'+(opt ? (hid.has(k) ? '' : ' checked') : ' checked disabled')+'> '
-      + esc(COL_LABEL[k])+(opt ? '' : ' <span class="muted" style="font-size:10.5px">（COMPASS — いつも表示）</span>')+'</label>'; };
-  const h = '<div class="muted" style="font-size:12px;margin-bottom:6px">どの港も 同じ列です。チェックを外した列は 表に出しません（この PC のブラウザに覚えます）。</div>'
+    if(opt && NAME_COLS.includes(k)) return '<div style="display:flex;align-items:center;gap:6px;padding:2px 4px"><input type="checkbox" class="colpk" data-k="'+k+'"'+(hid.has(k) ? '' : ' checked')+' style="cursor:pointer">'
+      + '<input class="b6-in colnm" data-k="'+k+'" value="'+esc(COL_LABEL[k])+'" placeholder="'+esc(COL_LABEL_ORIG[k])+'" maxlength="20" title="名前を変える（自分の画面だけ・空にすると 元の「'+esc(COL_LABEL_ORIG[k])+'」）" style="width:130px;padding:2px 6px;font-size:12.5px"></div>';
+    if(opt) return '<label style="display:flex;align-items:center;gap:6px;padding:3px 4px;cursor:pointer"><input type="checkbox" class="colpk" data-k="'+k+'"'+(hid.has(k) ? '' : ' checked')+'> '
+      + esc(COL_LABEL[k])+' <span class="muted" style="font-size:10.5px">（名前は固定）</span></label>';
+    return '<label style="display:flex;align-items:center;gap:6px;padding:3px 4px;opacity:.6"><input type="checkbox" class="colpk" data-k="'+k+'" checked disabled> '
+      + esc(COL_LABEL[k])+' <span class="muted" style="font-size:10.5px">（COMPASS — いつも表示）</span></label>'; };
+  const h = '<div class="muted" style="font-size:12px;margin-bottom:6px">どの港も 同じ列です。チェックを外した列は 表に出しません（この PC のブラウザに覚えます）。<br>選べる列は 名前も変えられます（<b>自分の画面だけ</b>・空にすると 元の名前）。</div>'
     + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 16px">'
     + '<div><div style="font-weight:700;font-size:12px;margin-bottom:2px">選べる列</div>'+order.filter(k => OPT_COLS.includes(k)).map(row).join('')+'</div>'
     + '<div><div style="font-weight:700;font-size:12px;margin-bottom:2px">COMPASS に入れる列</div>'+order.filter(k => !OPT_COLS.includes(k)).map(row).join('')+'</div></div>';
   const m = modal('☰ 表示する列', h, [{label:'全部表示', fn:c => { colHiddenSave(new Set()); c(); renderBoard(); }}, {label:'閉じる', pri:true, fn:c => c()}]);
   m.el.addEventListener('change', ev => { const t = ev.target.closest('.colpk'); if(!t || t.disabled) return;
     const s2 = colHidden(); if(t.checked) s2.delete(t.dataset.k); else s2.add(t.dataset.k); colHiddenSave(s2); renderBoard(); });
+  let nt = 0;
+  m.el.addEventListener('input', ev => { const t = ev.target.closest('.colnm'); if(!t) return;
+    clearTimeout(nt); nt = setTimeout(() => { const N = colNames(), v = t.value.trim();
+      if(v && v!==COL_LABEL_ORIG[t.dataset.k]) N[t.dataset.k] = v; else delete N[t.dataset.k];
+      try{ localStorage.setItem(colNameKey(), JSON.stringify(N)); }catch(e){}
+      applyColNames(); renderBoard(); }, 300); });
 }
 /* 選んだブッキングを Excel に貼れる形 (タブ区切り) でコピー */
 function copyBooking(b){
