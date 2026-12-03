@@ -381,6 +381,7 @@ tr.cp-need td{background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .cp-kv td.no{font-weight:400;color:var(--text2)}
 .cp-form .cp-ok{color:#22a35a;font-weight:700;margin-left:4px}
 .cp-form .cp-why{font-size:11px;color:var(--text2);margin-top:2px}
+.cp-form .cp-red{color:var(--danger);font-weight:700;font-size:12px}
 .cp-two .cp-pan{margin-top:6px}
 .cp-sp>.cp-pan{min-width:0;max-height:320px;margin-top:8px}
 /* 上の明細の表と 下の 販売・購買の表 の幅・高さ・文字をそろえる (ユーザー 2026-11-26 バランス) */
@@ -991,7 +992,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.66', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.67', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -6515,6 +6516,8 @@ async function compassCheck(b){
   R.dtl = await dtlLoad(R, b);
   return R;
 }
+/* 海上運賃区分を 必ず選ぶか — COMPASS に その列がある時 (列が無い COMPASS では 送れないので 止めない) */
+const freightNeed = L => !!(L && L.kind==='freight' && L.extra && !/^（/.test(str(L.col)));
 /* 海上運賃区分 (船社別単価) の候補: 出発港 = POL・到着港 = POD・船社 が合い、見積期限が Cut 以降 (期限の新しい順) */
 function freightCands(list, pol, pod, car, ref){
   const P = cpAliases('port', pol), D = cpAliases('pod', pod), C = cpAliases('carrier', car);
@@ -7003,6 +7006,19 @@ function openCompassUI(b, R){
         + (need ? '<div class="cp-why">'+esc(L.note)+'</div>' : '')
       : '<span class="muted">—</span>';
     const b6v = L.extra ? L.show : L.key;
+    /* 海上運賃区分: 船社・POL・POD・見積期限が合う運賃だけ。無ければ 赤で「COMPASS に入力」— 選ばないと 入力できない (ユーザー 2026-12-03) */
+    if(freightNeed(L)){
+      const rt = str(L.show).split(' / ').join(' → ');
+      h += '<tr class="'+(L.sel ? '' : 'cp-need')+'"><td class="cp-lab" title="'+esc(b6v ? 'B-06: '+b6v : '')+'">'+esc(L.label)+' <span class="cp-red">*</span></td><td>'
+        + (L.cands.length
+          ? '<div class="cp-lk"><select class="b6-sel cp-pick" data-i="'+i+'"><option value="">— 選んでください（必須）—</option>'+L.cands.map(op).join('')+'</select>'
+            + '<span class="cp-note">'+(ok ? '<span class="cp-ok" title="'+esc(L.note)+'">✓</span>' : '')+'</span></div>'
+            + '<div class="cp-why">'+esc(rt)+' の運賃（見積期限が CY Cut 以降）'+L.cands.length+' 件</div>'
+          : '<div class="cp-red">⚠ '+esc(rt)+' の運賃が COMPASS にありません（見積期限内）— 先に COMPASS に 運賃を入力してください</div>'
+            + (/読めません/.test(L.note) ? '<div class="cp-why">'+esc(L.note)+'</div>' : ''))
+        + '</td></tr>';
+      return;
+    }
     h += '<tr'+(need ? ' class="cp-need"' : '')+'><td class="cp-lab" title="'+esc(b6v ? 'B-06: '+b6v : '')+'">'+esc(L.label)+'</td><td>'+sel+'</td></tr>';
   });
   if(R.am && R.am.col) h += '<tr><td class="cp-lab">AM</td><td><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="cp-am"'+(R.am.val?' checked':'')+'> 午前カット</label></td></tr>';
@@ -7029,6 +7045,9 @@ function openCompassUI(b, R){
         if(u.length){ toast('明細 '+u.length+' 行の 販売・購買 が未確認です — 行をクリック → 下の表で「確認 → 選ぶ」を押してください（'+u.map(r => r.packer || '追加の行').join('・')+'）', 'warn'); return; }
         { const gb = Dd && !Dd.err && Dd.rows ? dtlGroupBad(Dd).filter(x => !(Dd.later && Dd.later.has(x.g.k))) : []; if(gb.length){ toast(dtlGroupMsg(gb), 'danger'); return; } }
         if(Dd && !Dd.err && Dd.rows){ const ov = dtlOver(dtlNow(Dd), Dd.sale.items, Dd.purch.items); if(ov.pur.length){ toast(dtlPurOverMsg(ov.pur), 'danger'); return; } } }
+      { const fi = R.lookups.findIndex(freightNeed);
+        if(fi>=0){ const FL = R.lookups[fi], fs = m.el.querySelector('.cp-pick[data-i="'+fi+'"]');
+          if(!fs || !fs.value){ toast(FL.cands.length ? '海上運賃区分を 選んでください（必須）' : str(FL.show).split(' / ').join(' → ')+' の運賃が COMPASS にありません — 先に COMPASS に 運賃を入力してください', 'danger'); return; } } }
       const picks = {}; $$('.cp-pick', m.el).forEach(s => { picks[+s.dataset.i] = s.value; });
       const amc = m.el.querySelector('#cp-am'); picks.am = amc ? amc.checked : false;
       /* 手で選んだ (自動と違う) 対応を覚える */
