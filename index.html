@@ -988,7 +988,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.57', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.58', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -7827,6 +7827,8 @@ async function interofficeOpen(b){
 }
 /* 印刷の HTML。pv = 画面の見本 (紙の余白を 付けて A4 の大きさに) */
 /* 右上の CUT: 年なし「12/14AM」(ユーザー 2026-12-03) */
+/* CUT の曜日「(水)」— 日付の下に 半分の大きさ (ユーザー 2026-12-03) */
+const ioCutWd = v => { const m = str(v).trim().match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/); if(!m) return ''; const d = new Date(Date.UTC(+m[1], +m[2]-1, +m[3])); return isNaN(d) ? '' : '('+'日月火水木金土'[d.getUTCDay()]+')'; };
 const ioCut = v => { const m = str(v).trim().match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})\s*(.*)$/); return m ? (+m[2])+'/'+(+m[3])+m[4].replace(/\s+/g, '') : str(v).trim(); };
 /* QTY を そろえて 1 行に: 全角の（）：， を半角・空白を詰める・「(9)」は 決まった幅 → 日付の頭が そろう (ユーザー 2026-12-03) */
 const ioQty = d => str(d).split('\n').map(l => { l = l.replace(/[（]/g, '(').replace(/[）]/g, ')').replace(/[：]/g, ':').replace(/[，、]/g, ',').replace(/\s+/g, ' ').trim();
@@ -7841,7 +7843,8 @@ function ioHtml(V, pv){
     ;
   const R = new Array(L.length).fill('');
   const kv = (l, v, k) => '<td class="rl">'+l+'</td><td class="rv"><span class="'+hc(k)+'">'+v+'</span></td>';
-  R[0] = kv('LC NO.', e(V.lc), 'lc'); R[1] = kv('AGENT.', e(V.agent), 'agent');
+  /* LC NO. は 2 行にしない — 長ければ 文字を小さくして 1 行に (下の script で合わせる — ユーザー 2026-12-03) */
+  R[0] = '<td class="rl">LC NO.</td><td class="rv"><div class="fit1"><span class="'+hc('lc')+'">'+e(V.lc)+'</span></div></td>'; R[1] = kv('AGENT.', e(V.agent), 'agent');
   /* インドネシア向けは VO NO. を必ず出す — まだ無ければ 要確認 (ユーザー 2026-11-30) */
   if(V.vo || V.indo) R[2] = kv('VO NO.', V.vo ? e(V.vo) : '<b style="color:#e03131">要確認！</b>', 'vo');
  /* その他連絡事項 (あれば) は CARRIER の行から・Packer の明細は ETA の行から (連絡事項が長ければ その下) — ユーザー 2026-11-30 */
@@ -7875,7 +7878,7 @@ function ioHtml(V, pv){
     + (pv ? 'html{background:#fff}body{padding:10mm 12mm!important}' : '')
     + '@page{size:A4 portrait;margin:10mm 12mm}*{box-sizing:border-box}body{margin:0;font-family:"Meiryo","Yu Gothic",sans-serif;color:#000;font-size:11pt}'
     + '.tp{position:relative;display:flex;justify-content:flex-end;align-items:center;margin:0 6mm 4mm 0;padding-right:60mm}.top{display:grid;grid-template-columns:auto auto;gap:4px 28px;font-size:9pt}'
-    + '.cut{position:absolute;right:-2mm;bottom:-9.4mm;z-index:2;line-height:1;background:#fff;padding:0 2mm;color:#1d4ed8;font-size:30.4pt;font-weight:700;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    + '.fit1{white-space:nowrap;overflow:hidden}.cut .wd{position:absolute;left:0;right:0;top:100%;text-align:center;font-size:50%;line-height:1.1;background:none}.cut{position:absolute;right:-2mm;bottom:-9.4mm;z-index:2;line-height:1;background:#fff;padding:0 2mm;color:#1d4ed8;font-size:30.4pt;font-weight:700;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
     + '.cb{display:inline-flex;align-items:center;gap:6px}.sq{width:11px;height:11px;border:1px solid #000;display:inline-block}'
     + '.bx{border:1px solid #000;padding:2mm 4mm 4mm;margin-bottom:3mm}h1{font-weight:400;font-size:20pt;text-align:center;margin:0 0 3mm}'
     + '.cols{display:flex;gap:6mm;align-items:flex-start}.cols table{border-collapse:collapse}.cols td{padding:.6mm 0;vertical-align:top}.lb{width:42mm;white-space:nowrap}.v{white-space:pre-wrap}.b{font-weight:700}.gap{height:4mm}'
@@ -7887,13 +7890,15 @@ function ioHtml(V, pv){
     + '</style></head><body>'
     + '<div class="tp"><div class="top">'+box('通関依頼')+box('検査依頼')+box('BOOKING案内')+box('Partialお知らせ')+'</div>'
     /* 右上に 大きく CUT の日付 (青・AM カットは AM も — ユーザー 2026-12-03) */
-    + (str(V.cycut).trim() ? '<div class="cut">'+e(ioCut(V.cycut))+'</div>' : '')+'</div>'
+    + (str(V.cycut).trim() ? '<div class="cut">'+e(ioCut(V.cycut))+(ioCutWd(V.cycut) ? '<span class="wd">'+ioCutWd(V.cycut)+'</span>' : '')+'</div>' : '')+'</div>'
     + '<div class="bx"><h1>BOOKING <span class="'+(V.title==='変更' || V.title==='追加' ? 'hl' : '')+'">('+e(V.title)+')</span></h1><table class="fd">'+fld+'</table></div>'
     /* 書類引継ぎ担当者名は 書類（DOCUMENTS）の 見出しの下・真ん中の線は 全部 同じ位置 (colgroup — ユーザー 2026-12-03) */
     + '<table class="dt"><colgroup><col style="width:42%"><col></colgroup><tr><th colspan="2" class="hd">書類（DOCUMENTS）</th></tr>'
     + '<tr><td class="dk">書類引継ぎ担当者名</td><td class="dn">'+e(V.doc)+'</td></tr>'
     + IO_STEPS.map(s => '<tr><td class="dk">'+s+'</td><td></td></tr>').join('')
-    + '</table></body></html>';
+    + '</table>'
+    + '<scr'+'ipt>document.querySelectorAll(".fit1").forEach(function(el){var f=parseFloat(getComputedStyle(el).fontSize);while(el.scrollWidth>el.clientWidth&&f>5){f-=.25;el.style.fontSize=f+"px";}});</scr'+'ipt>'
+    + '</body></html>';
 }
 function interofficePrint(V){
   const html = ioHtml(V);
