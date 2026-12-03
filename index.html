@@ -125,14 +125,14 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .bg-cyan{background:color-mix(in srgb,#06b6d4 28%,transparent)!important}
 .bg-lime{background:color-mix(in srgb,#84cc16 32%,transparent)!important}
 .b6-fmt{padding:10px 12px;min-width:320px}
-.b6-fmt .fh{display:flex;align-items:baseline;gap:6px;font-weight:700;font-size:13px;margin-bottom:6px}
+.b6-fmt .fh{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;white-space:nowrap;font-weight:700;font-size:13px;margin-bottom:6px}
 .b6-fmt .fh .sh{margin-left:auto;font-weight:400;font-size:10.5px;color:var(--text3);white-space:nowrap}
 .b6-fmt .fr{display:flex;align-items:center;gap:4px;margin:5px 0}
 .b6-fmt .fr>span{width:88px;flex:none;font-size:11.5px;color:var(--text2)}
 .b6-fmt .sec{font-size:10.5px;font-weight:700;color:var(--text3);letter-spacing:.04em;margin:9px 0 3px;padding-top:7px;border-top:1px solid var(--border);display:flex;align-items:center}
 .b6-fmt .sec .scl{margin-left:auto;font-size:10.5px;font-weight:400;padding:0 6px;letter-spacing:0;border:0!important;background:none!important;color:var(--text3)!important}.b6-fmt .sec .scl:hover{color:var(--danger)!important;text-decoration:underline}
 .b6-fmt button.sz.call{margin-left:auto;border-color:color-mix(in srgb,var(--danger) 45%,transparent);background:color-mix(in srgb,var(--danger) 8%,transparent);font-weight:700}
-.b6-fmt .fh .memo-d{flex:none;align-self:center;margin-left:4px;padding:3px 8px;border-radius:999px;border:1px solid var(--border);background:var(--read);color:var(--danger);font-size:11px;cursor:pointer}.b6-fmt .fh .memo-d:hover{border-color:var(--danger)}
+.b6-fmt .fh .memo-d{width:auto!important;white-space:nowrap;flex:none;align-self:center;margin-left:4px;padding:3px 8px;border-radius:999px;border:1px solid var(--border);background:var(--read);color:var(--danger);font-size:11px;cursor:pointer}.b6-fmt .fh .memo-d:hover{border-color:var(--danger)}
 .b6-fmt button.sw.none{width:auto;padding:0 7px;font-weight:400;font-size:11px;color:var(--text2)}
 .b6-fmt .hint{font-size:10px;color:var(--text3);margin-top:6px;line-height:1.4}
 .b6-fmt button.dz{color:var(--danger)}
@@ -990,7 +990,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.63', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.64', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
