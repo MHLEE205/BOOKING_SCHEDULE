@@ -251,6 +251,12 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-mc .mim{position:relative}.b6-mc .mim img{height:80px;border-radius:6px;border:1px solid var(--border)}
 .b6-mc .mim button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:0;background:var(--danger);color:#fff;font-size:11px;cursor:pointer;padding:0}
 .b6-modal-bg.b6-mcbg{pointer-events:none;background:rgba(0,0,0,.12)}.b6-modal-bg.b6-mcbg .b6-modal{pointer-events:auto}
+/* 付けた ブッキングの情報カード */
+.mbki{margin:6px 0 10px;padding:8px 12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--mc) 30%,var(--border));background:color-mix(in srgb,var(--mc) 5%,var(--surface));font-size:12px;line-height:1.5;color:var(--text)}
+.mbki .t{font-weight:700;font-size:13px}.mbki .t .iv{font-weight:400;color:var(--text2);font-size:11.5px;margin-left:4px}
+.mbki .kv{display:flex;flex-wrap:wrap;gap:2px 14px}.mbki .kv i{font-style:normal;color:var(--text3);font-size:10.5px;margin-right:4px}
+.mbki .rw{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.mbki .rw span{padding:1px 8px;border-radius:8px;background:color-mix(in srgb,var(--mc) 10%,var(--surface));font-size:11px}
+.b6-mc .mbk .mbki{margin:6px 0 0 20px;cursor:default}
 .b6-mc .mbkh{margin-top:6px;font-size:11px;color:var(--text3)}
 .b6-mc .mbk{display:block;margin-top:6px;font-size:12px;cursor:pointer}
 .b6-ml{min-width:min(560px,90vw)}
@@ -260,6 +266,7 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-ml .mi{padding:8px 4px;border-bottom:1px solid var(--border)}.b6-ml .mi.un{background:color-mix(in srgb,var(--danger) 5%,transparent)}
 .b6-ml .mst{margin-left:auto;font-size:11.5px;color:var(--text2)}
 .b6-ml .mia{display:flex;gap:6px;justify-content:flex-end}
+.b6-ml .mbki{margin:2px 0 6px}
 .b6-ml .mto2{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px;font-size:11.5px}
 /* 送る窓 — 可愛い 見た目 (ユーザー 2026-12-03): 丸い窓・人は 丸いチップ・入力は 吹き出し */
 .b6-modal.b6-mcm{position:relative;max-width:600px;border-radius:26px;border:0;margin-bottom:22px;background:linear-gradient(180deg,color-mix(in srgb,color-mix(in srgb,var(--mc) 65%,#fff) 10%,var(--surface)) 0,var(--surface) 140px)}
@@ -311,7 +318,7 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-ml .mcol .mcc{position:relative;width:24px;height:24px;border-radius:50%;border:1px dashed var(--text3);display:inline-flex;align-items:center;justify-content:center;font-size:13px;color:var(--text3);cursor:pointer;overflow:hidden}
 .b6-ml .mcol .mcc input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .b6-ml .mds{display:flex;gap:10px;flex-wrap:wrap}
-.b6-ml .mds button{display:flex;flex-direction:column;align-items:center;gap:6px;width:130px;padding:10px 8px 8px;border:1.5px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);cursor:pointer;font:inherit;font-size:12px}
+.b6-ml .mds button{display:flex;flex-direction:column;align-items:center;gap:6px;width:112px;padding:10px 6px 8px;border:1.5px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);cursor:pointer;font:inherit;font-size:12px}
 .b6-ml .mds button.on{border-color:var(--mc);background:color-mix(in srgb,var(--mc) 10%,var(--surface));font-weight:700}
 .b6-ml .mds .pvw{height:46px;display:flex;align-items:center}
 .b6-ml .mds .pb{position:relative;padding:7px 12px;font-size:12px;background:color-mix(in srgb,var(--mc) 18%,var(--surface));border:1.5px solid color-mix(in srgb,var(--mc) 45%,transparent)}
@@ -337,6 +344,40 @@ html[data-msgd=pop] .b6-mcm .b6-mc .mtx{border-radius:28px;border:2px dashed var
 html[data-msgd=pop] .b6-mcard{border-radius:30px;border:3px dashed color-mix(in srgb,var(--mc) 55%,transparent)}
 html[data-msgd=pop] .b6-mcard .bub,html[data-msgd=pop] .b6-ml .bub{border-radius:24px;border:2px dashed var(--mc);font-weight:600}
 html[data-msgd=pop] .b6-mcl .b6-ml .mi{border-radius:26px;border-style:dashed}
+/* デザイン追加: くも・チャット・付箋・手紙 (ユーザー 2026-12-03) */
+.b6-ml .md-cloud .pb{border-radius:999px}
+.b6-ml .md-cloud .pb::before,.b6-ml .md-cloud .pb::after{content:'';position:absolute;border-radius:50%;background:color-mix(in srgb,var(--mc) 18%,var(--surface));border:1.5px solid color-mix(in srgb,var(--mc) 45%,transparent)}
+.b6-ml .md-cloud .pb::before{left:10px;bottom:-9px;width:7px;height:7px}.b6-ml .md-cloud .pb::after{left:4px;bottom:-15px;width:4px;height:4px}
+.b6-ml .md-chat .pb{border-radius:14px 14px 14px 3px;background:var(--mc);color:#fff;border:0}
+.b6-ml .md-sticky .pb{border-radius:2px;background:color-mix(in srgb,var(--mc) 25%,#fffdf0);color:#333;border:0;box-shadow:2px 3px 5px rgba(0,0,0,.18);transform:rotate(-3deg)}
+.b6-ml .md-letter .pb{border-radius:3px;border:3px solid transparent;background:linear-gradient(var(--surface),var(--surface)) padding-box,repeating-linear-gradient(-45deg,var(--mc) 0 6px,#fff 6px 12px,#ff6b6b 12px 18px,#fff 18px 24px) border-box}
+html[data-msgd=chat] .b6-modal.b6-mcm::after,html[data-msgd=chat] .b6-mcm .b6-mc .mbub::before,html[data-msgd=chat] .b6-mcm .b6-mc .mbub::after,html[data-msgd=chat] .b6-mcard .bub::before,html[data-msgd=chat] .b6-mcard .bub::after,html[data-msgd=chat] .b6-ml .bub::before,html[data-msgd=chat] .b6-ml .bub::after{display:none}
+html[data-msgd=sticky] .b6-modal.b6-mcm::after,html[data-msgd=sticky] .b6-mcm .b6-mc .mbub::before,html[data-msgd=sticky] .b6-mcm .b6-mc .mbub::after,html[data-msgd=sticky] .b6-mcard .bub::before,html[data-msgd=sticky] .b6-mcard .bub::after,html[data-msgd=sticky] .b6-ml .bub::before,html[data-msgd=sticky] .b6-ml .bub::after{display:none}
+html[data-msgd=letter] .b6-modal.b6-mcm::after,html[data-msgd=letter] .b6-mcm .b6-mc .mbub::before,html[data-msgd=letter] .b6-mcm .b6-mc .mbub::after,html[data-msgd=letter] .b6-mcard .bub::before,html[data-msgd=letter] .b6-mcard .bub::after,html[data-msgd=letter] .b6-ml .bub::before,html[data-msgd=letter] .b6-ml .bub::after{display:none}
+html[data-msgd=cloud] .b6-modal.b6-mcm{border-radius:44px}
+html[data-msgd=cloud] .b6-modal.b6-mcm::after{left:52px;bottom:-30px;width:24px;height:24px;border:0;border-radius:50%;background:var(--surface);box-shadow:-24px 18px 0 -6px var(--surface);filter:drop-shadow(0 3px 3px rgba(0,0,0,.12))}
+html[data-msgd=cloud] .b6-mcm .b6-mc .mtx{border-radius:36px;padding:14px 20px}
+html[data-msgd=cloud] .b6-mcm .b6-mc .mbub::before,html[data-msgd=cloud] .b6-mcm .b6-mc .mbub::after{border:1.5px solid color-mix(in srgb,var(--mc) 35%,var(--border));border-radius:50%;background:color-mix(in srgb,color-mix(in srgb,var(--mc) 22%,#fff) 35%,var(--surface))}
+html[data-msgd=cloud] .b6-mcm .b6-mc .mbub::before{right:40px;bottom:-14px;width:12px;height:12px}
+html[data-msgd=cloud] .b6-mcm .b6-mc .mbub::after{right:30px;bottom:-24px;width:7px;height:7px}
+html[data-msgd=cloud] .b6-mcard,html[data-msgd=cloud] .b6-mcl .b6-ml .mi{border-radius:34px}
+html[data-msgd=cloud] .b6-mcard .bub,html[data-msgd=cloud] .b6-ml .bub{border-radius:28px;margin-top:20px;padding:12px 18px}
+html[data-msgd=cloud] .b6-mcard .bub::before,html[data-msgd=cloud] .b6-mcard .bub::after,html[data-msgd=cloud] .b6-ml .bub::before,html[data-msgd=cloud] .b6-ml .bub::after{border:1.5px solid color-mix(in srgb,var(--mc) 30%,transparent);border-radius:50%;background:color-mix(in srgb,var(--mc) 13%,var(--surface))}
+html[data-msgd=cloud] .b6-mcard .bub::before,html[data-msgd=cloud] .b6-ml .bub::before{left:18px;top:-13px;width:10px;height:10px}
+html[data-msgd=cloud] .b6-mcard .bub::after,html[data-msgd=cloud] .b6-ml .bub::after{left:10px;top:-21px;width:6px;height:6px}
+html[data-msgd=chat] .b6-modal.b6-mcm{border-radius:18px;margin-bottom:0}
+html[data-msgd=chat] .b6-mcm .b6-mc .mtx{border-radius:20px}
+html[data-msgd=chat] .b6-mcard .bub,html[data-msgd=chat] .b6-ml .bub{border-radius:20px 20px 20px 4px;background:var(--mc);border:0;color:#fff;margin-left:0}
+html[data-msgd=chat] .b6-ml .bub.me{border-radius:20px 20px 4px 20px;background:color-mix(in srgb,var(--mc) 14%,var(--surface));color:var(--text);margin-left:15%}
+html[data-msgd=sticky] .b6-modal.b6-mcm{border-radius:4px;margin-bottom:0;background:color-mix(in srgb,var(--mc) 10%,#fffdf5);color:#333}
+html[data-msgd=sticky] .b6-modal.b6-mcm::before{content:'';position:absolute;left:50%;top:-10px;width:110px;height:24px;margin-left:-55px;background:rgba(255,255,255,.55);border:1px solid rgba(0,0,0,.06);transform:rotate(-2deg);z-index:1}
+html[data-msgd=sticky] .b6-mcm .b6-mc .mtx{border-radius:2px;border:0;background:color-mix(in srgb,var(--mc) 22%,#fffdf0);color:#333;box-shadow:2px 3px 8px rgba(0,0,0,.14)}
+html[data-msgd=sticky] .b6-mcard{border-radius:4px;background:color-mix(in srgb,var(--mc) 10%,#fffdf5);color:#333;transform:rotate(-.6deg)}
+html[data-msgd=sticky] .b6-mcard .bub,html[data-msgd=sticky] .b6-ml .bub{border-radius:2px;border:0;background:color-mix(in srgb,var(--mc) 24%,#fffdf0);color:#333;box-shadow:2px 3px 6px rgba(0,0,0,.15);margin-left:0}
+html[data-msgd=sticky] .b6-mcl .b6-ml .mi{border-radius:4px}
+html[data-msgd=letter] .b6-modal.b6-mcm,html[data-msgd=letter] .b6-mcard{border-radius:6px;margin-bottom:0;border:7px solid transparent;background:linear-gradient(var(--surface),var(--surface)) padding-box,repeating-linear-gradient(-45deg,var(--mc) 0 12px,#fff 12px 24px,#ff6b6b 24px 36px,#fff 36px 48px) border-box}
+html[data-msgd=letter] .b6-mcm .b6-mc .mtx,html[data-msgd=letter] .b6-mcard .bub,html[data-msgd=letter] .b6-ml .bub{border-radius:3px;border:1px solid var(--border);background:var(--surface) repeating-linear-gradient(transparent 0 25px,color-mix(in srgb,var(--mc) 28%,transparent) 25px 26px);line-height:26px;margin-left:0}
+html[data-msgd=letter] .b6-mcl .b6-ml .mi{border-radius:6px}
 .b6-mc .mcol{display:flex;align-items:center;justify-content:flex-start;gap:4px;margin-top:8px;font-size:12px}
 .b6-mc .mcol button{width:14px;height:14px;border-radius:50%;border:2px solid var(--surface);background:var(--c);box-shadow:0 0 0 1px var(--border);cursor:pointer;padding:0}
 .b6-mc .mcol button:hover{transform:scale(1.15)}.b6-mc .mcol button.on{box-shadow:0 0 0 2px var(--c)}
@@ -1115,7 +1156,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.78', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.81', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -4914,7 +4955,7 @@ async function msgSend(tos, text, bk, all, files){
     catch(e){ toast('画像を保存できません: '+String(e.message || e).slice(0, 100), 'danger'); return; }
     finally{ LEENAI.loading.hide(); }
   }
-  const doc = {type:'msg', id:id, from:me.toLowerCase(), fromName:myName() || me, to:tos.map(u => u.email), all:!!all, text:text, imgs:imgs, bk:bk ? {k:bk.bookkey, l:bkLabel(bk)} : null, at:at};
+  const doc = {type:'msg', id:id, from:me.toLowerCase(), fromName:myName() || me, to:tos.map(u => u.email), all:!!all, text:text, imgs:imgs, bk:bk ? msgBkInfo(bk) : null, at:at};
   const res = await Promise.allSettled(tos.map(u => SpMemo.put(msgDir(u.email)+'/'+id+'.json', doc)));
   const sd = {type:'sent', id:id, all:!!all, text:text, imgs:imgs, bk:doc.bk, at:at, to:tos.map((u, i) => ({email:u.email, name:u.name, st:res[i].status==='fulfilled' ? 'wait' : 'gone'}))};
   await msgSentSave(sd);
@@ -4925,9 +4966,9 @@ async function msgSend(tos, text, bk, all, files){
 function msgCompose(toEmail){
   const live = msgLive();
   if(!live.length){ toast('今 B-06 を開いている人が いません（開いている人にだけ 送れます）', 'warn'); return; }
-  let bk = S.selBk && S.bk.get(S.selBk);
+  let bk = null;   /* 新しいメッセージは いつも 何も付けない状態から (前の ブッキングを 引き継がない — ユーザー 2026-12-03) */
   const files = [];
-  const bkHtml = () => bk ? '<label class="mbk"><input type="checkbox" id="msg-bk" checked> 📦 '+esc(bkLabel(bk))+'</label>' : '<div class="mbkh">📦 表の No. を押すと ブッキングを付けられます（この窓を開いたままで OK）</div>';
+  const bkHtml = () => bk ? '<label class="mbk"><input type="checkbox" id="msg-bk" checked> 📦 '+esc(bkLabel(bk))+' を付ける'+msgBkHtml(msgBkInfo(bk))+'</label>' : '<div class="mbkh">📦 表の No. を押すと ブッキングを付けられます（この窓を開いたままで OK）</div>';
   const h = '<div class="b6-mc">'
     + '<div class="mto"><label class="mall2"><input type="checkbox" data-all="1"> 👥 全員（'+live.length+' 人）</label>'
     + live.map(u => '<label><input type="checkbox" data-em="'+esc(u.email)+'"'+(u.email===toEmail ? ' checked' : '')+'> <span class="pv" style="--pc:'+presColor(u.email || u.name)+'">'+esc(presInit(u.name))+'</span>'+esc(u.name)+'</label>').join('')+'</div>'
@@ -4955,9 +4996,11 @@ function msgCompose(toEmail){
   bg.querySelector('.b6-modal').classList.add('b6-mcm');   /* 可愛い 見た目 (ユーザー 2026-12-03) */
   /* 窓を開いたまま 後ろの表の No. を押せる → そのブッキングを付ける (ユーザー 2026-12-03) */
   bg.classList.add('b6-mcbg');
-  { let last = S.selBk;
-    const t = setInterval(() => { if(!bg.isConnected){ clearInterval(t); return; }
-      if(S.selBk!==last){ last = S.selBk; const nb = last && S.bk.get(last); if(nb){ bk = nb; bg.querySelector('.mbka').innerHTML = bkHtml(); } } }, 250); }
+  /* 表の No. を押した ブッキングを付ける (選択の ON/OFF に関係なく 押した行) */
+  { const onNo = ev => { if(!bg.isConnected){ document.removeEventListener('click', onNo, true); return; }
+      const no = ev.target.closest && ev.target.closest('#b6-board td.no'), tr = no && no.closest('tr[data-k]');
+      const nb = tr && S.bk.get(tr.dataset.k); if(nb){ bk = nb; bg.querySelector('.mbka').innerHTML = bkHtml(); } };
+    document.addEventListener('click', onNo, true); }
   const ta = bg.querySelector('.mtx'), box = bg.querySelector('.mimgs');
   const paint = () => { box.innerHTML = files.map((f, i) => '<span class="mim"><img src="'+URL.createObjectURL(f)+'" alt=""><button data-rm="'+i+'" title="外す">✕</button></span>').join(''); };
   const addF = list => { let n = 0; Array.from(list || []).forEach(f => { if(f && /^image\//.test(f.type) && files.length < MSG_IMG_MAX){ files.push(f); n++; } }); if(n) paint(); return n; };
@@ -4973,6 +5016,23 @@ function msgCompose(toEmail){
   ta.focus();
   ta.addEventListener('keydown', ev => { if(ev.key==='Enter' && (ev.ctrlKey || ev.metaKey)){ ev.preventDefault(); send(); } });
 }
+/* 付けた ブッキングの情報 (送った時点の 写し — ユーザー 2026-12-03) */
+function msgBkInfo(b){
+  const d = v => str(v).slice(0, 10).replace(/-/g, '/');
+  const rows = (b.rows || []).filter(a => !a.deleted).map(a => ({p:str(a.packer), g:str(a.grade), h:honOf(a) || ''}));
+  return {k:b.bookkey, l:bkLabel(b), bkg:firstLine(b.bkgno), inv:firstLine(b.invoiceno), ves:str(b.vessel), car:str(b.carrier), pol:str(b.port), pod:str(b.pod),
+    cut:d(b.cycut), etd:d(b.etd), eta:d(b.eta), rows:rows.slice(0, 8), more:Math.max(0, rows.length - 8), hon:rows.reduce((t, r) => t + (+r.h || 0), 0)};
+}
+function msgBkHtml(x){
+  if(!x) return '';
+  if(!x.bkg && !x.ves && !x.rows) return '<div class="mbki"><div class="t">📦 '+esc(x.l)+'</div></div>';   /* 古い形 */
+  const kv = (k, v) => v ? '<span><i>'+k+'</i>'+esc(v)+'</span>' : '';
+  return '<div class="mbki"><div class="t">📦 '+esc(x.bkg || x.l)+(x.inv ? ' <span class="iv">'+esc(x.inv)+'</span>' : '')+'</div>'
+    + '<div class="kv">'+kv('本船', x.ves)+kv('船社', x.car)+kv('航路', [x.pol, x.pod].filter(Boolean).join(' → '))+'</div>'
+    + '<div class="kv">'+kv('Cut', x.cut)+kv('ETD', x.etd)+kv('ETA', x.eta)+(x.hon ? kv('本数', x.hon+' 本') : '')+'</div>'
+    + ((x.rows || []).length ? '<div class="rw">'+x.rows.map(r => '<span>'+esc(r.p || '—')+(r.g ? ' · '+esc(r.g) : '')+(r.h ? ' <b>'+esc(r.h)+'</b>' : '')+'</span>').join('')+(x.more ? '<span>…他 '+x.more+'</span>' : '')+'</div>' : '')
+    + '</div>';
+}
 const msgImgHtml = d => (d.imgs && d.imgs.length) ? '<div class="mpics">'+d.imgs.map(p => '<img data-msp="'+esc(p)+'" alt="（画像）" title="クリックで 大きく">').join('')+'</div>' : '';
 function msgImgLoad(el){
   $$('img[data-msp]', el).forEach(im => { if(im.src) return; SpMemo.imgUrl(im.dataset.msp).then(u => { im.src = u; }).catch(() => { im.alt = '（画像を読めません）'; }); });
@@ -4987,6 +5047,7 @@ function msgCard(doc){
   c.innerHTML = '<div class="mh"><span class="pv" style="--pc:'+presColor(doc.from)+'">'+esc(presInit(doc.fromName))+'</span><b>'+esc(doc.fromName)+'</b>'
       + (doc.all ? '<span class="mall">全員へ</span>' : '')+'<span class="muted">'+esc(msgT(doc.at))+'</span></div>'
     + '<div class="bub">'+esc(doc.text).replace(/\n/g, '<br>')+msgImgHtml(doc)+'</div>'
+    + (doc.bk ? msgBkHtml(doc.bk) : '')
     + '<div class="mf">'+(doc.bk ? '<button class="b6-btn" data-go="1">📦 '+esc(doc.bk.l)+' へ（受信確認）</button>' : '')
     + '<button class="b6-btn" data-rp="1">↩ 返信（受信確認）</button><button class="b6-btn pri" data-ok="1">✔ 受信確認</button></div>';
   c.addEventListener('click', async ev => {
@@ -5065,11 +5126,11 @@ function msgListPaint(){
   } else if(tab==='in'){
     h += box.length ? box.map(d => '<div class="mi'+(d.read ? '' : ' un')+'"><div class="mih"><b>'+esc(d.fromName)+'</b>'+(d.all ? ' <span class="mall">全員へ</span>' : '')+' <span class="muted">'+esc(msgT(d.at))+'</span>'
         + '<span class="mst">'+(d.read ? '✔ 確認 '+esc(msgT(d.read)) : '<button class="b6-btn sm pri" data-ok="'+esc(d.id)+'">✔ 受信確認</button>')+'</span></div>'
-        + '<div class="bub">'+esc(d.text).replace(/\n/g, '<br>')+msgImgHtml(d)+'</div><div class="mia">'+bkB(d)+'<button class="b6-btn sm" data-rp="'+esc(d.from)+'">↩ 返信</button></div></div>').join('')
+        + '<div class="bub">'+esc(d.text).replace(/\n/g, '<br>')+msgImgHtml(d)+'</div>'+(d.bk ? msgBkHtml(d.bk) : '')+'<div class="mia">'+bkB(d)+'<button class="b6-btn sm" data-rp="'+esc(d.from)+'">↩ 返信</button></div></div>').join('')
       : '<div class="muted" style="padding:12px">受け取った メッセージは ありません</div>';
   } else {
     h += sent.length ? sent.map(s => '<div class="mi"><div class="mih"><b>→ '+(s.all ? '全員' : esc((s.to || []).map(t => t.name).join('・')))+'</b> <span class="muted">'+esc(msgT(s.at))+'</span></div>'
-        + '<div class="bub me">'+esc(s.text).replace(/\n/g, '<br>')+msgImgHtml(s)+'</div>'
+        + '<div class="bub me">'+esc(s.text).replace(/\n/g, '<br>')+msgImgHtml(s)+'</div>'+(s.bk ? msgBkHtml(s.bk) : '')
         + '<div class="mia">'+bkB(s)+'</div><div class="mto2">'+(s.to || []).map(t => { const z = MSG_ST[t.st] || ['', t.st];
             return '<span class="mts '+esc(t.st)+'" title="'+esc(t.read ? '確認 '+msgT(t.read) : t.dlv ? '届いた '+msgT(t.dlv) : '')+'">'+z[0]+' '+esc(t.name)+' — '+z[1]+(t.st==='read' && t.read ? ' '+esc(msgT(t.read)) : '')+'</span>'; }).join('')+'</div></div>').join('')
       : '<div class="muted" style="padding:12px">送った メッセージは ありません</div>';
@@ -5082,7 +5143,7 @@ function msgColor(c){
   if(c){ try{ localStorage.setItem('b6.msgColor', c); }catch(e){} document.documentElement.style.setProperty('--mc', c); return c; }
   let v = ''; try{ v = localStorage.getItem('b6.msgColor') || ''; }catch(e){} return /^#[0-9a-f]{6}$/i.test(v) ? v : '#339af0';
 }
-const MSG_DESIGNS = [['bubble', '吹き出し'], ['simple', 'シンプル'], ['pop', 'ポップ']];
+const MSG_DESIGNS = [['bubble', '吹き出し'], ['cloud', 'くも'], ['chat', 'チャット'], ['sticky', '付箋'], ['letter', '手紙'], ['simple', 'シンプル'], ['pop', 'ポップ']];   /* 増やした (ユーザー 2026-12-03) */
 function msgDesign(d){
   if(d){ try{ localStorage.setItem('b6.msgDesign', d); }catch(e){} document.documentElement.dataset.msgd = d; return d; }
   let v = ''; try{ v = localStorage.getItem('b6.msgDesign') || ''; }catch(e){} return MSG_DESIGNS.some(x => x[0]===v) ? v : 'bubble';
