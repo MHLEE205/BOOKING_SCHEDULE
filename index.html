@@ -220,6 +220,45 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-pres{display:inline-flex;align-items:center;margin-right:8px}
 .b6-pres .pv{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;margin-left:-3px;border:2px solid var(--surface);box-shadow:0 0 0 1.5px var(--pc);background:var(--pc);overflow:hidden;cursor:default}
 .b6-pres .pv:first-child{margin-left:0}
+.b6-pres .pv.to{cursor:pointer}.b6-pres .pv.to:hover{transform:scale(1.12)}
+/* メッセージ (ユーザー 2026-12-03) */
+.b6-msgb{position:relative;margin-right:8px;background:none;border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:15px;line-height:1;padding:4px 8px;cursor:pointer}
+.b6-msgb .n,.b6-ml .mtabs .n{display:inline-block;min-width:16px;padding:0 4px;margin-left:3px;border-radius:8px;background:var(--danger);color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center}
+.b6-msgb .n{position:absolute;top:-7px;right:-8px}
+#b6-msgs{position:fixed;inset:0;z-index:9800;background:rgba(0,0,0,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;overflow:auto;padding:20px}
+.b6-mcard{width:min(480px,92vw);background:var(--surface);color:var(--text);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.35);padding:14px 16px;animation:b6pop .18s ease-out}
+@keyframes b6pop{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
+.b6-mcard .mh,.b6-ml .mih{display:flex;align-items:center;gap:8px;font-size:13px}
+.b6-mcard .mh .muted{margin-left:auto;font-size:11px}
+.b6-mcard .pv,.b6-mc .pv{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;background:var(--pc);flex:none}
+.b6-mc .pv{width:20px;height:20px;font-size:9.5px;margin-right:3px;vertical-align:middle}
+.b6-mcard .bub,.b6-ml .bub{position:relative;margin:12px 0 10px 6px;background:color-mix(in srgb,var(--accent) 13%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 30%,transparent);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.55;word-break:break-word}
+.b6-mcard .bub::before,.b6-ml .bub::before{content:'';position:absolute;left:16px;top:-9px;border:9px solid transparent;border-top:0;border-bottom-color:color-mix(in srgb,var(--accent) 30%,transparent)}
+.b6-mcard .bub::after,.b6-ml .bub::after{content:'';position:absolute;left:17px;top:-7px;border:8px solid transparent;border-top:0;border-bottom-color:color-mix(in srgb,var(--accent) 13%,var(--surface))}
+.b6-ml .bub.me{background:color-mix(in srgb,#16a34a 11%,var(--surface));border-color:color-mix(in srgb,#16a34a 30%,transparent)}
+.b6-ml .bub.me::before{border-bottom-color:color-mix(in srgb,#16a34a 30%,transparent)}.b6-ml .bub.me::after{border-bottom-color:color-mix(in srgb,#16a34a 11%,var(--surface))}
+.b6-ml .bub{font-size:13px;margin:8px 0 6px 4px}
+.b6-mcard .mpics,.b6-ml .mpics{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.b6-mcard .mpics img,.b6-ml .mpics img{max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--border);cursor:zoom-in;background:#fff}
+.b6-ml .mpics img{max-height:140px}
+.b6-mcard .mf{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.b6-mcard .mall,.b6-ml .mall{font-size:10.5px;padding:1px 6px;border-radius:8px;background:color-mix(in srgb,#f59f00 20%,transparent);color:#b45309}
+.b6-mc .mto{display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:8px}.b6-mc .mto label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-size:12.5px}
+.b6-mc .mto label.mall2{font-weight:700}
+.b6-mc .mtx{width:100%;box-sizing:border-box;font-size:13.5px;resize:vertical}
+.b6-mc .mimgs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.b6-mc .mimgs:empty{display:none}
+.b6-mc .mim{position:relative}.b6-mc .mim img{height:80px;border-radius:6px;border:1px solid var(--border)}
+.b6-mc .mim button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:0;background:var(--danger);color:#fff;font-size:11px;cursor:pointer;padding:0}
+.b6-mc .mbk{display:block;margin-top:6px;font-size:12px;cursor:pointer}
+.b6-ml{min-width:min(560px,90vw)}
+.b6-ml .mtabs{display:flex;gap:4px;margin-bottom:8px;border-bottom:1px solid var(--border)}
+.b6-ml .mtabs button{background:none;border:0;border-bottom:2px solid transparent;padding:6px 12px;cursor:pointer;color:var(--text2);font:inherit}
+.b6-ml .mtabs button.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:700}
+.b6-ml .mi{padding:8px 4px;border-bottom:1px solid var(--border)}.b6-ml .mi.un{background:color-mix(in srgb,var(--danger) 5%,transparent)}
+.b6-ml .mst{margin-left:auto;font-size:11.5px;color:var(--text2)}
+.b6-ml .mia{display:flex;gap:6px;justify-content:flex-end}
+.b6-ml .mto2{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px;font-size:11.5px}
+.b6-ml .mts.read{color:#16a34a;font-weight:700}.b6-ml .mts.dlv{color:#b45309}.b6-ml .mts.gone{color:var(--danger)}.b6-ml .mts.wait{color:var(--text3)}
 .b6-pres .pv img{width:100%;height:100%;object-fit:cover}
 .b6-pres .pv.more{background:var(--surface2);color:var(--text2);box-shadow:0 0 0 1.5px var(--border)}
 /* 自由に動かす・大きさを変える (ユーザー 2026-11-27): 見出しを ドラッグ → 浮かぶ窓。右下の角で 大きさ。⇥ で 右の枠に戻す */
@@ -992,7 +1031,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.68', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.69', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -4649,7 +4688,8 @@ function presRender(list){
   list = list.slice().sort((a, b) => (a.email===me ? -1 : b.email===me ? 1 : 0) || a.name.localeCompare(b.name));
   const MAX = 6, shown = list.slice(0, MAX);
   el.title = '今 開いている人 '+list.length+' 人\n'+list.map(u => u.name+(u.email===me ? '（自分）' : '')).join('\n');
-  el.innerHTML = shown.map(u => '<span class="pv" style="--pc:'+presColor(u.email || u.name)+'" title="'+esc(u.name)+(u.email===me ? '（自分）' : '')+'">'
+  if(!el._msg){ el._msg = true; el.addEventListener('click', ev => { const v = ev.target.closest('.pv[data-em]'); if(v) msgCompose(v.dataset.em); else if(ev.target.closest('.pv.more')) msgCompose(''); }); }
+  el.innerHTML = shown.map(u => '<span class="pv'+(u.email===me ? '' : ' to')+'"'+(u.email===me ? '' : ' data-em="'+esc(u.email)+'"')+' style="--pc:'+presColor(u.email || u.name)+'" title="'+esc(u.name)+(u.email===me ? '（自分）' : ' — クリックで メッセージ')+'">'
       + (S.presPh && S.presPh.get(u.id) ? '<img src="'+S.presPh.get(u.id)+'" alt="">' : esc(presInit(u.name)))+'</span>').join('')
     + (list.length > MAX ? '<span class="pv more">+'+(list.length - MAX)+'</span>' : '');
 }
@@ -4676,15 +4716,266 @@ async function presRead(){
     });
     const me = userEmail().toLowerCase(); if(me && !seen.has(me)) seen.set(me, {id:'', email:me, name:myName() || me});
     const list = Array.from(seen.values());
+    S.presList = list;
     presRender(list);
     await Promise.all(list.map(presPhoto)); presRender(list);
   }catch(e){}
 }
 function presStart(){
-  if(CFG.DEMO){ presRender([{email:userEmail(), name:'デモユーザー'}, {email:'a@example.invalid', name:'Taro Sample'}, {email:'b@example.invalid', name:'Hanako Test'}]); return; }
+  if(CFG.DEMO){ S.presList = [{email:userEmail(), name:'デモユーザー'}, {email:'a@example.invalid', name:'Taro Sample'}, {email:'b@example.invalid', name:'Hanako Test'}]; presRender(S.presList); return; }
   presBeat().then(presRead);
   setInterval(presBeat, 60e3); setInterval(presRead, 30e3);
   document.addEventListener('visibilitychange', () => { if(!document.hidden){ presBeat(); presRead(); } });
+}
+/* ══════════ メッセージ (ユーザー 2026-12-03) ══════════
+   今 B-06 を開いている人 (右上の丸) にだけ送れる。1 人・何人か・全員。ブッキングを付けると 押して そのブッキングへ。画像は 貼り付け (Ctrl+V)。
+   SharePoint B-06_MEMO/msg/<受け取る人>/ に置く:
+     <id>.json     受け取った メッセージ (dlv = 届いた時刻・read = 受信確認の時刻)
+     s_<id>.json   自分が送った メッセージ (to[].st = wait 送信中 / dlv 未確認 / read 確認済み / gone 届かなかった)
+     r_<id>_<人>_<dlv|read>.json  相手からの 知らせ → 送った人の s_ を書き換えて 消す
+   画像は msg/img/<id>_<n>.<ext> (送った人の s_ が 1 週間で消える時に 一緒に消す)
+   受け取る側は 5 秒ごと (画面を見ていない時は 30 秒) に 自分のフォルダを見る。
+   75 秒たっても 届かない (相手が B-06 を閉じた) → 相手のフォルダから消して (捨てる) 送った人に「届きませんでした」。
+   受け取った人は 画面の真ん中の 吹き出しの カードで「受信確認」を押すまで 消えない。1 週間で 消える (受信も送信も) */
+const MSG_KEEP = 7*864e5, MSG_WAIT = 75e3, MSG_STALE = 120e3, MSG_IMG_MAX = 4;
+const msgKey = e => str(e).toLowerCase().replace(/[^a-z0-9._-]/g, '_');
+const msgDir = e => 'msg/'+msgKey(e);
+const msgT = iso => { const d = new Date(iso); return isNaN(d) ? '' : (d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2, '0')+':'+String(d.getMinutes()).padStart(2, '0'); };
+const MSG_ST = {wait:['⏳', '送信中'], dlv:['📨', '未確認'], read:['✔', '確認済み'], gone:['✖', '届かなかった']};
+function msgS(){ return S.msg || (S.msg = {box:new Map(), sent:new Map(), seen:new Map(), cards:new Set()}); }
+function msgLive(){ const me = userEmail().toLowerCase(); return (S.presList || []).filter(u => u.email && u.email!==me); }
+async function msgFiles(dir){
+  const r = await SpMemo._f(GRAPH+'drives/'+LEENAI.SP.DRIVE_ID+'/root:/'+spPath(dir)+':/children?$select=name,lastModifiedDateTime&$top=999');
+  if(r.status===404) return [];
+  if(!r.ok) throw new Error('msg '+r.status);
+  return (await r.json()).value || [];
+}
+async function msgPoll(){
+  const M = msgS(); if(M.busy) return; M.busy = true;
+  try{
+    const me = userEmail(); if(!me) return;
+    const dir = msgDir(me), now = Date.now();
+    let files; try{ files = await msgFiles(dir); }catch(e){ return; }
+    for(const f of files){
+      const nm = f.name; if(M.seen.get(nm)===f.lastModifiedDateTime || !/\.json$/.test(nm)) continue;
+      let doc = null; try{ doc = (await SpMemo.get(dir+'/'+nm)).doc; }catch(e){ continue; }
+      M.seen.set(nm, f.lastModifiedDateTime);
+      if(!doc) continue;
+      const p = dir+'/'+nm, age = now - Date.parse(doc.at);
+      if(doc.type==='rcpt'){ await msgRcpt(doc); SpMemo.del(p).catch(() => {}); continue; }
+      if(!(age <= MSG_KEEP)){
+        if(doc.type==='sent') (doc.imgs || []).forEach(x => SpMemo.del(x).catch(() => {}));
+        SpMemo.del(p).catch(() => {}); M.box.delete(doc.id); M.sent.delete(doc.id); continue; }
+      if(doc.type==='sent'){ M.sent.set(doc.id, doc); continue; }
+      if(doc.type!=='msg') continue;
+      if(!doc.dlv){
+        if(age > MSG_STALE){ SpMemo.del(p).catch(() => {}); continue; }   /* 届かなかった = 捨てる (送った人には 知らせ済み) */
+        doc.dlv = new Date().toISOString();
+        try{ await SpMemo.put(p, doc); }catch(e){}
+        msgRcptSend(doc, 'dlv');
+      }
+      M.box.set(doc.id, doc);
+      if(!doc.read) msgCard(doc);
+    }
+    await msgWaitCheck();
+    msgBadge(); msgListPaint();
+  }finally{ M.busy = false; }
+}
+function msgLoop(){ clearTimeout(S.msgT); S.msgT = setTimeout(async () => { try{ await msgPoll(); }catch(e){} msgLoop(); }, document.hidden ? 30e3 : 5e3); }
+/* 相手への 知らせ (届いた・確認した) */
+function msgRcptSend(doc, kind){
+  const me = userEmail();
+  SpMemo.put(msgDir(doc.from)+'/r_'+doc.id+'_'+msgKey(me)+'_'+kind+'.json', {type:'rcpt', kind:kind, id:doc.id, by:me.toLowerCase(), byName:myName() || me, at:new Date().toISOString(), t:str(doc.text).slice(0, 40)}).catch(() => {});
+}
+async function msgSentSave(sd){ msgS().sent.set(sd.id, sd); try{ await SpMemo.put(msgDir(userEmail())+'/s_'+sd.id+'.json', sd); }catch(e){} }
+async function msgRcpt(r){
+  const M = msgS();
+  let sd = M.sent.get(r.id);
+  if(!sd){ try{ sd = (await SpMemo.get(msgDir(userEmail())+'/s_'+r.id+'.json')).doc; }catch(e){} }
+  if(r.kind==='read') toast('✔ '+r.byName+' さんが 確認しました —「'+(r.t || '画像')+'」', 'ok');
+  if(!sd) return;
+  const t = (sd.to || []).find(x => x.email===r.by); if(!t) return;
+  if(r.kind==='read'){ t.st = 'read'; t.read = r.at; } else if(t.st==='wait' || t.st==='gone'){ t.st = 'dlv'; t.dlv = r.at; }
+  await msgSentSave(sd); msgListPaint();
+}
+/* 75 秒 届かない → 相手のフォルダから消して 送った人に知らせる */
+async function msgWaitCheck(){
+  const now = Date.now();
+  for(const sd of Array.from(msgS().sent.values())){
+    const late = (sd.to || []).filter(t => t.st==='wait' && now - Date.parse(sd.at) > MSG_WAIT); if(!late.length) continue;
+    for(const t of late){ t.st = 'gone'; SpMemo.del(msgDir(t.email)+'/'+sd.id+'.json').catch(() => {}); }
+    await msgSentSave(sd);
+    toast('✖ メッセージが 届きませんでした（B-06 を閉じたようです）— '+late.map(t => t.name).join('・')+'「'+(str(sd.text).slice(0, 30) || '画像')+'」', 'danger');
+  }
+}
+/* 画像を 小さく (長い辺 1600px まで・JPEG) */
+async function msgShrink(file){
+  try{
+    const bm = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bm.width, bm.height));
+    if(k===1 && file.size < 600e3) return file;
+    const cv = document.createElement('canvas'); cv.width = Math.round(bm.width*k); cv.height = Math.round(bm.height*k);
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(bm, 0, 0, cv.width, cv.height);
+    return await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.88));
+  }catch(e){ return file; }
+}
+async function msgSend(tos, text, bk, all, files){
+  const me = userEmail();
+  if(CFG.DEMO){ toast('デモ — メッセージは送りません', 'info'); return; }
+  const id = Date.now().toString(36)+Math.random().toString(36).slice(2, 6), at = new Date().toISOString();
+  const imgs = [];
+  if(files && files.length){
+    LEENAI.loading.show('画像を保存中…');
+    try{ for(let i = 0; i < files.length; i++){ const b = await msgShrink(files[i]), ext = ({'image/jpeg':'jpg', 'image/gif':'gif', 'image/webp':'webp'})[b.type] || 'png';
+        const p = 'msg/img/'+id+'_'+i+'.'+ext; await SpMemo.putImg(p, b); imgs.push(p); } }
+    catch(e){ toast('画像を保存できません: '+String(e.message || e).slice(0, 100), 'danger'); return; }
+    finally{ LEENAI.loading.hide(); }
+  }
+  const doc = {type:'msg', id:id, from:me.toLowerCase(), fromName:myName() || me, to:tos.map(u => u.email), all:!!all, text:text, imgs:imgs, bk:bk ? {k:bk.bookkey, l:bkLabel(bk)} : null, at:at};
+  const res = await Promise.allSettled(tos.map(u => SpMemo.put(msgDir(u.email)+'/'+id+'.json', doc)));
+  const sd = {type:'sent', id:id, all:!!all, text:text, imgs:imgs, bk:doc.bk, at:at, to:tos.map((u, i) => ({email:u.email, name:u.name, st:res[i].status==='fulfilled' ? 'wait' : 'gone'}))};
+  await msgSentSave(sd);
+  const bad = sd.to.filter(t => t.st==='gone');
+  toast(bad.length ? '送れなかった人: '+bad.map(t => t.name).join('・') : '✉ 送りました（'+tos.length+' 人）— 確認したかは ✉ の「送信」で', bad.length ? 'danger' : 'ok');
+  msgListPaint();
+}
+function msgCompose(toEmail){
+  const live = msgLive();
+  if(!live.length){ toast('今 B-06 を開いている人が いません（開いている人にだけ 送れます）', 'warn'); return; }
+  const bk = S.selBk && S.bk.get(S.selBk), files = [];
+  const h = '<div class="b6-mc">'
+    + '<div class="mto"><label class="mall2"><input type="checkbox" data-all="1"> 全員（'+live.length+' 人）</label>'
+    + live.map(u => '<label><input type="checkbox" data-em="'+esc(u.email)+'"'+(u.email===toEmail ? ' checked' : '')+'> <span class="pv" style="--pc:'+presColor(u.email || u.name)+'">'+esc(presInit(u.name))+'</span>'+esc(u.name)+'</label>').join('')+'</div>'
+    + '<textarea class="b6-in mtx" rows="4" placeholder="メッセージ（画像・キャプチャは Ctrl+V で 貼り付け・Ctrl+Enter で 送る）"></textarea>'
+    + '<div class="mimgs"></div>'
+    + (bk ? '<label class="mbk"><input type="checkbox" id="msg-bk" checked> 📦 ブッキング「'+esc(bkLabel(bk))+'」を付ける（押すと そのブッキングへ）</label>' : '<div class="muted" style="font-size:11px">ブッキングを付けるには 先に 表の No. を押して 選んでから ✉</div>')
+    + '<div class="muted" style="font-size:11px;margin-top:4px">今 B-06 を開いている人にだけ 送れます・届くまで 数秒・1 週間で 消えます</div></div>';
+  let bg = null;
+  const close = () => { if(bg) bg.remove(); };
+  const send = async () => {
+    const tx = bg.querySelector('.mtx').value.trim();
+    const ems = $$('input[data-em]', bg).filter(x => x.checked).map(x => x.dataset.em);
+    if(!ems.length){ toast('送る人を 選んでください', 'warn'); return; }
+    if(!tx && !files.length){ toast('メッセージを 入れてください', 'warn'); return; }
+    /* 送る直前に もう一度: 開いている人だけ */
+    const now = msgLive(), tos = now.filter(u => ems.includes(u.email)), off = ems.filter(e => !tos.some(u => u.email===e));
+    if(!tos.length){ toast('選んだ人は もう B-06 を閉じています — 送れません', 'danger'); return; }
+    if(off.length) toast('B-06 を閉じた人には 送りません: '+off.join('・'), 'warn');
+    const all = !!(bg.querySelector('input[data-all]') || {}).checked, bc = bg.querySelector('#msg-bk');
+    close(); await msgSend(tos, tx, bc && bc.checked ? bk : null, all, files);
+  };
+  modal('✉ メッセージを送る', h, [{label:'キャンセル', fn:c => c()}, {label:'✉ 送る', pri:true, fn:() => send()}], false, true);
+  bg = Array.from(document.querySelectorAll('.b6-modal-bg')).pop();
+  const ta = bg.querySelector('.mtx'), box = bg.querySelector('.mimgs');
+  const paint = () => { box.innerHTML = files.map((f, i) => '<span class="mim"><img src="'+URL.createObjectURL(f)+'" alt=""><button data-rm="'+i+'" title="外す">✕</button></span>').join(''); };
+  const addF = list => { let n = 0; Array.from(list || []).forEach(f => { if(f && /^image\//.test(f.type) && files.length < MSG_IMG_MAX){ files.push(f); n++; } }); if(n) paint(); return n; };
+  bg.addEventListener('change', ev => {
+    if(ev.target.dataset.all){ $$('input[data-em]', bg).forEach(x => { x.checked = ev.target.checked; }); }
+    else if(ev.target.dataset.em){ const a = bg.querySelector('input[data-all]'); a.checked = $$('input[data-em]', bg).every(x => x.checked); }
+  });
+  bg.addEventListener('click', ev => { const r = ev.target.closest('[data-rm]'); if(r){ files.splice(+r.dataset.rm, 1); paint(); } });
+  /* キャプチャ・画像を 貼り付け (Ctrl+V)・ドラッグでも */
+  bg.addEventListener('paste', ev => { const fs = Array.from((ev.clipboardData && ev.clipboardData.files) || []); if(fs.length && addF(fs)) ev.preventDefault(); });
+  bg.addEventListener('dragover', ev => ev.preventDefault());
+  bg.addEventListener('drop', ev => { ev.preventDefault(); addF(ev.dataTransfer && ev.dataTransfer.files); });
+  ta.focus();
+  ta.addEventListener('keydown', ev => { if(ev.key==='Enter' && (ev.ctrlKey || ev.metaKey)){ ev.preventDefault(); send(); } });
+}
+const msgImgHtml = d => (d.imgs && d.imgs.length) ? '<div class="mpics">'+d.imgs.map(p => '<img data-msp="'+esc(p)+'" alt="（画像）" title="クリックで 大きく">').join('')+'</div>' : '';
+function msgImgLoad(el){
+  $$('img[data-msp]', el).forEach(im => { if(im.src) return; SpMemo.imgUrl(im.dataset.msp).then(u => { im.src = u; }).catch(() => { im.alt = '（画像を読めません）'; }); });
+}
+function msgImgBig(ev){ const im = ev.target.closest('img[data-msp]'); if(!im || !im.src) return false; window.open(im.src, '_blank'); return true; }
+/* 受け取った メッセージ = 画面の真ん中に 吹き出しの カード。「受信確認」を押すまで 消えない */
+function msgCard(doc){
+  const M = msgS(); if(M.cards.has(doc.id)) return; M.cards.add(doc.id);
+  let wrap = document.getElementById('b6-msgs');
+  if(!wrap){ wrap = document.createElement('div'); wrap.id = 'b6-msgs'; document.body.appendChild(wrap); }
+  const c = document.createElement('div'); c.className = 'b6-mcard'; c._id = doc.id;
+  c.innerHTML = '<div class="mh"><span class="pv" style="--pc:'+presColor(doc.from)+'">'+esc(presInit(doc.fromName))+'</span><b>'+esc(doc.fromName)+'</b>'
+      + (doc.all ? '<span class="mall">全員へ</span>' : '')+'<span class="muted">'+esc(msgT(doc.at))+'</span></div>'
+    + '<div class="bub">'+esc(doc.text).replace(/\n/g, '<br>')+msgImgHtml(doc)+'</div>'
+    + '<div class="mf">'+(doc.bk ? '<button class="b6-btn" data-go="1">📦 '+esc(doc.bk.l)+' へ（受信確認）</button>' : '')
+    + '<button class="b6-btn" data-rp="1">↩ 返信（受信確認）</button><button class="b6-btn pri" data-ok="1">✔ 受信確認</button></div>';
+  c.addEventListener('click', async ev => {
+    if(msgImgBig(ev)) return;
+    const bt = ev.target.closest('button'); if(!bt) return;
+    await msgRead(doc); msgCardDrop(doc.id);
+    if(bt.dataset.go) msgGoBk(doc.bk.k);
+    if(bt.dataset.rp) msgCompose(doc.from);
+  });
+  wrap.appendChild(c); msgImgLoad(c);
+  try{ c.querySelector('[data-ok]').focus(); }catch(e){}
+}
+function msgCardDrop(id){
+  const M = msgS(); M.cards.delete(id);
+  const wrap = document.getElementById('b6-msgs'); if(!wrap) return;
+  Array.from(wrap.children).forEach(c => { if(c._id===id) c.remove(); });
+  if(!M.cards.size) wrap.remove();
+}
+async function msgRead(doc){
+  if(doc.read) return;
+  doc.read = new Date().toISOString();
+  try{ await SpMemo.put(msgDir(userEmail())+'/'+doc.id+'.json', doc); }catch(e){}
+  msgRcptSend(doc, 'read'); msgBadge(); msgListPaint();
+}
+function msgGoBk(k){
+  const b = S.bk.get(k); if(!b){ toast('ブッキングが 見つかりません（削除された?）', 'warn'); return; }
+  S.hl = k; renderBoard();
+  const tr = document.querySelector('#b6-board tr[data-k="'+CSS.escape(k)+'"]');
+  if(tr) tr.scrollIntoView({block:'center'}); else toast('「'+bkLabel(b)+'」は 今の 絞り込み・タブでは 表示されていません', 'warn');
+  setTimeout(() => { if(S.hl===k){ S.hl = null; renderBoard(); } }, 4000);
+}
+/* ✉ ボタン (右上の丸の右): 未確認の数。押すと 受信・送信 の一覧 (1 週間) */
+function msgBadge(){
+  const host = document.querySelector('.ln-header .ln-hdr-right'); if(!host) return;
+  let bt = document.getElementById('b6-msgb');
+  if(!bt){ bt = document.createElement('button'); bt.id = 'b6-msgb'; bt.className = 'b6-msgb'; bt.title = 'メッセージ（受信・送信 — 1 週間）';
+    const pr = document.getElementById('b6-pres'); host.insertBefore(bt, pr ? pr.nextSibling : host.firstChild);
+    bt.addEventListener('click', () => msgList()); }
+  const n = Array.from(msgS().box.values()).filter(d => !d.read).length;
+  bt.innerHTML = '✉'+(n ? '<span class="n">'+n+'</span>' : '');
+}
+function msgList(){
+  S.msgTab = S.msgTab || 'in';
+  modal('✉ メッセージ（1 週間）', '<div class="b6-ml"></div>', [{label:'閉じる', fn:c => c()}, {label:'✉ 新しいメッセージ', pri:true, fn:c => { c(); msgCompose(''); }}], true);
+  const el = S.msgListEl = Array.from(document.querySelectorAll('.b6-ml')).pop();
+  const shut = () => { const bg = el.closest('.b6-modal-bg'); if(bg) bg.remove(); };
+  el.addEventListener('click', ev => {
+    if(msgImgBig(ev)) return;
+    const t = ev.target.closest('[data-tab]'); if(t){ S.msgTab = t.dataset.tab; msgListPaint(); return; }
+    const g = ev.target.closest('[data-go]'); if(g){ shut(); msgGoBk(g.dataset.go); return; }
+    const r = ev.target.closest('[data-rp]'); if(r){ shut(); msgCompose(r.dataset.rp); return; }
+    const o = ev.target.closest('[data-ok]'); if(o){ const d = msgS().box.get(o.dataset.ok); if(d){ msgRead(d); msgCardDrop(d.id); } }
+  });
+  msgListPaint();
+}
+function msgListPaint(){
+  const el = S.msgListEl; if(!el || !el.isConnected) return;
+  const M = msgS(), tab = S.msgTab || 'in';
+  const box = Array.from(M.box.values()).sort((a, b) => str(b.at).localeCompare(str(a.at)));
+  const sent = Array.from(M.sent.values()).sort((a, b) => str(b.at).localeCompare(str(a.at)));
+  const nUn = box.filter(d => !d.read).length;
+  let h = '<div class="mtabs"><button data-tab="in" class="'+(tab==='in' ? 'on' : '')+'">受信 '+box.length+(nUn ? ' <span class="n">'+nUn+'</span>' : '')+'</button><button data-tab="out" class="'+(tab==='out' ? 'on' : '')+'">送信 '+sent.length+'</button></div>';
+  const bkB = x => x.bk ? '<button class="b6-btn sm" data-go="'+esc(x.bk.k)+'">📦 '+esc(x.bk.l)+'</button>' : '';
+  if(tab==='in'){
+    h += box.length ? box.map(d => '<div class="mi'+(d.read ? '' : ' un')+'"><div class="mih"><b>'+esc(d.fromName)+'</b>'+(d.all ? ' <span class="mall">全員へ</span>' : '')+' <span class="muted">'+esc(msgT(d.at))+'</span>'
+        + '<span class="mst">'+(d.read ? '✔ 確認 '+esc(msgT(d.read)) : '<button class="b6-btn sm pri" data-ok="'+esc(d.id)+'">✔ 受信確認</button>')+'</span></div>'
+        + '<div class="bub">'+esc(d.text).replace(/\n/g, '<br>')+msgImgHtml(d)+'</div><div class="mia">'+bkB(d)+'<button class="b6-btn sm" data-rp="'+esc(d.from)+'">↩ 返信</button></div></div>').join('')
+      : '<div class="muted" style="padding:12px">受け取った メッセージは ありません</div>';
+  } else {
+    h += sent.length ? sent.map(s => '<div class="mi"><div class="mih"><b>→ '+(s.all ? '全員' : esc((s.to || []).map(t => t.name).join('・')))+'</b> <span class="muted">'+esc(msgT(s.at))+'</span></div>'
+        + '<div class="bub me">'+esc(s.text).replace(/\n/g, '<br>')+msgImgHtml(s)+'</div>'
+        + '<div class="mia">'+bkB(s)+'</div><div class="mto2">'+(s.to || []).map(t => { const z = MSG_ST[t.st] || ['', t.st];
+            return '<span class="mts '+esc(t.st)+'" title="'+esc(t.read ? '確認 '+msgT(t.read) : t.dlv ? '届いた '+msgT(t.dlv) : '')+'">'+z[0]+' '+esc(t.name)+' — '+z[1]+(t.st==='read' && t.read ? ' '+esc(msgT(t.read)) : '')+'</span>'; }).join('')+'</div></div>').join('')
+      : '<div class="muted" style="padding:12px">送った メッセージは ありません</div>';
+  }
+  el.innerHTML = h; msgImgLoad(el);
+}
+function msgStart(){
+  msgBadge();
+  if(CFG.DEMO) return;
+  msgPoll().catch(() => {}).then(msgLoop);
+  document.addEventListener('visibilitychange', () => { if(!document.hidden){ msgPoll().catch(() => {}); msgLoop(); } });
 }
 /* デモ用 (メモリ) */
 function makeMemMemo(){
@@ -10271,7 +10562,7 @@ async function startTool(){
   if(S.hasCpk) cpkLoadNames();
   await loadBoard();
   await restoreMemo();
-  presStart();
+  presStart(); msgStart();
   /* COMPASS の一覧・明細を裏で先読み (権限がなければ何もしない) */
   setTimeout(() => compassWarm(), 4000);
   /* 毎日 18:00 以降 1 回 エクセルを SharePoint にバックアップ */
@@ -10312,7 +10603,7 @@ function startDemo(){
   });
   initUI();
   restorePrefs().then(loadBoard).then(fillDatalists).then(restoreMemo).then(applyStaffPin);
-  presStart();
+  presStart(); msgStart();
 }
 
 if(CFG.DEMO){
