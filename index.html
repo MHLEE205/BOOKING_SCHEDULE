@@ -288,6 +288,18 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-mcm .b6-mc .mbub::before{content:'';position:absolute;right:34px;bottom:-12px;border-style:solid;border-width:13px 16px 0 0;border-color:color-mix(in srgb,var(--mc) 35%,var(--border)) transparent transparent transparent}
 .b6-mcm .b6-mc .mbub::after{content:'';position:absolute;right:36.5px;bottom:-8.5px;border-style:solid;border-width:10px 12.5px 0 0;border-color:color-mix(in srgb,color-mix(in srgb,var(--mc) 22%,#fff) 35%,var(--surface)) transparent transparent transparent}
 .b6-mcm .b6-mc .mbub .mtx{display:block}
+.b6-modal.b6-mcm.b6-mcl{max-width:660px}
+.b6-mcl .b6-ml{min-width:0}
+.b6-mcl .b6-ml .mtabs{border-bottom:0;gap:6px;margin-bottom:10px}
+.b6-mcl .b6-ml .mtabs button{border:1.5px solid var(--border);border-radius:999px;padding:5px 16px;background:var(--surface);color:var(--text2)}
+.b6-mcl .b6-ml .mtabs button:hover{border-color:color-mix(in srgb,var(--mc) 65%,#fff)}
+.b6-mcl .b6-ml .mtabs button.on{border-color:var(--mc);background:color-mix(in srgb,var(--mc) 13%,var(--surface));color:color-mix(in srgb,var(--mc) 65%,#000)}
+.b6-mcl .b6-ml .mi{border:1.5px solid var(--border);border-radius:18px;padding:10px 14px;margin-bottom:10px;background:var(--surface)}
+.b6-mcl .b6-ml .mi.un{border-color:color-mix(in srgb,var(--mc) 55%,var(--border));background:color-mix(in srgb,var(--mc) 6%,var(--surface))}
+.b6-mcl .b6-ml .bub{border-radius:16px}
+.b6-mcl .b6-ml .b6-btn{border-radius:999px}
+.b6-mcl .b6-ml .b6-btn.pri{background:color-mix(in srgb,var(--mc) 85%,#fff);border-color:transparent;color:#fff}
+.b6-mcl .b6-ml>.muted{text-align:center;padding:26px 12px!important;border:1.5px dashed var(--border);border-radius:18px}
 .b6-mc .mcol{display:flex;align-items:center;gap:5px;margin-top:8px;font-size:12px}
 .b6-mc .mcol button{width:18px;height:18px;border-radius:50%;border:2px solid var(--surface);background:var(--c);box-shadow:0 0 0 1px var(--border);cursor:pointer;padding:0}
 .b6-mc .mcol button:hover{transform:scale(1.15)}.b6-mc .mcol button.on{box-shadow:0 0 0 2px var(--c)}
@@ -1066,7 +1078,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.73', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.74', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -4977,8 +4989,9 @@ function msgBadge(){
 }
 function msgList(){
   S.msgTab = S.msgTab || 'in';
-  modal('✉ メッセージ（1 週間）', '<div class="b6-ml"></div>', [{label:'閉じる', fn:c => c()}, {label:'✉ 新しいメッセージ', pri:true, fn:c => { c(); msgCompose(''); }}], true);
+  modal('💬 メッセージ（1 週間）', '<div class="b6-ml"></div>', [{label:'閉じる', fn:c => c()}, {label:'🕊 新しいメッセージ', pri:true, fn:c => { c(); msgCompose(''); }}], true);
   const el = S.msgListEl = Array.from(document.querySelectorAll('.b6-ml')).pop();
+  el.closest('.b6-modal').classList.add('b6-mcm', 'b6-mcl');   /* 送る窓と 同じ 吹き出しの見た目 (ユーザー 2026-12-03) */
   const shut = () => { const bg = el.closest('.b6-modal-bg'); if(bg) bg.remove(); };
   el.addEventListener('click', ev => {
     if(msgImgBig(ev)) return;
