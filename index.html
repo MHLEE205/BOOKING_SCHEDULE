@@ -19,6 +19,10 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-reload-btn{margin-left:auto;align-self:center;padding:4px 14px;border-radius:999px;border:1px solid #16a34a;background:#16a34a;color:#fff;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 1px 4px color-mix(in srgb,#16a34a 40%,transparent)}
 .b6-reload-btn:hover{background:#15803d;border-color:#15803d}
 .b6-info-btn:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.b6-rb{width:30px;height:30px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:16px;line-height:1;margin-left:6px}
+.b6-reload-btn.b6-rb{margin-left:auto;font-size:18px}
+.b6-info-btn.b6-rb{border-color:var(--border);background:transparent;color:var(--text2);font-weight:400}
+.b6-info-btn.b6-rb:hover{border-color:var(--text3);background:var(--surface2);color:var(--text)}
 .b6-tab{background:none;border:1px solid transparent;border-bottom:none;color:var(--text2);padding:7px 14px;font:inherit;font-weight:600;cursor:pointer;border-radius:8px 8px 0 0}
 .b6-tab:hover{color:var(--text)}
 .b6-tab.on{background:var(--surface);border-color:var(--border);color:var(--accent);margin-bottom:-1px}
@@ -834,9 +838,10 @@ details.rp summary{cursor:pointer;font-size:12.5px}
       <button class="b6-tab on" data-tab="board"><span class="ic">📋</span>スケジュール表</button>
       <button class="b6-tab" data-tab="b05"><span class="ic">⇄</span>B-05連携確認</button>
       <button class="b6-tab" data-tab="io"><span class="ic">📥</span>取込 / <span class="ic">📤</span>出力</button>
-      <button class="b6-reload-btn" id="f-reload" title="今すぐ 最新のデータを読み直す">⟳ 更新</button>
-      <button class="b6-info-btn" id="b6-info" title="自動バックアップ・操作マニュアル">ℹ INFO</button>
-      <button class="b6-info-btn" id="b6-wdg" title="いつも 一番上に出る 小さな アイコン（押すと この画面に 戻る）">▣ ウィジェット</button><button class="b6-info-btn" id="b6-wdgm" title="ウィジェットの方式を 変える（PC・ブラウザ）" style="margin-left:2px;padding:4px 7px">▾</button>
+      <!-- 右上の 丸ボタン (アイコンだけ・Cowork 2026-12-07): 更新 → ウィジェット → INFO -->
+      <button class="b6-reload-btn b6-rb" id="f-reload" title="更新（今すぐ 最新のデータを読み直す）">⟳</button>
+      <button class="b6-info-btn b6-rb" id="b6-wdg" title="ウィジェット（いつも 一番上の 小さなアイコン）— 右クリックで 方式を変更">▣</button>
+      <button class="b6-info-btn b6-rb" id="b6-info" title="INFO（自動バックアップ・操作マニュアル）">ℹ</button>
     </div>
 
     <!-- ① スケジュール表 -->
@@ -1179,7 +1184,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.01', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.02', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5245,7 +5250,7 @@ function wdgBtn(choose){
   if(!choose && m==='pc'){ location.href = 'leenai-b06:fold'; return; }
   if(!choose && m==='pip'){ wdgOpen(); return; }
   const set = v => { try{ localStorage.setItem('b6.wdgMode', v); }catch(e){} };
-  modal('▣ ウィジェット', '<div style="line-height:1.7">どちらを 使いますか?（この PC で 覚えます・右の ▾ で 変更）</div>'
+  modal('▣ ウィジェット', '<div style="line-height:1.7">どちらを 使いますか?（この PC で 覚えます・▣ を 右クリックで 変更）</div>'
     + '<div style="margin-top:8px"><b>PCウィジェット</b>（要インストール）— Edge を たたんで、右下に いつも一番上の 小さなアイコン<br>'
     + '<span class="muted">インストールが まだの方は こちら: <a href="'+WDG_PG+'install.cmd" download>install.cmd</a>・<a href="'+WDG_PG+'README.md" target="_blank">説明</a></span></div>'
     + '<div style="margin-top:8px"><b>ブラウザ ウィジェット</b> — Edge は そのまま、小さな窓を 一番上に</div>',
@@ -10693,7 +10698,7 @@ function initUI(){
   /* タブ */
   $('#b6-info').addEventListener('click', openInfo);
   $('#b6-wdg').addEventListener('click', () => wdgBtn(false));
-  $('#b6-wdgm').addEventListener('click', () => wdgBtn(true));
+  $('#b6-wdg').addEventListener('contextmenu', ev => { ev.preventDefault(); wdgBtn(true); });
   $('#b6-tabs').addEventListener('click', ev => {
     const b = ev.target.closest('.b6-tab'); if(!b) return;
     $$('.b6-tab').forEach(x=>x.classList.toggle('on', x===b));
