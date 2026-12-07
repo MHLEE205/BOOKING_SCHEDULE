@@ -1,5 +1,5 @@
 ﻿# =====================================================================
-#  B-06 PCウィジェット  v1.5  (2026-12-07)
+#  B-06 PCウィジェット  v1.6  (2026-12-08)
 #  ✦ Powered by LEENAI Automation System
 #   v1.1: b06widget.vbs から 黒い窓なしで 起動
 #   v1.2: たたむのは 必ず 窓 1 つだけ (B-06 が 一時的に付ける title の 印 #<トークン> で 探す)
@@ -9,6 +9,7 @@
 #         --app で 開いた窓は 出てきた hwnd を 覚えて 優先。--app 窓は document.title が 窓に出ない → 印が 見つからなければ 前にある B-06 の窓
 #   v1.5: 起動を 速く — タスク スケジューラ (ログオン時・遅延なし) から 起動 / C# は DLL に キャッシュ (2 回目から コンパイルなし) /
 #         アイコンを 先に 出して 窓探しは その後。Edge を 必ず 優先 (パスの 引用符・引数を 外して 確認)。ログ widget.log (最近 200 行)
+#   v1.6: 色を 3 段階 — 窓なし = 灰色 / たたんである (最小化) = 濃い青 / 画面に 出ている = 薄い青 (IsIconic で 判定)
 #
 #  引数:
 #   leenai-b06:resident       … 常駐だけ (Windows の スタートアップ・install の後)
@@ -18,14 +19,17 @@
 # =====================================================================
 param([string]$Arg = '')
 
+# 色 (3 段階)
+$C_NONE = '#8A9099'   # B-06 の窓が ない
+$C_FOLD = '#2563EB'   # たたんである (最小化)
+$C_OPEN = '#519BF3'   # 画面に 出ている
+
 $ErrorActionPreference = 'Stop'
 $SIZE   = 60     # アイコンの大きさ (論理 px, 約 1.5cm)
 $MARGIN = 12     # 画面の端からの すき間
 $TITLE  = 'LEENAI B-06'
 $URL    = 'https://mhlee205.github.io/BOOKING_SCHEDULE/?b6app=1'   # b6app=1 → B-06 が「専用の窓」と分かる (右下の ページ内アイコンを 出さない)
 $URLT   = 'mhlee205.github.io/BOOKING_SCHEDULE'                   # --app 窓の title (Edge は URL を 出す)
-$BLUE   = '#2563EB'
-$GRAY   = '#8A9099'
 $DIR    = Join-Path $env:LOCALAPPDATA 'LEENAI\B06Widget'
 $POS    = Join-Path $DIR 'pos.json'
 $HWF    = Join-Path $DIR 'hwnd.txt'    # 最後に たたんだ 窓 (常駐の ウィジェットに 渡す)
@@ -33,7 +37,7 @@ $TOK    = if($Arg -match 'fold:([A-Za-z0-9]{4,16})'){ $Matches[1] } else { '' }
 $FOLD   = $Arg -match 'fold'
 $LOG    = Join-Path $DIR 'widget.log'
 $T0     = try { (Get-Process -Id $PID).StartTime } catch { Get-Date }   # powershell が 起動した 時刻
-$VER    = '1.5'
+$VER    = '1.6'
 
 # ログ (最近 200 行だけ 残す)。失敗しても 何もしない
 function Log([string]$m){
@@ -193,9 +197,10 @@ try {
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True"
         ShowInTaskbar="False" ResizeMode="NoResize" Width="$SIZE" Height="$SIZE"
         ToolTip="B-06 ブッキングスケジュール — クリックで開く・たたむ ✦ Powered by LEENAI Automation System">
-  <Border Name="bg" CornerRadius="12" Background="$GRAY" BorderBrush="#FFFFFF" BorderThickness="1.5" Cursor="Hand">
+  <Border Name="bg" CornerRadius="12" Background="$C_NONE" BorderBrush="#FFFFFF" BorderThickness="1.5" Cursor="Hand">
     <Border.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="1" Opacity="0.45"/></Border.Effect>
     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+      <StackPanel.Effect><DropShadowEffect BlurRadius="3" ShadowDepth="0.6" Opacity="0.35" Color="#0B2A5C"/></StackPanel.Effect>
       <TextBlock Text="B-06" Foreground="White" FontWeight="Bold" FontSize="$([math]::Round($SIZE*0.30))" HorizontalAlignment="Center" FontFamily="Segoe UI"/>
       <TextBlock Text="ブッキング" Foreground="White" FontSize="$([math]::Round($SIZE*0.13,1))" HorizontalAlignment="Center" Margin="0,-1,0,0"/>
       <TextBlock Text="スケジュール" Foreground="White" FontSize="$([math]::Round($SIZE*0.13,1))" HorizontalAlignment="Center"/>
@@ -223,10 +228,11 @@ try {
   if($TEST){ $x -= 80 }
   $win.WindowStartupLocation = 'Manual'; $win.Left = $x; $win.Top = $y
 
-  # 色: B-06 の窓が ある = 青 / ない = 灰色 (2 秒ごと)
+  # 色: 窓なし = 灰色 / たたんである = 濃い青 / 出ている = 薄い青 (2 秒ごと・クリック直後)
   $script:on = $null
-  $paint = { $c = (B06Wins).Count -gt 0
-    if($c -ne $script:on){ $script:on = $c; $bg.Background = $bc.ConvertFromString($(if($c){ $BLUE } else { $GRAY })) } }
+  $paint = { $h = Target
+    $c = if($h -eq [IntPtr]::Zero){ $C_NONE } elseif([B06W]::IsIconic($h)){ $C_FOLD } else { $C_OPEN }
+    if($c -ne $script:on){ $script:on = $c; $bg.Background = $bc.ConvertFromString($c); Log "color $c" } }
   $tm = New-Object System.Windows.Threading.DispatcherTimer
   $tm.Interval = [TimeSpan]::FromSeconds(2)
   $tm.Add_Tick({ try { & $paint } catch {} })

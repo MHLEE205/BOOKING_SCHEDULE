@@ -23,8 +23,8 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-reload-btn.b6-rb{margin-left:auto;font-size:18px}
 .b6-info-btn.b6-rb{border-color:var(--border);background:transparent;color:var(--text2);font-weight:400}
 /* 右下の 半透明アイコン = ウィジェットにする (PCウィジェットと 同じ見た目・Cowork 2026-12-07)。表・モーダル・トースト・メッセージより 下 */
-#b6-fab{position:fixed;right:12px;bottom:12px;width:60px;height:60px;z-index:40;border-radius:12px;background:#2563eb;border:1.5px solid #fff;box-sizing:border-box;
-  color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;user-select:none;box-shadow:0 2px 8px rgba(0,0,0,.45);
+#b6-fab{position:fixed;right:12px;bottom:12px;width:60px;height:60px;z-index:40;border-radius:12px;background:#519bf3;border:1.5px solid #fff;box-sizing:border-box;
+  color:#fff;text-shadow:0 0 2px rgba(11,42,92,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;user-select:none;box-shadow:0 2px 8px rgba(0,0,0,.45);
   opacity:var(--fab-op,.3);transition:opacity .15s;font-family:'Segoe UI',sans-serif;line-height:1.05}
 #b6-fab:hover{opacity:1}
 #b6-fab .t{font-size:18px;font-weight:700}
@@ -1193,7 +1193,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.14', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.15', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
