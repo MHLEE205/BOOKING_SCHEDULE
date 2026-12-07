@@ -1177,7 +1177,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.95', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.96', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -6822,7 +6822,7 @@ const CARRIER_ALIAS = [   /* 先頭が正式名。B-06 の表記 (サンプル 1
   ['INTERASIA','INTER','IAL','INTER ASIA'], ['MAERSK','MRK','MSK','MARSK','MERSK'], ['HEUNG-A','HA','HEUNGA','HEUNG','HAL','HEUNG A'],
   ['NAMSUNG','NS','NSL'], ['JINJIANG','JIN','JINJANG','JIN JIANG','JIN JANG'], ['DONG YOUNG','DY','DYL','DONGYOUNG'], ['SINOKOR','SK','SNK','SN'],
   ['OOCL','OCL'], ['WAN HAI','WAN','WHL','WANHAI'], ['HAPAG-LLOYD','HPG','HLC','HAPAG','HAPAG LLOYD','HAPPAG','HAPPAG LLOYD'], ['EVERGREEN','EVER','EMC'], ['CMA CGM','CMA'],
-  ['COSCO'], ['DONGJIN','DJ'], ['PAN OCEAN','PANOCEAN'], ['PAN CONTINENTAL','PCL','PANCON'], ['TS LINES','TSL'], ['SITC'], ['MSC'], ['ZIM'], ['RCL'],
+  ['COSCO'], ['DONGJIN','DJ'], ['PAN OCEAN','PANOCEAN','PANP'], ['PAN CONTINENTAL','PCL','PANCON'], ['TS LINES','TSL'], ['SITC'], ['MSC'], ['ZIM'], ['RCL'],
   ['CK LINE','CKL'], ['HMM','HYUNDAI'], ['EHIME','EHIME OCEAN'], ['ASL'], ['ROUND EXPRESS','ROUND'], ['SEALAND','SEA LAND']];
 /* COMPASS の船社一覧の「…(N)」: OOCL・EVERGREEN だけ (N) の方を使い、ほかは (N) を使わず 同じ名前の (N) なしを使う (ユーザー 2026-11-19)。
    一覧から外すので 自動選択・手で選ぶ候補・COMPASS との比較 すべてに効く */
@@ -7041,11 +7041,14 @@ async function compassCheck(b){
   const inv = PARSE.nfkcSame(firstLine(b.invoiceno)).toUpperCase().trim();
   const invPre = (inv.match(/^[A-Z]+/)||[''])[0], invMon = (inv.match(/^[A-Z]+[-\s]?(\d{4})/)||[])[1] || '';
   const pol = str(b.port).trim().toUpperCase(), pod = COMPASS.LOOKUPS[1].key(b), car = carrierKey(b.carrier);
+  /* 運賃は 上の「船社」で選んだ COMPASS の船社名で探す (B-06 の略 PANP では 運賃の船社 PAN OCEAN に合わなかった — ユーザー 2026-12-07) */
+  const carL = R.lookups.find(L => L.kind==='carrier'), carO = carL && carL.sel && carL.list.find(x => x.id===carL.sel);
+  const carF = carO ? str(carO.name).replace(/\s*\(N\)\s*$/i, '').trim() || car : car;
   const EX = [
     {k:'buyer',   label:'販売先',       re:/販売先/,             key:invPre, show:invPre ? 'Invoice '+invPre+'…' : ''},
     {k:'saleco',  label:'販売CO',       re:/販売\s*CO|販売契約/i, key:'',     show:invMon ? invMon+' の契約' : '', parent:'buyer'},
     {k:'otsu',    label:'乙仲',         re:/乙仲/,               key:pol,    show:pol},
-    {k:'freight', label:'海上運賃区分', re:/海上運賃/,           key:[pol, pod, car].filter(Boolean).join(' / '), show:[pol, pod, car].filter(Boolean).join(' / ')},
+    {k:'freight', label:'海上運賃区分', re:/海上運賃/,           key:[pol, pod, carF].filter(Boolean).join(' / '), show:[pol, pod, carF].filter(Boolean).join(' / ')},
   ];
   const exIdx = {};
   for(const f of EX){
@@ -7080,20 +7083,20 @@ async function compassCheck(b){
         const lr = !blank(f.key) && (learned[f.k]||{})[cpNorm(f.key)];
         /* 乙仲: 「海運貨物取扱業者」の 搬入港 が POL と同じものを候補に (1 件なら自動) */
         const pc = f.k==='otsu' && pol ? (() => { const al = cpAliases('port', pol); return L.list.filter(x => x.port && al.includes(cpNorm(x.port))); })()
-          : f.k==='freight' ? freightCands(o.list, pol, pod, car, b.etd || b.cycut || todayStr()) : [];
+          : f.k==='freight' ? freightCands(o.list, pol, pod, carF, b.etd || b.cycut || todayStr()) : [];
         if(f.k==='otsu'){ L.cands = pc; L.candLabel = pol+' の乙仲'; if(o.portLabel) L.nameCol = (L.nameCol||'')+' · 港＝'+o.portLabel; }
         if(f.k==='freight'){
           /* 表示は 港→港 船社 | 金額 | 期限。候補が上、ほかは 出発港 → 到着港 の順 */
           const lab = x => Object.assign({}, x, {name:freightLabel(x)});
           /* 船社が違う運賃は 入れない・一覧にも出さない (ユーザー 2026-11-30) */
-          L.list = (car ? o.list.filter(x => freightCarOk(x, car)) : o.list).map(lab).sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+          L.list = (carF ? o.list.filter(x => freightCarOk(x, carF)) : o.list).map(lab).sort((a, b) => a.name.localeCompare(b.name, 'ja'));
           L.cands = pc.map(lab);
-          L.candLabel = [pol, pod, car].join(' → ')+' の運賃';
+          L.candLabel = [pol, pod, carF].join(' → ')+' の運賃';
         }
         const cu = f.k==='otsu' ? otsuByName(L.list, customsOf(b), pol) : '';
         if(cu){ L.sel = cu; L.how = 'auto'; L.note = '通関依頼「'+customsOf(b)+'」から自動で選択'; }
         else if(lr && L.list.some(x => x.id===lr.id) && !(f.k==='freight' && !pc.some(x => x.id===lr.id))){ L.sel = lr.id; L.how = 'learn'; L.note = '前回の選択（'+str(lr.by)+' '+fmtDT(lr.at)+'）'; }
-        else if(f.k==='freight' && !pc.length){ L.sel = ''; L.note = '⚠ 運賃登録をしてください（'+[pol, pod, car].join(' → ')+' の運賃が COMPASS にありません）'; }
+        else if(f.k==='freight' && !pc.length){ L.sel = ''; L.note = '⚠ 運賃登録をしてください（'+[pol, pod, carF].join(' → ')+' の運賃が COMPASS にありません）'; }
         else if(pc.length===1){ L.sel = pc[0].id; L.how = 'auto'; L.note = '自動で選択（'+L.candLabel+'が 1 件）'; }
         else if(pc.length) L.note = L.candLabel+'から選んでください（'+pc.length+' 件）';
         else L.note = blank(f.key) ? '選んでください' : '選んでください — 次から「'+f.show+'」で自動'+(f.k==='otsu' ? '（搬入港 '+pol+' の乙仲が一覧にありません）' : '');
