@@ -1175,7 +1175,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.93', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.94', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1899,9 +1899,13 @@ function cpContracts(b){
   const skip = new Set(), cnt = new Map(); byRow.forEach(hs => hs.forEach(r => cnt.set(r, (cnt.get(r) || 0) + 1)));
   const itemsOf = r => { const x = r.p && I.purch.get(String(r.p).toLowerCase()), si = r.s && I.sale.get(String(r.s).toLowerCase());
     return [si && si.item, x && x.item].map(cpNorm).filter(Boolean); };
-  const gOk = (a, r) => { const g = cpNorm(gradeAs(b, a.grade) || gradeCore(a.grade)), its = itemsOf(r); return !g || !its.length || its.includes(g); };
+  /* Grade は 購買契約の品目 と合わせる (販売は 別の品目で売る時がある: SHREDDER を JSOP で — ユーザー 2026-12-07)。購買の品目が無い時だけ 販売の品目 */
+  const gOk = (a, r, strict) => { const w = strict ? Array.from(new Set([cpNorm(gradeCore(a.grade)), cpNorm(a.grade)].filter(Boolean))) : gradeWants(b, a.grade); if(!w.length) return true;
+    const x = r.p && I.purch.get(String(r.p).toLowerCase()), pi = x && cpNorm(x.item);
+    if(pi) return w.includes(pi);
+    const its = itemsOf(r); return !its.length || its.some(v => w.includes(v)); };
   Array.from(byRow.entries()).forEach(([k, hs]) => { if(!hs.some(r => cnt.get(r) > 1)) return;
-    const a = live.find(x => x.id===k), f = hs.filter(r => gOk(a, r));
+    const a = live.find(x => x.id===k), f0 = hs.filter(r => gOk(a, r, true)), f = f0.length ? f0 : hs.filter(r => gOk(a, r));   /* 書いたままの Grade で合えば それ (学習した別名は 後) */
     if(f.length) byRow.set(k, f); else { byRow.delete(k); skip.add(k); } });
   /* まだ 2 行以上で同じ明細を分け合っている時は 明細の 営業所 = B-06 の Packer 表記 で 1 対 1 に (ユーザー 2026-12-02:
      サンプル紙業(東)・サンプル紙業(西) が 両方「LR-…XX1 2本・LR-…XX2 2本」になっていた)。合う明細がない行は そのまま */
@@ -1912,6 +1916,19 @@ function cpContracts(b){
       let f = hs.filter(r => ciOk(r, pk, true));
       if(!f.length) f = hs.filter(r => ciOk(r, pk, false));
       if(f.length && f.length < hs.length) byRow.set(k, f); }); }
+  /* 同じ Packer・同じ Grade の行が 2 つ以上で 同じ明細の組を 分け合っている時、行の数 = 明細の数 なら 1 対 1 に (ユーザー 2026-12-07:
+     SHREDDER 2 行が 両方「LR-…OM1 3本・LR-…OM1 3本」になっていた)。合わせ方: 本数のメモの「11月」= 契約の 年月 (…-2611…) → 本数が同じ → 順番 */
+  { const grp = new Map(); byRow.forEach((hs, k) => { if(hs.length < 2) return; const key = hs.map(r => d.rows.indexOf(r)).sort((x, y) => x - y).join(',');
+      (grp.get(key) || grp.set(key, []).get(key)).push(k); });
+    grp.forEach((ks, key) => { const hs = byRow.get(ks[0]); if(ks.length!==hs.length) return;
+      const as = ks.map(k => live.find(x => x.id===k)).filter(Boolean); if(as.length!==hs.length) return;
+      const mon = r => { const q = coParse(coOf(I.purch, r.p)); return q ? +q.yymm.slice(2) : 0; };
+      const sc = (a, r) => { const t = str(a.qty_raw)+' '+str(a.memo), m = mon(r);
+        return (m && new RegExp('(^|[^0-9])'+m+'月').test(t) ? 4 : 0) + (r.hon != null && Math.round(honOf(a)*100)===Math.round(+r.hon*100) ? 1 : 0); };
+      const ps = []; as.forEach((a, i) => hs.forEach((r, j) => ps.push({i:i, j:j, s:sc(a, r)})));
+      ps.sort((x, y) => y.s - x.s || x.i - y.i || x.j - y.j);
+      const uA = new Set(), uR = new Set();
+      ps.forEach(q => { if(uA.has(q.i) || uR.has(q.j)) return; uA.add(q.i); uR.add(q.j); byRow.set(as[q.i].id, [hs[q.j]]); }); }); }
   byRow.forEach(hs => hs.forEach(r => used.add(r)));
   const left = d.rows.filter(r => !used.has(r));
   const noHit = live.filter(a => !byRow.has(a.id) && !skip.has(a.id));
