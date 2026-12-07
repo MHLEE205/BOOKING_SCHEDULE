@@ -1,4 +1,4 @@
-' B-06 PC widget launcher v1.1 (2026-12-07) - runs b06widget.ps1 with no console window
+' B-06 PC widget launcher v1.2 (2026-12-07) - runs b06widget.ps1 with no console window
 ' Powered by LEENAI Automation System
 Option Explicit
 Dim sh, fso, d, a

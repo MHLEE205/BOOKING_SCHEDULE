@@ -1,5 +1,5 @@
 @echo off
-rem  B-06 PCウィジェット アンインストール (v1.1 2026-12-07)
+rem  B-06 PCウィジェット アンインストール (v1.2 2026-12-07)
 rem  Powered by LEENAI Automation System
 rem  ※ このファイルは Shift-JIS (CP932) で保存
 reg delete "HKCU\Software\Classes\leenai-b06" /f >nul 2>&1

@@ -1185,7 +1185,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.05', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.06', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5269,8 +5269,19 @@ function wdgDedicated(){
   return false;
 }
 function wdgUrl(park){ const u = new URL(location.href); if(park) u.searchParams.set('b6parked', '1'); else u.searchParams.delete('b6parked'); return u.href; }
+/* PCウィジェットを呼ぶ: title に 一時的な 印 (#トークン) を付けて、その窓 1 つだけを たたんでもらう (Cowork 2026-12-07 — ほかの Edge の窓まで たたまれた) */
+function wdgFoldCall(){
+  const tok = Math.random().toString(36).slice(2, 9).replace(/[^a-z0-9]/g, '') || 'b6x';
+  if(!WDG.t0) WDG.t0 = document.title;
+  document.title = WDG.t0+' #'+tok;
+  location.href = 'leenai-b06:fold:'+tok;
+  const back = () => { document.title = WDG.t0; WDG.t0 = ''; document.removeEventListener('visibilitychange', vis); clearTimeout(WDG.tt); };
+  const vis = () => { if(!document.hidden) back(); };
+  clearTimeout(WDG.tt); WDG.tt = setTimeout(back, 5000);
+  document.addEventListener('visibilitychange', vis);
+}
 function wdgPcFold(){
-  if(wdgDedicated()){ location.href = 'leenai-b06:fold'; return; }
+  if(wdgDedicated()){ wdgFoldCall(); return; }
   const ft = 'popup,width='+Math.max(800, window.outerWidth)+',height='+Math.max(600, window.outerHeight)+',left='+Math.round(window.screenX)+',top='+Math.round(window.screenY);
   try{ sessionStorage.setItem('b6.foldOnce', '1'); }catch(e){}   /* 新しい窓に コピーされる → 開いたら すぐ たたむ */
   const w = window.open(wdgUrl(false), 'b06main', ft);
@@ -5283,7 +5294,7 @@ function wdgAutoFold(){
   let f = ''; try{ f = sessionStorage.getItem('b6.foldOnce'); sessionStorage.removeItem('b6.foldOnce'); }catch(e){}
   if(f!=='1' || window.name!=='b06main') return;
   setTimeout(() => {
-    location.href = 'leenai-b06:fold';
+    wdgFoldCall();
     setTimeout(() => { if(!document.hidden) toast('▣ をもう一度 押してください（自動で たためませんでした）', 'warn'); }, 3000);
   }, 600);
 }
