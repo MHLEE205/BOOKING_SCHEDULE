@@ -867,7 +867,7 @@ details.rp summary{cursor:pointer;font-size:12.5px}
         </select></span>
         <span hidden><input id="f-packer"><input type="checkbox" id="f-nopk"><input type="checkbox" id="f-del"></span>
         <span class="fg"><span class="fl">並び</span><select class="b6-sel" id="f-sort"><option value="cut" selected>Cut 昇順</option><option value="etd">ETD 昇順</option><option value="seq">入力順（エクセル行順）</option></select></span>
-        <input class="b6-in fq" id="f-q" placeholder="🔍 BKG・Invoice・POD・Vessel・Packer・備考" title="Booking no.・Invoice no.・POD・本船名・Packer（日本語・COMPASS の英名 どちらでも）・検査番号/備考">
+        <input class="b6-in fq" id="f-q" placeholder="🔍 検索" title="検索: Booking no.・Invoice no.・船社・POD・本船名・Grade（英名・日本語名）・Packer（日本語・COMPASS の英名 どちらでも）・通関依頼・検査番号/備考">
         <button class="b6-btn b6-allocb" id="b-alloc" data-alloc="1" title="割り当て表 (販売・購買の残) を右に表示 / 閉じる">📊 割り当て</button>
       </div>
       <div class="b6-bar b6-abar">
@@ -1193,7 +1193,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.15', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.16', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1503,12 +1503,12 @@ const DvStore = {
     return out;
   },
   async allAssignments(){ return (await dvGetAll(CFG.ES_ASG+'?$select='+selOf('A')+'&$filter='+encodeURIComponent(notDel))).map(r=>fromDv('A',r)); },
-  /* 検索: Cut の期間に関係なく Booking no.・Invoice no.・本船名・Packer・検査番号/備考 で探す (ユーザー 2026-12-01・備考は Cowork 2026-12-07) */
+  /* 検索: Cut の期間に関係なく Booking no.・Invoice no.・POD・本船名・船社・Packer・Grade・通関依頼・検査番号/備考 で探す (ユーザー 2026-12-01・備考は Cowork 2026-12-07・船社/Grade/通関は 2026-12-08) */
   async searchBookings(q){
     const c = f => 'contains(leenai_'+f+','+qk(q)+')';
     const [B, A] = await Promise.all([
-      dvGetAll(CFG.ES_BOOK+'?$select='+selOf('B')+'&$filter='+encodeURIComponent(notDel+' and ('+c('bkgno')+' or '+c('invoiceno')+' or '+c('pod')+' or '+c('vessel')+')')),
-      dvGetAll(CFG.ES_ASG+'?$select=leenai_bookkey&$filter='+encodeURIComponent(notDel+' and ('+c('packer')+' or '+c('memo')+')'))]);
+      dvGetAll(CFG.ES_BOOK+'?$select='+selOf('B')+'&$filter='+encodeURIComponent(notDel+' and ('+c('bkgno')+' or '+c('invoiceno')+' or '+c('pod')+' or '+c('vessel')+' or '+c('carrier')+')')),
+      dvGetAll(CFG.ES_ASG+'?$select=leenai_bookkey&$filter='+encodeURIComponent(notDel+' and ('+c('packer')+' or '+c('memo')+' or '+c('grade')+' or '+c('customs')+')'))]);
     const out = B.map(r => fromDv('B', r)), have = new Set(out.map(b => b.bookkey));
     const keys = Array.from(new Set(A.map(r => r.leenai_bookkey).filter(k => k && !have.has(k)))).slice(0, 300);
     return keys.length ? out.concat(await this.bookingsByKeys(keys)) : out;
@@ -1591,8 +1591,8 @@ function makeMemStore(){
     async loadAssignments(keys, deleted){ const s=new Set(keys); return all('A').filter(a => s.has(a.bookkey) && (deleted || !a.deleted)).map(clone); },
     async bookingsByKeys(keys){ const s=new Set(keys); return all('B').filter(b => s.has(b.bookkey) && !b.deleted).map(clone); },
     async searchBookings(q){ q = q.toLowerCase(); const has = v => str(v).toLowerCase().includes(q);
-      const ks = new Set(all('A').filter(a => !a.deleted && (has(a.packer) || has(a.memo))).map(a => a.bookkey));
-      return all('B').filter(b => !b.deleted && (has(b.bkgno) || has(b.invoiceno) || has(b.pod) || has(b.vessel) || ks.has(b.bookkey))).map(clone); },
+      const ks = new Set(all('A').filter(a => !a.deleted && (has(a.packer) || has(a.memo) || has(a.grade) || has(a.customs))).map(a => a.bookkey));
+      return all('B').filter(b => !b.deleted && (has(b.bkgno) || has(b.invoiceno) || has(b.pod) || has(b.vessel) || has(b.carrier) || ks.has(b.bookkey))).map(clone); },
     async allAssignments(){ return all('A').filter(a=>!a.deleted).map(clone); },
     async asgByDate(from, to){ return all('A').filter(a => !a.deleted && a.datefrom && a.datefrom<=to && a.dateto>=from).map(clone); },
     async changes(since){ return {B:all('B').filter(b=>b.modifiedon>since).map(clone), A:all('A').filter(a=>a.modifiedon>since).map(clone)}; },
@@ -1830,7 +1830,11 @@ function visibleBookings(){
   else if(F.view==='cpdiff') list = list.filter(b => cpDiffN(b) > 0 || !!(cpCmpOf(b) || {}).gone);
   /* 検索: Packer も (日本語の表記・COMPASS 購買元の英名 (緑)・略称) — ユーザー 2026-11-25 */
   const pkWords = a => { const c = cpkOf(a), o = c && S.cpkName && S.cpkName.get(c.id); return [a.packer, c && c.name, o && o.name].concat(o && o.alt || []); };
-  if(F.q) list = list.filter(b => [b.bkgno,b.invoiceno,b.pod,b.vessel].concat(bkHistOf(b).map(e => e.from), b.rows.filter(a => !a.deleted).flatMap(pkWords), b.rows.filter(a => !a.deleted).map(a => a.memo)).some(v => str(v).toLowerCase().includes(F.q)));
+  /* 船社 (B-06・COMPASS の今の名前)・Grade (英名 日本語名)・通関依頼 (業者名) も (Cowork 2026-12-08) */
+  const cpCar = b => { const g = S.cpCmp && S.cpCmp[b.bookkey]; return ((g && g.rows) || []).filter(r => r.k==='carrier').map(r => r.cp); };
+  if(F.q) list = list.filter(b => { const rs = b.rows.filter(a => !a.deleted);
+    return [b.bkgno,b.invoiceno,b.pod,b.vessel,b.carrier].concat(cpCar(b), bkHistOf(b).map(e => e.from), rs.flatMap(pkWords), rs.map(a => a.memo), rs.map(a => a.grade), rs.map(a => statusOf(a.customs).memo))
+      .some(v => str(v).toLowerCase().includes(F.q)); });
   if(F.sort==='seq') list.sort((a,b)=>(a.seq||0)-(b.seq||0));
   else if(F.sort==='cut') list.sort(cutCmp);
   else list.sort((a,b)=> (a.etd||'9999-99-99').localeCompare(b.etd||'9999-99-99') || (a.seq||0)-(b.seq||0));
