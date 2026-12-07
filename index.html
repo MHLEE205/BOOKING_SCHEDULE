@@ -1193,7 +1193,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.07', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.08', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -3348,6 +3348,7 @@ function updSync(){ $('#b6-sync').textContent = (S.lastSync ? '✔ 同期 '+new 
 
 /* ── 5 秒自動更新 (modifiedon 基準・編集中のセルは上書きしない・非表示タブでは停止) ── */
 async function refreshTick(){
+  if(S.lender) return;   /* 別ウィンドウに 移った 元の タブ — 何もしない */
   if(document.hidden || !S.ready || S.refreshing) return;
   S.refreshing = true;
   try{
@@ -4939,10 +4940,12 @@ async function presPhoto(u){
     if(r.ok) S.presPh.set(u.id, URL.createObjectURL(await r.blob())); }catch(e){}
 }
 async function presBeat(){
+  if(S.lender) return;   /* 別ウィンドウに 移った 元の タブ — 何もしない */
   const me = userEmail(); if(!me) return;
   try{ await SpMemo.put('presence/'+me.toLowerCase().replace(/[^a-z0-9._-]/g, '_')+'.json', {email:me, name:myName(), at:new Date().toISOString(), sys:APP.sys}); }catch(e){}
 }
 async function presRead(){
+  if(S.lender) return;   /* 別ウィンドウに 移った 元の タブ — 何もしない */
   if(document.hidden) return;
   try{
     const r = await SpMemo._f(GRAPH+'drives/'+LEENAI.SP.DRIVE_ID+'/root:/'+spPath('presence')+':/children?$select=name,lastModifiedDateTime,lastModifiedBy&$top=200');
@@ -4990,6 +4993,7 @@ async function msgFiles(dir){
   return (await r.json()).value || [];
 }
 async function msgPoll(){
+  if(S.lender) return;   /* 別ウィンドウに 移った 元の タブ — 何もしない */
   const M = msgS(); if(M.busy) return; M.busy = true;
   try{
     const me = userEmail(); if(!me) return;
@@ -5307,7 +5311,100 @@ function wdgPcFold(){
   const w = window.open(wdgUrl(false), 'b06main', ft);
   try{ sessionStorage.removeItem('b6.foldOnce'); }catch(e){}
   if(!w){ toast('ポップアップを許可してください（アドレスバーの右の アイコン → 常に許可）', 'warn'); return; }
-  location.replace(wdgUrl(true));   /* 元の タブ = 止めて 案内だけ */
+  /* 元の タブ: ここで 全部 止める (自動更新・COMPASS 比較・メッセージ・在席・バックアップ)。
+     新しい窓が「ログインを 受け取った」と 知らせてきたら (3 秒まで) 閉じてみる。閉じられない時・知らせが来ない時は この場で 案内
+     (?b6parked へ 移ると ログインが 消えて 新しい窓に 貸せなくなるので 移らない) */
+  S.lender = true; S.lenderWin = w;
+  document.title = 'B-06 (別ウィンドウで使用中)';   /* PCウィジェットが この窓を 間違えて たたまないように */
+  let done = false;
+  const park = () => { if(done) return; done = true; window.removeEventListener('message', got); b6LenderPark(); };
+  const got = ev => { if(ev.origin!==location.origin || !ev.data || ev.data.b6!=='got') return;
+    window.removeEventListener('message', got); done = true;
+    try{ window.close(); }catch(e){}
+    setTimeout(() => { done = false; park(); }, 400); };   /* まだ 開いている = 閉じられなかった */
+  window.addEventListener('message', got);
+  setTimeout(park, 3000);
+}
+/* 元の タブを その場で 止めた 案内 (ログインは 新しい窓に 貸したまま) */
+function b6LenderPark(){
+  if(document.getElementById('b6-lend')) return;
+  const d = document.createElement('div'); d.id = 'b6-lend';
+  d.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:var(--bg,#14161d);color:var(--text,#ddd)';
+  d.innerHTML = '<div style="font-size:18px;font-weight:700">B-06 は 別ウィンドウで 開いています</div>'
+    + '<div style="color:var(--text2,#aaa);text-align:center;line-height:1.7">このタブは 閉じても大丈夫です<br><span style="font-size:12px">（閉じると 新しい窓は 1 時間ほどで もう一度 ログインが 必要になることがあります）</span></div>'
+    + '<button class="b6-btn pri" style="padding:6px 18px">このタブで 使う</button>';
+  d.querySelector('button').addEventListener('click', () => { try{ S.lenderWin && S.lenderWin.close(); }catch(e){} location.replace(wdgUrl(false)); });
+  document.body.appendChild(d);
+}
+/* ── 新しい 専用の窓: 元の タブの ログインを 借りる (共通ファイル (leenai-common.js) は トークンを メモリにだけ 持つ — 保存先がないので コピーはできない) ──
+   トークンは 元の タブに 毎回 もらう。元の タブが 閉じたら もらった トークンを 45 分まで 使い、その後は ログインの 案内 */
+function b6CanBorrow(){
+  try{ const o = window.opener;
+    return window.name==='b06main' && !!o && !o.closed && o.location.origin===location.origin && !!(o.LEENAI && o.LEENAI.user && o.LEENAI.user.email); }catch(e){ return false; }
+}
+const B6B = {o:null, user:null, st:null, tok:{}};
+function b6OpenerOk(){ try{ return !!(B6B.o && !B6B.o.closed && B6B.o.LEENAI && B6B.o.LEENAI.auth); }catch(e){ return false; } }
+async function b6Token(k){
+  if(b6OpenerOk()){
+    try{ const t = await B6B.o.LEENAI.auth.token(k); if(t) B6B.tok[k] = {t:String(t), at:Date.now()}; return t ? String(t) : t; }catch(e){ if(b6OpenerOk()) throw e; }
+  }
+  const c = B6B.tok[k]; if(c && Date.now() - c.at < 45*60e3) return c.t;
+  b6NeedLogin(); throw new Error('ログインが 必要です');
+}
+function b6NeedLogin(){
+  if(document.getElementById('b6-relogin')) return;
+  const d = document.createElement('div'); d.id = 'b6-relogin';
+  d.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:99999;background:var(--surface,#222);border:1px solid var(--warn,#f59f00);border-radius:8px;padding:10px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.4)';
+  d.innerHTML = '<span>元の タブが 閉じたため ログインが 切れました</span><button class="b6-btn pri">ログイン</button>';
+  d.querySelector('button').addEventListener('click', () => { window.name = ''; location.replace(wdgUrl(false)); });
+  document.body.appendChild(d);
+}
+async function b6SpGet(url){
+  const res = await fetch(url, {headers:{Authorization:'Bearer '+(await b6Token('graph'))}});
+  if(!res.ok) throw new Error('SP '+res.status); return res;
+}
+const b6SpEnc = p => String(p).split('/').map(encodeURIComponent).join('/');
+const B6_GR = 'https://graph.microsoft.com/v1.0/drives/';
+async function startBorrowed(){
+  B6B.o = window.opener;
+  B6B.user = JSON.parse(JSON.stringify(B6B.o.LEENAI.user)); B6B.st = JSON.parse(JSON.stringify(B6B.o.LEENAI.auth.status || {}));
+  /* 共通ファイルの ログイン部分を 借り物に 差し替える (割り当て の iframe と 同じ考え) */
+  LEENAI.auth.token = b6Token;
+  Object.defineProperty(LEENAI.auth, 'status', {configurable:true, get:() => Object.assign({}, B6B.st)});
+  Object.defineProperty(LEENAI, 'user', {configurable:true, get:() => Object.assign({}, B6B.user)});
+  const mc = {};
+  LEENAI.master.get = async (name, opts) => {   /* 共通ファイルの中の トークンを 使わない 版 (前回の内容 = localStorage も 同じ) */
+    if(!(opts && opts.fresh) && mc[name]) return mc[name];
+    try{ const doc = await (await b6SpGet(B6_GR+LEENAI.SP.DRIVE_ID+'/root:/'+b6SpEnc(LEENAI.SP.PATH.MASTER+'/master_'+name+'.json')+':/content')).json();
+      try{ localStorage.setItem('leenai_master_'+name, JSON.stringify(doc)); }catch(e){}
+      return (mc[name] = doc.items); }
+    catch(e){ let sv = null; try{ sv = JSON.parse(localStorage.getItem('leenai_master_'+name) || 'null'); }catch(e2){} if(sv) return (mc[name] = sv.items); throw e; }
+  };
+  LEENAI.sp.list = async folder => {
+    const out = []; let url = B6_GR+LEENAI.SP.DRIVE_ID+'/root:/'+b6SpEnc(folder)+':/children?$select=name,lastModifiedDateTime,size&$top=100';
+    while(url){ const res = await fetch(url, {headers:{Authorization:'Bearer '+(await b6Token('graph'))}});
+      if(!res.ok) throw new Error('SP list '+res.status); const d = await res.json();
+      (d.value || []).forEach(f => { if(f.name) out.push({name:f.name, lastModified:f.lastModifiedDateTime, size:f.size}); }); url = d['@odata.nextLink'] || null; }
+    return out;
+  };
+  try{ await b6Token('dataverse'); }catch(e){}
+  try{ B6B.o.postMessage({b6:'got'}, location.origin); }catch(e){}   /* 受け取った — 元の タブは 閉じてよい */
+  /* 画面 (共通ファイルの ログイン後と 同じ形の 見出し) */
+  let th = 'dark'; try{ th = localStorage.getItem('leenai_theme') || 'dark'; }catch(e){}
+  document.documentElement.setAttribute('data-theme', th);
+  document.title = 'LEENAI '+APP.sys+' '+APP.name+' v'+APP.version;   /* PCウィジェットが「LEENAI B-06」で 探す */
+  const app = $('#app'), u = B6B.user;
+  const h = document.createElement('header'); h.className = 'ln-header'; h.id = 'ln-header';
+  h.innerHTML = '<div class="ln-logo">LEEN<span>AI</span></div><span class="ln-sys">'+APP.sys+'</span><div class="ln-hdr-sep"></div>'
+    + '<span class="ln-hdr-name">'+esc(APP.name)+'</span><span class="ln-hdr-ver">v'+esc(APP.version)+' · '+esc(APP.date)+'</span>'
+    + '<div class="ln-hdr-right"><span class="ln-user"><span class="ln-avatar">'+esc(u.initials || '??')+'</span><span>'+esc(u.name || u.email)+'</span></span>'
+    + '<button class="ln-btn-ghost" id="b6b-diag" title="テーブル・権限・マスターの確認">⚙ 診断</button>'
+    + '<button class="ln-btn-ghost" id="b6b-theme" data-ln="themeBtn">テーマ</button></div>';
+  app.insertBefore(h, app.firstChild);
+  const f = document.createElement('div'); f.className = 'ln-footer'; f.textContent = '✦ Powered by LEENAI Automation System'; app.appendChild(f);
+  $('#b6b-theme').addEventListener('click', () => LEENAI._toggleTheme());
+  $('#b6b-diag').addEventListener('click', openDiag);
+  startTool();
 }
 /* 専用の窓で 開いた直後 (表を出し終わったら) 自動で たたむ。押さずに 開けない時は 案内 */
 function wdgAutoFold(){
@@ -7104,6 +7201,7 @@ async function cpLearnFromCompass(list, recs, X){
 /* COMPASS の一覧・明細を先に (並べて) 読んでおく — 「COMPASS に入力」を開くのが遅かった (ユーザー 2026-11-16)。
    画面を開いた少し後と、入力画面を開く時に呼ぶ。読んだものは各キャッシュに残る */
 function compassWarm(){
+  if(S.lender) return Promise.resolve();
   const C = S.store && S.store.compass; if(!C || C.demo) return Promise.resolve();
   if(S._warmP) return S._warmP;
   S._warmP = (async () => {
@@ -9301,6 +9399,7 @@ async function compassDiff(b){
    COMPASS済 のブッキングを COMPASS から まとめて読んで (読み取りのみ) 違う所をセルに印。
    COMPASS に ID がない: 同じ Booking no. が 1 件あれば COMPASS で再登録 → 新しい ID につなぎ直す / なければ「COMPASS削除」 */
 async function compassCompareAll(){
+  if(S.lender) return;   /* 別ウィンドウに 移った 元の タブ — 何もしない */
   const C = S.store && S.store.compass;
   if(!C || !C.readMany || S._cmpBusy) return;
   const list = Array.from(S.bk.values()).filter(b => !b.deleted && b.compass_status==='SENT' && b.compass_id);
@@ -10340,6 +10439,7 @@ async function exportExcel(){
 }
 /* 毎日 18:00 の自動バックアップ: 18 時以降に画面を開いている PC のどれか 1 台が、その日 1 回だけ SharePoint の B-06_MEMO/backup/ にエクセルを保存 */
 async function autoBackupTick(){
+  if(S.lender) return;   /* 別ウィンドウに 移った 元の タブ — 何もしない */
   const d = new Date(); if(d.getHours() < 18 || !S.ready || !S.store) return;
   const day = d.getFullYear()+pad2(d.getMonth()+1)+pad2(d.getDate());
   if(S._bkDay === day || S._bkRun) return;
@@ -11196,7 +11296,7 @@ async function startTool(){
   /* COMPASS の一覧 (販売・購買・残・契約) を裏で 3 分ごとに読み直す — 画面が見えていて、入力画面を開いていない時だけ */
   setInterval(() => {
     const C = S.store && S.store.compass;
-    if(document.hidden || !S.ready || !C || C.demo || !C.fresh || S._warmP || document.querySelector('.b6-modal-bg')) return;
+    if(S.lender || document.hidden || !S.ready || !C || C.demo || !C.fresh || S._warmP || document.querySelector('.b6-modal-bg')) return;
     if(S._cpAt && Date.now() - S._cpAt < 180e3) return;
     C.fresh(); compassWarm().then(() => { S._coIdx = null; renderBoard(); });   /* 新しい一覧で 契約番号を描き直す */
   }, 60e3);
@@ -11236,6 +11336,9 @@ if(B6_PARKED){
   b6Parked();
 } else if(CFG.DEMO){
   startDemo();
+  if(window.name==='b06main') try{ window.opener && window.opener.postMessage({b6:'got'}, location.origin); }catch(e){}
+} else if(b6CanBorrow()){
+  startBorrowed();   /* PCウィジェットの 専用の窓 — ログイン画面なし */
 } else {
   LEENAI.addHeaderButton({label:'⚙ 診断', title:'テーブル・権限・マスターの確認', onClick:openDiag});
   LEENAI.init({ sys:APP.sys, name:APP.name, version:APP.version, date:APP.date, desc:APP.desc, onReady:startTool });
