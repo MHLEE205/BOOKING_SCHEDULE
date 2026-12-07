@@ -1168,7 +1168,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.88', date:'2026-12-03', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.89', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -2215,24 +2215,74 @@ function allocBoot(zoomOnly, w0){
    ① POL・POD の行を 品目タブの上へ
    ② 品目タブを押しても 選んだ港は 解除しない (元の sel() は全部 解除・buildFilterChips は その品目に無い港を外していた)。
       その品目に無い港でも 選んでいれば チップを出す (外せるように)。記憶は 開いている間だけ (読み直すと 元どおり 全) */
+/* ③ 担当 の行 (ユーザー 2026-12-07): 担当を押すと その担当の港 (pol_staff — 担当・補助) を POL で選ぶ。
+      開いた時は B-06 で選んでいる担当。POL を手で変えると 担当の選択は外れて見える (同じ港の組なら 光る)
+   ④ Packer の行 (ユーザー 2026-12-07): Packer を選ぶと 購買 (Buy) の表は その Packer の契約だけ。販売の表は そのまま */
+/* COMPASS の積地 (東京 / 東京港 / TOKYO) → B-06 の港 (TOKYO) */
+function allocPolEn(p){
+  const s = str(p).trim(), u = s.toUpperCase(); if(!s) return '';
+  if(/^[A-Z .\-]+$/.test(u)) return u;
+  const j = s.replace(/港$/, '');
+  for(const [en, ja] of Object.entries(PORT_JA)){ const jj = ja.replace(/港.*$/, '');
+    if(jj && (j.startsWith(jj) || jj.startsWith(j) || (j.length >= 2 && jj.includes(j)))) return en; }
+  return u;
+}
+/* 割り当ての POL (その品目にある港) → 担当ごとの港 */
+function allocStaffList(pols){
+  const M = S.masters; if(!M.staffOrder || !M.staffOrder.length) return [];
+  return M.staffOrder.map(c => ({c:c, n:staffName(c), col:staffColor(c),
+    ps:Array.from(pols).filter(p => portStaff(allocPolEn(p)).includes(c))})).filter(x => x.ps.length);
+}
 function allocFilterMemo(w){
   if(w._b6flt) return; w._b6flt = true;
   try{
     const d = w.document, iT = d.getElementById('iT'), fP = d.getElementById('fPOL'), fD = d.getElementById('fPOD');
-    if(iT && fP && fD) iT.parentNode.insertBefore(fP, iT), iT.parentNode.insertBefore(fD, iT);
+    if(iT && fP && fD){
+      const fS = d.createElement('div'); fS.className = 'flt-row'; fS.id = 'fSTF';
+      const fK = d.createElement('div'); fK.className = 'flt-row'; fK.id = 'fPK';
+      iT.parentNode.insertBefore(fS, iT); iT.parentNode.insertBefore(fP, iT); iT.parentNode.insertBefore(fD, iT); iT.parentNode.insertBefore(fK, iT);
+      fS.addEventListener('click', ev => { const c = ev.target.closest('[data-stf]'); if(c) w.b6selSTF(c.dataset.stf); });
+      fK.addEventListener('click', ev => { const c = ev.target.closest('[data-pk]'); if(c) w.b6selPK(c.dataset.pk); });
+    }
+    w._b6stf = allocStaffList; w._b6stf0 = S.staff || '';
     w.eval(`(function(){
+    const e=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    window.SF_PK=new Set();
+    const itBD=()=>SI==='ALL'?BD:BD.filter(b=>b._it===SI);
+    const polsOf=()=>[...new Set(itBD().map(b=>b._pol).filter(p=>p&&p!=='-'))];
+    const same=(a,b)=>a.size===b.length&&b.every(x=>a.has(x));
+    window.b6selSTF=function(c){
+      const x=c&&(window._b6stf(polsOf())||[]).find(s=>s.c===c);
+      if(!x||same(SF_POL,x.ps))SF_POL.clear();else SF_POL=new Set(x.ps);
+      buildFilterChips();rT();renderMatrix();
+    };
+    window.b6selPK=function(k){if(k==='')SF_PK.clear();else SF_PK.has(k)?SF_PK.delete(k):SF_PK.add(k);buildFilterChips();rT();};
     window.sel=function(i){SI=i;render();};
+    const rT0=window.rT;
+    window.rT=function(){if(!SF_PK.size)return rT0();const k=BD;BD=BD.filter(b=>SF_PK.has(b._pk));try{rT0();}finally{BD=k;}};
     window.buildFilterChips=function(){
-      const bf=SI==='ALL'?BD:BD.filter(b=>b._it===SI);
+      const bf=itBD();
       const sf=SI==='ALL'?SD:SD.filter(s=>s._it===SI);
-      const pols=[...new Set(bf.map(b=>b._pol).filter(p=>p&&p!=='-').concat([...SF_POL]))].sort();
+      const pol0=polsOf();
+      if(!window._b6init&&BD.length){window._b6init=1;const x=window._b6stf0&&(window._b6stf(pol0)||[]).find(s=>s.c===window._b6stf0);if(x)SF_POL=new Set(x.ps);}
+      const pols=[...new Set(pol0.concat([...SF_POL]))].sort();
       const pods=[...new Set(sf.map(s=>s._pd).filter(p=>p&&p!=='?'&&p!=='国内転売'&&p!=='国内').concat([...SF_POD]))].sort();
+      const sl=window._b6stf(pol0)||[];
+      let sh='';
+      if(sl.length){sh='<span class="flt-label">担当</span><div class="fchip all-chip '+(sl.some(x=>same(SF_POL,x.ps))?'':'on')+'" data-stf="">全</div>';
+        sl.forEach(x=>{sh+='<div class="fchip '+(same(SF_POL,x.ps)?'on':'')+'" data-stf="'+e(x.c)+'" title="'+e(x.ps.join(' ・ '))+'"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:'+e(x.col||'#999')+'"></i>'+e(x.n)+'</div>';});}
+      if($('fSTF'))$('fSTF').innerHTML=sh;
       let ph='<span class="flt-label">POL</span><div class="fchip all-chip '+(SF_POL.size===0?'on':'')+'" onclick="selPOL(&quot;ALL&quot;)">全</div>';
       pols.forEach(p=>{ph+='<div class="fchip '+(SF_POL.has(p)?'on':'')+'" onclick="selPOL(&quot;'+p+'&quot;)">'+p+'</div>';});
       $('fPOL').innerHTML=ph;
       let dh='<span class="flt-label">POD</span><div class="fchip all-chip '+(SF_POD.size===0?'on':'')+'" onclick="selPOD(&quot;ALL&quot;)">全</div>';
       pods.forEach(p=>{dh+='<div class="fchip '+(SF_POD.has(p)?'on':'')+'" onclick="selPOD(&quot;'+encodeURI(p)+'&quot;)" title="'+p+'">'+p+'</div>';});
       $('fPOD').innerHTML=dh;
+      const pk={};(SF_POL.size?bf.filter(b=>SF_POL.has(b._pol)):bf).forEach(b=>{const k=b._pk||'?';pk[k]=(pk[k]||0)+Math.max(b._rm||0,0);});
+      const pks=Object.keys(pk).filter(k=>pk[k]>=0.5||SF_PK.has(k)).concat([...SF_PK].filter(k=>!(k in pk))).sort((a,b)=>(pk[b]||0)-(pk[a]||0));
+      let kh='<span class="flt-label">Packer</span><div class="fchip all-chip '+(SF_PK.size===0?'on':'')+'" data-pk="" title="Packer を選ぶと 購買 の表は その Packer の契約だけ">全</div>';
+      pks.forEach(k=>{kh+='<div class="fchip '+(SF_PK.has(k)?'on':'')+'" data-pk="'+e(k)+'" title="購買の残 '+Math.round(pk[k]||0)+' MT">'+e(k)+'</div>';});
+      if($('fPK'))$('fPK').innerHTML=kh;
     };
   })()`); }catch(e){ console.warn('割り当て: 絞り込みを付けられません', e); }
 }
