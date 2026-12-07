@@ -1,10 +1,12 @@
 ﻿# =====================================================================
-#  B-06 PCウィジェット  v1.3  (2026-12-07)
+#  B-06 PCウィジェット  v1.4  (2026-12-07)
 #  ✦ Powered by LEENAI Automation System
 #   v1.1: b06widget.vbs から 黒い窓なしで 起動
 #   v1.2: たたむのは 必ず 窓 1 つだけ (B-06 が 一時的に付ける title の 印 #<トークン> で 探す)
 #   v1.3: いつも 右下に いる (Windows の ログインで 自動 起動)。B-06 の窓が ない = 灰色 / ある = 青
 #         クリック: 灰色 → B-06 を 専用の窓 (Edge --app) で 開く / 青 → 出ていれば たたむ・たたんであれば 戻す
+#   v1.4: Edge の --app 窓は title が URL (「mhlee205.github.io/BOOKING_SCHEDULE/…」) → それも B-06 の窓とみなす。
+#         --app で 開いた窓は 出てきた hwnd を 覚えて 優先。--app 窓は document.title が 窓に出ない → 印が 見つからなければ 前にある B-06 の窓
 #
 #  引数:
 #   leenai-b06:resident       … 常駐だけ (Windows の スタートアップ・install の後)
@@ -18,7 +20,8 @@ $ErrorActionPreference = 'Stop'
 $SIZE   = 60     # アイコンの大きさ (論理 px, 約 1.5cm)
 $MARGIN = 12     # 画面の端からの すき間
 $TITLE  = 'LEENAI B-06'
-$URL    = 'https://mhlee205.github.io/BOOKING_SCHEDULE/'
+$URL    = 'https://mhlee205.github.io/BOOKING_SCHEDULE/?b6app=1'   # b6app=1 → B-06 が「専用の窓」と分かる (右下の ページ内アイコンを 出さない)
+$URLT   = 'mhlee205.github.io/BOOKING_SCHEDULE'                   # --app 窓の title (Edge は URL を 出す)
 $BLUE   = '#2563EB'
 $GRAY   = '#8A9099'
 $DIR    = Join-Path $env:LOCALAPPDATA 'LEENAI\B06Widget'
@@ -77,17 +80,24 @@ public static class B06W {
 }
 '@
 $TEST = $env:B06W_TEST_ANYPROC -eq '1'   # テスト用: どの窓でも・別の Mutex・別のフォルダ・80px 左
-if($TEST){ [B06W]::AnyProc = $true; $TITLE = 'LEENAI B-06 dummy'; $DIR = Join-Path $env:TEMP 'B06WidgetTest'; $POS = Join-Path $DIR 'pos.json'; $HWF = Join-Path $DIR 'hwnd.txt' }
+if($TEST){ [B06W]::AnyProc = $true; $TITLE = 'LEENAI B-06 dummy'; $URLT = 'b06-dummy-app/BOOKING_SCHEDULE'; $DIR = Join-Path $env:TEMP 'B06WidgetTest'; $POS = Join-Path $DIR 'pos.json'; $HWF = Join-Path $DIR 'hwnd.txt' }
 
-# B-06 の窓 (title が「LEENAI B-06」で 始まる。元のタブ「B-06 (別ウィンドウで使用中)」は 入らない)
-function B06Wins { return @([B06W]::Find($TITLE, $true)) }
+# B-06 の窓 (title が「LEENAI B-06」で 始まる 又は --app 窓の URL を 含む。元のタブ「B-06 (別ウィンドウで使用中)」は 入らない)
+function B06Wins {
+  $r = New-Object System.Collections.Generic.List[IntPtr]
+  foreach($h in @([B06W]::Find($TITLE, $true)) + @([B06W]::Find($URLT, $false))){
+    if(-not $r.Contains($h) -and ([B06W]::Title($h)).IndexOf('別ウィンドウで使用中') -lt 0){ $r.Add($h) } }
+  return @($r)
+}
 
 # たたむ窓を 1 つだけ 決める: トークンあり → その印の窓 (0.2 秒ごと 最大 3 秒 待つ) / なし → 前にある B-06 の窓
 function Pick {
   if($TOK){
     for($i = 0; $i -lt 15; $i++){
       $w = @([B06W]::Find('#'+$TOK, $false)); if($w.Count -ge 1){ return $w[0] }
+      if($i -ge 4){ $fg = [B06W]::GetForegroundWindow(); if((B06Wins) -contains $fg){ return $fg } }   # --app 窓: 印は 窓に出ない → 前にある B-06 の窓
       Start-Sleep -Milliseconds 200 }
+    $ws = B06Wins; if($ws.Count -eq 1){ return $ws[0] }
     return [IntPtr]::Zero
   }
   $fg = [B06W]::GetForegroundWindow()
@@ -179,9 +189,16 @@ try {
   & $paint
 
   # クリック: 窓がない → 開く / 出ている → たたむ / たたんである → 戻す
+  # --app で 開いた窓: 出てきた 新しい B-06 の窓 (hwnd) を 覚えて 優先 (0.5 秒ごと 最大 20 秒)
+  $script:pre = @(); $script:wn = 0
+  $wt = New-Object System.Windows.Threading.DispatcherTimer
+  $wt.Interval = [TimeSpan]::FromMilliseconds(500)
+  $wt.Add_Tick({ try { $script:wn++
+      $nw = @(B06Wins | Where-Object { $script:pre -notcontains $_ })
+      if($nw.Count){ Remember $nw[0]; $wt.Stop(); & $paint } elseif($script:wn -ge 40){ $wt.Stop() } } catch { $wt.Stop() } })
   $act = {
     $h = Target
-    if($h -eq [IntPtr]::Zero){ OpenApp }
+    if($h -eq [IntPtr]::Zero){ $script:pre = @(B06Wins); $script:wn = 0; OpenApp; $wt.Start() }
     elseif([B06W]::IsIconic($h)){ [B06W]::Front($h) }
     else { [void][B06W]::ShowWindow($h, 6); Remember $h }
     & $paint

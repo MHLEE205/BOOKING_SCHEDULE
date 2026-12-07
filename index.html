@@ -1193,7 +1193,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.10', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.11', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5289,6 +5289,7 @@ function wdgBtn(choose){
    元の タブは 止めて (自動更新・COMPASS 比較・メッセージ・在席 すべて) 案内だけ — 1 人で B-06 を 2 つ 動かさない */
 function wdgDedicated(){
   try{ if(window.name==='b06main') return true; }catch(e){}
+  try{ if(new URLSearchParams(location.search).get('b6app')==='1') return true; }catch(e){}   /* PCウィジェット v1.4 が --app で 開く URL (Edge の --app 窓は toolbar.visible が 当てにならない) */
   try{ if(matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches) return true; }catch(e){}
   try{ if(window.toolbar && window.toolbar.visible===false) return true; }catch(e){}
   return false;

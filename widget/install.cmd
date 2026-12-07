@@ -1,5 +1,5 @@
 @echo off
-rem  B-06 PCウィジェット インストール (v1.3 2026-12-07) - 管理者権限は いりません
+rem  B-06 PCウィジェット インストール (v1.4 2026-12-07) - 管理者権限は いりません
 rem  Powered by LEENAI Automation System
 rem  ※ このファイルは Shift-JIS (CP932) で保存 - 日本語の cmd で 文字化けしないように
 setlocal
