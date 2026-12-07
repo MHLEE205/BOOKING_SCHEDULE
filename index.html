@@ -1193,7 +1193,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.12', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.13', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5252,6 +5252,7 @@ const WDG = {win:null};
 const WDG_FAB_OPACITY = 0.3;   /* 右下アイコンの 濃さ (0.3 = 70% 透ける)。マウスを のせると 1 */
 function wdgFab(){
   if(wdgDedicated()) return;   /* 専用の窓 (--app・b06main・ポップアップ) では 出さない — デスクトップの PCウィジェット 1 つで 開く/たたむ (Cowork 2026-12-07 アイコンが 2 つ) */
+  if(wdgMode()==='pc'){ wdgHint(); return; }   /* PCウィジェット を選んだ PC: 普通の タブでも 出さない (デスクトップの アイコンと 重なる)。代わりに 1 日 1 回 案内 (Cowork 2026-12-07 A案) */
   if(document.getElementById('b6-fab')) return;
   const f = document.createElement('div'); f.id = 'b6-fab'; f.title = 'ウィジェットにする — 右クリックで 方式を変更';
   f.style.setProperty('--fab-op', String(WDG_FAB_OPACITY));
@@ -5259,6 +5260,33 @@ function wdgFab(){
   f.addEventListener('click', () => wdgBtn(false));
   f.addEventListener('contextmenu', ev => { ev.preventDefault(); wdgBtn(true); });
   document.body.appendChild(f); wdgPaint();
+}
+/* 普通の タブで 開いた時の 案内 (PCウィジェット の PC だけ)。1 日 1 回・「今後 表示しない」は 人・PC ごと (localStorage + メール) */
+function wdgHintKey(){ return 'b6.wdgHint.'+(userEmail()||'-'); }
+function wdgHint(){
+  if(document.getElementById('b6-wdghint')) return;
+  let st = {}; try{ st = JSON.parse(localStorage.getItem(wdgHintKey())||'{}')||{}; }catch(e){}
+  if(st.off || st.day===todayStr()) return;
+  st.day = todayStr(); try{ localStorage.setItem(wdgHintKey(), JSON.stringify(st)); }catch(e){}
+  const d = document.createElement('div'); d.id = 'b6-wdghint';
+  d.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:41;max-width:360px;background:#fff;border:1px solid #93b4f5;border-left:4px solid #2563eb;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.18);padding:9px 30px 8px 12px;font-size:12.5px;line-height:1.6;color:#1f2937';
+  d.innerHTML = 'B-06 は 右下の B-06 ウィジェットから 開くと 専用の窓で 開けます（ほかのタブと 一緒に たたまれません）'
+    + '<div style="margin-top:4px;font-size:11.5px"><label style="cursor:pointer"><input type="checkbox" class="off"> 今後 表示しない</label>'
+    + ' <span class="muted">（方式の変更: ℹ INFO）</span></div>'
+    + '<button class="x" title="閉じる" style="position:absolute;top:4px;right:6px;border:0;background:none;font-size:16px;cursor:pointer;color:#6b7280">×</button>';
+  const close = () => {
+    if(d.querySelector('.off').checked){ st.off = true; try{ localStorage.setItem(wdgHintKey(), JSON.stringify(st)); }catch(e){} }
+    d.remove(); };
+  d.querySelector('.x').addEventListener('click', close);
+  d.querySelector('.off').addEventListener('change', () => { if(d.querySelector('.off').checked) close(); });
+  document.body.appendChild(d);
+}
+/* 方式を 変える (ℹ INFO から): 右下の アイコンを 出す / 消す */
+function wdgSetMode(v){
+  try{ if(v) localStorage.setItem('b6.wdgMode', v); else localStorage.removeItem('b6.wdgMode'); }catch(e){}
+  const f = document.getElementById('b6-fab'); if(f && v==='pc') f.remove();
+  const h = document.getElementById('b6-wdghint'); if(h && v!=='pc') h.remove();
+  if(v!=='pc') wdgFab();
 }
 function wdgCount(){ try{ return Array.from(msgS().box.values()).filter(d => !d.read).length; }catch(e){ return 0; } }
 function wdgPaint(){
@@ -5277,7 +5305,7 @@ function wdgBtn(choose){
   if(!choose && m==='pc'){ wdgPcFold(); return; }
   if(!choose && m==='pip'){ wdgOpen(); return; }
   const set = v => { try{ localStorage.setItem('b6.wdgMode', v); }catch(e){} };
-  modal('▣ ウィジェット', '<div style="line-height:1.7">どちらを 使いますか?（この PC で 覚えます・右下の B-06 アイコンを 右クリックで 変更）</div>'
+  modal('▣ ウィジェット', '<div style="line-height:1.7">どちらを 使いますか?（この PC で 覚えます・変更は ℹ INFO →「ウィジェットの方式」）</div>'
     + '<div style="margin-top:8px"><b>PCウィジェット</b>（要インストール）— Edge を たたんで、右下に いつも一番上の 小さなアイコン<br>'
     + '<span class="muted">インストールが まだの方は こちら: <a href="'+WDG_PG+'install.cmd" download>install.cmd</a>・<a href="'+WDG_PG+'README.md" target="_blank">説明</a></span></div>'
     + '<div style="margin-top:8px"><b>ブラウザ ウィジェット</b> — Edge は そのまま、小さな窓を 一番上に</div>',
@@ -10543,8 +10571,17 @@ async function openInfo(){
   const man = '<div id="info-man">読込中…</div>'
     + '<div style="margin-top:8px;font-size:12px">'
     + '<label class="b6-btn sm" style="cursor:pointer">⬆ 追加<input type="file" id="info-up" accept=".pdf,.html,.htm,.docx,.xlsx,.pptx" multiple style="display:none"></label></div>';
-  const md = modal('ℹ INFO', sec(1, '📦 自動バックアップ', bk) + sec(2, '📘 操作マニュアル', man), null, true);
+  const wm = wdgMode();
+  const rd = (v, l, d) => '<label style="display:block;margin:3px 0;cursor:pointer"><input type="radio" name="info-wdg" value="'+v+'"'+(wm===v ? ' checked' : '')+'> <b>'+l+'</b> <span class="muted" style="font-size:11.5px">'+d+'</span></label>';
+  const wg = '<div style="font-size:13px">この PC で 使う ウィジェット（PC ごとに 覚えます）</div>'
+    + rd('pc', 'PCウィジェット', '要インストール — デスクトップ右下の アイコン。B-06 の ページ内アイコンは 出しません')
+    + rd('pip', 'ブラウザ ウィジェット', 'ページの 右下の B-06 アイコン → 小さな窓')
+    + '<div class="muted" style="font-size:11.5px;margin-top:4px">PCウィジェットの インストール: <a href="'+WDG_PG+'install.cmd" download style="color:var(--accent)">install.cmd</a>・<a href="'+WDG_PG+'README.md" target="_blank" style="color:var(--accent)">説明</a></div>';
+  const md = modal('ℹ INFO', sec(1, '📦 自動バックアップ', bk) + sec(2, '📘 操作マニュアル', man) + sec(3, '🖥 ウィジェットの方式', wg), null, true);
   const box = md.el;
+  box.querySelectorAll('input[name="info-wdg"]').forEach(r => r.addEventListener('change', () => {
+    if(!r.checked) return; wdgSetMode(r.value);
+    toast('ウィジェットの方式: '+(r.value==='pc' ? 'PCウィジェット' : 'ブラウザ ウィジェット'), 'ok'); }));
   try{
     const x = (await memoStore().get('backup/last.json')).doc;
     const el = box.querySelector('#info-last');
