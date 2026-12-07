@@ -1168,7 +1168,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.89', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.90', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5865,7 +5865,8 @@ async function addBooking(){
     logHist(saved, [{lv:'B', k:'_new', from:'', to:'B-06 の画面で作成'}]);
     S.hl = saved.bookkey;
     ['#f-appr','#f-packer','#f-q','#f-view'].forEach(s=>{ $(s).value=''; }); $('#f-nopk').checked=false;
-    S.port = ''; if(!staffMatch(saved)) S.staff = '';
+    /* 港で絞っていたら そのまま (同じ港に追加したので — ユーザー 2026-12-07)。違う港の時だけ 解除 */
+    if(S.port!==str(saved.port).trim().toUpperCase()) S.port = ''; if(!staffMatch(saved)) S.staff = '';
     dropOos(); fillFilterOptions(); renderBoard();
     const tr = document.querySelector('tr[data-k="'+saved.bookkey+'"]'); if(tr) tr.scrollIntoView({block:'center'});
     toast('ブッキングを追加しました（港 '+(port||'？')+'・ETD 未定 — 表の末尾）', 'ok');
