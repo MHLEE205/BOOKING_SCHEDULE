@@ -1,5 +1,5 @@
 ﻿# =====================================================================
-#  B-06 PCウィジェット  v1.4  (2026-12-07)
+#  B-06 PCウィジェット  v1.5  (2026-12-07)
 #  ✦ Powered by LEENAI Automation System
 #   v1.1: b06widget.vbs から 黒い窓なしで 起動
 #   v1.2: たたむのは 必ず 窓 1 つだけ (B-06 が 一時的に付ける title の 印 #<トークン> で 探す)
@@ -7,6 +7,8 @@
 #         クリック: 灰色 → B-06 を 専用の窓 (Edge --app) で 開く / 青 → 出ていれば たたむ・たたんであれば 戻す
 #   v1.4: Edge の --app 窓は title が URL (「mhlee205.github.io/BOOKING_SCHEDULE/…」) → それも B-06 の窓とみなす。
 #         --app で 開いた窓は 出てきた hwnd を 覚えて 優先。--app 窓は document.title が 窓に出ない → 印が 見つからなければ 前にある B-06 の窓
+#   v1.5: 起動を 速く — タスク スケジューラ (ログオン時・遅延なし) から 起動 / C# は DLL に キャッシュ (2 回目から コンパイルなし) /
+#         アイコンを 先に 出して 窓探しは その後。Edge を 必ず 優先 (パスの 引用符・引数を 外して 確認)。ログ widget.log (最近 200 行)
 #
 #  引数:
 #   leenai-b06:resident       … 常駐だけ (Windows の スタートアップ・install の後)
@@ -29,8 +31,18 @@ $POS    = Join-Path $DIR 'pos.json'
 $HWF    = Join-Path $DIR 'hwnd.txt'    # 最後に たたんだ 窓 (常駐の ウィジェットに 渡す)
 $TOK    = if($Arg -match 'fold:([A-Za-z0-9]{4,16})'){ $Matches[1] } else { '' }
 $FOLD   = $Arg -match 'fold'
+$LOG    = Join-Path $DIR 'widget.log'
+$T0     = try { (Get-Process -Id $PID).StartTime } catch { Get-Date }   # powershell が 起動した 時刻
+$VER    = '1.5'
 
-Add-Type -TypeDefinition @'
+# ログ (最近 200 行だけ 残す)。失敗しても 何もしない
+function Log([string]$m){
+  try { New-Item -ItemType Directory -Force $DIR | Out-Null
+    Add-Content -Path $LOG -Encoding UTF8 -Value ("{0:yyyy-MM-dd HH:mm:ss.fff} [{1}] {2}" -f (Get-Date), $PID, $m)
+    $l = @(Get-Content $LOG -Encoding UTF8); if($l.Count -gt 220){ Set-Content -Path $LOG -Encoding UTF8 -Value $l[-200..-1] } } catch {}
+}
+
+$CS = @'
 using System;
 using System.Text;
 using System.Collections.Generic;
@@ -79,8 +91,27 @@ public static class B06W {
   }
 }
 '@
-$TEST = $env:B06W_TEST_ANYPROC -eq '1'   # テスト用: どの窓でも・別の Mutex・別のフォルダ・80px 左
-if($TEST){ [B06W]::AnyProc = $true; $TITLE = 'LEENAI B-06 dummy'; $URLT = 'b06-dummy-app/BOOKING_SCHEDULE'; $DIR = Join-Path $env:TEMP 'B06WidgetTest'; $POS = Join-Path $DIR 'pos.json'; $HWF = Join-Path $DIR 'hwnd.txt' }
+# C# は DLL に キャッシュ (名前に ソースの ハッシュ — 中身が 変われば 作り直す)。だめなら いつもどおり メモリで コンパイル
+$tc = Get-Date; $how = 'cache'
+try {
+  $hx = -join ([Security.Cryptography.SHA1]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($CS))[0..5] | ForEach-Object { $_.ToString('x2') })
+  $dll = Join-Path $DIR "B06W_$hx.dll"
+  if(-not (Test-Path $dll)){
+    $how = 'compile'
+    New-Item -ItemType Directory -Force $DIR | Out-Null
+    $tmp = "$dll.$PID.tmp.dll"
+    Add-Type -TypeDefinition $CS -OutputAssembly $tmp -OutputType Library
+    try { Move-Item -Force $tmp $dll } catch { $dll = $tmp }   # 同時に 2 つ 起動した時は 自分の tmp を使う
+    Get-ChildItem $DIR -Filter 'B06W_*.dll' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $dll } | ForEach-Object { try { Remove-Item $_.FullName -ErrorAction Stop } catch {} }
+  }
+  Add-Type -Path $dll
+} catch {
+  $how = "memory ($($_.Exception.Message))"
+  if(-not ('B06W' -as [type])){ Add-Type -TypeDefinition $CS }
+}
+$CMS = [math]::Round(((Get-Date) - $tc).TotalMilliseconds)
+$TEST =$env:B06W_TEST_ANYPROC -eq '1'   # テスト用: どの窓でも・別の Mutex・別のフォルダ・80px 左
+if($TEST){ [B06W]::AnyProc = $true; $TITLE = 'LEENAI B-06 dummy'; $URLT = 'b06-dummy-app/BOOKING_SCHEDULE'; $DIR = Join-Path $env:TEMP 'B06WidgetTest'; $POS = Join-Path $DIR 'pos.json'; $HWF = Join-Path $DIR 'hwnd.txt'; $LOG = Join-Path $DIR 'widget.log' }
 
 # B-06 の窓 (title が「LEENAI B-06」で 始まる 又は --app 窓の URL を 含む。元のタブ「B-06 (別ウィンドウで使用中)」は 入らない)
 function B06Wins {
@@ -120,16 +151,28 @@ function Target {
   if($ws.Count){ return $ws[0] }
   return [IntPtr]::Zero
 }
-# B-06 を 専用の窓で 開く (Edge → Chrome → 既定のブラウザ)
-function OpenApp {
+# レジストリの パス値を きれいに: 環境変数を 展開・引用符と 後ろの 引数を 外す ("C:\..\msedge.exe" --x → C:\..\msedge.exe)
+function CleanPath([string]$v){
+  if(-not $v){ return '' }
+  $v = [Environment]::ExpandEnvironmentVariables($v).Trim()
+  if($v.StartsWith('"')){ $i = $v.IndexOf('"', 1); if($i -gt 0){ $v = $v.Substring(1, $i - 1) } else { $v = $v.Trim('"') } }
+  elseif($v -match '^(.+?\.exe)\b'){ $v = $Matches[1] }
+  return $v.Trim()
+}
+# exe の 候補 (App Paths HKCU/HKLM/WOW6432Node → よくある場所)。見つかった 最初の 1 つ
+function FindExe([string]$n, [string[]]$more){
   $c = @()
-  foreach($n in 'msedge.exe', 'chrome.exe'){
-    foreach($root in 'HKCU:', 'HKLM:'){
-      try { $v = (Get-ItemProperty "$root\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$n" -ErrorAction Stop).'(default)'; if($v){ $c += $v } } catch {} }
-    if($n -eq 'msedge.exe'){ $c += "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe" }
-    else { $c += "$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe" }
-  }
-  foreach($e in $c){ if($e -and (Test-Path $e)){ Start-Process -FilePath $e -ArgumentList "--app=$URL"; return } }
+  foreach($k in "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$n", "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$n", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\$n"){
+    try { $c += (Get-ItemProperty $k -ErrorAction Stop).'(default)' } catch {} }
+  foreach($e in @($c + $more)){ $p = CleanPath $e; if($p -and (Test-Path -LiteralPath $p -PathType Leaf)){ return $p } }
+  return ''
+}
+# B-06 を 専用の窓で 開く: Edge が あれば 必ず Edge --app。Chrome は Edge が 本当に ない時だけ → それも なければ 既定のブラウザ
+function OpenApp {
+  $e = FindExe 'msedge.exe' @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe", "$env:LOCALAPPDATA\Microsoft\Edge\Application\msedge.exe")
+  if(-not $e){ $e = FindExe 'chrome.exe' @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe") }
+  if($e){ Log "open: $e --app=$URL"; Start-Process -FilePath $e -ArgumentList "--app=$URL"; return }
+  Log "open: (Edge/Chrome なし) 既定のブラウザ $URL"
   Start-Process $URL
 }
 
@@ -139,6 +182,8 @@ $mtx = New-Object System.Threading.Mutex($false, $MN)
 if(-not $mtx.WaitOne(0)){ if($FOLD){ [void](Fold) }; exit }
 
 try {
+  $up = try { [math]::Round(((Get-Date) - (Get-Process explorer -ErrorAction Stop | Sort-Object StartTime | Select-Object -First 1).StartTime).TotalSeconds) } catch { '?' }
+  Log "start v$VER arg='$Arg' ps起動から $([math]::Round(((Get-Date) - $T0).TotalMilliseconds))ms (C# $how $($CMS)ms) / ログオン(explorer)から $($up)s"
   try { Remove-Item $HWF -ErrorAction SilentlyContinue } catch {}   # 前回の 窓は 使わない
   if($FOLD){ [void](Fold) }
 
@@ -185,8 +230,11 @@ try {
   $tm = New-Object System.Windows.Threading.DispatcherTimer
   $tm.Interval = [TimeSpan]::FromSeconds(2)
   $tm.Add_Tick({ try { & $paint } catch {} })
-  $tm.Start()
-  & $paint
+  # アイコンを 先に 出す → 出た後で 窓探し・色・タイマー
+  $win.Add_ContentRendered({
+    Log "icon shown: ps起動から $([math]::Round(((Get-Date) - $T0).TotalMilliseconds))ms"
+    try { & $paint } catch {}
+    $tm.Start() })
 
   # クリック: 窓がない → 開く / 出ている → たたむ / たたんである → 戻す
   # --app で 開いた窓: 出てきた 新しい B-06 の窓 (hwnd) を 覚えて 優先 (0.5 秒ごと 最大 20 秒)
@@ -206,13 +254,15 @@ try {
   $win.Add_MouseLeftButtonDown({
     $l0 = $win.Left; $t0 = $win.Top
     try { $win.DragMove() } catch {}
-    if([math]::Abs($win.Left-$l0) + [math]::Abs($win.Top-$t0) -lt 4){ try { & $act } catch {} }
+    if([math]::Abs($win.Left-$l0) + [math]::Abs($win.Top-$t0) -lt 4){ try { & $act } catch { Log "click error: $($_.Exception.Message)" } }
     else { try { New-Item -ItemType Directory -Force $DIR | Out-Null
         @{x=[math]::Round($win.Left); y=[math]::Round($win.Top)} | ConvertTo-Json | Set-Content -Encoding UTF8 $POS } catch {} }
   })
-  $win.ContextMenu.Items[0].Add_Click({ try { & $act } catch {} })
+  $win.ContextMenu.Items[0].Add_Click({ try { & $act } catch { Log "click error: $($_.Exception.Message)" } })
   $win.ContextMenu.Items[1].Add_Click({ $win.Close() })
 
   [void]$win.ShowDialog()
+  Log 'exit (終了)'
 }
+catch { Log "error: $($_.Exception.Message) @ $($_.InvocationInfo.ScriptLineNumber)"; throw }
 finally { $mtx.ReleaseMutex(); $mtx.Dispose() }
