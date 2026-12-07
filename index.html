@@ -1193,7 +1193,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.13', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.14', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5266,11 +5266,13 @@ function wdgHintKey(){ return 'b6.wdgHint.'+(userEmail()||'-'); }
 function wdgHint(){
   if(document.getElementById('b6-wdghint')) return;
   let st = {}; try{ st = JSON.parse(localStorage.getItem(wdgHintKey())||'{}')||{}; }catch(e){}
-  if(st.off || st.day===todayStr()) return;
+  const later = wdgInst()==='later';   /* 「あとで」を 押した人: 毎回 インストール手順へ 案内 */
+  if(!later && (st.off || st.day===todayStr())) return;
   st.day = todayStr(); try{ localStorage.setItem(wdgHintKey(), JSON.stringify(st)); }catch(e){}
   const d = document.createElement('div'); d.id = 'b6-wdghint';
   d.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:41;max-width:360px;background:#fff;border:1px solid #93b4f5;border-left:4px solid #2563eb;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.18);padding:9px 30px 8px 12px;font-size:12.5px;line-height:1.6;color:#1f2937';
   d.innerHTML = 'B-06 は 右下の B-06 ウィジェットから 開くと 専用の窓で 開けます（ほかのタブと 一緒に たたまれません）'
+    + (wdgInst()!=='done' ? '<div style="margin-top:3px">まだ インストールしていない方: <a href="#" class="ig" style="color:#2563eb;font-weight:700">インストール手順</a></div>' : '')
     + '<div style="margin-top:4px;font-size:11.5px"><label style="cursor:pointer"><input type="checkbox" class="off"> 今後 表示しない</label>'
     + ' <span class="muted">（方式の変更: ℹ INFO）</span></div>'
     + '<button class="x" title="閉じる" style="position:absolute;top:4px;right:6px;border:0;background:none;font-size:16px;cursor:pointer;color:#6b7280">×</button>';
@@ -5278,6 +5280,7 @@ function wdgHint(){
     if(d.querySelector('.off').checked){ st.off = true; try{ localStorage.setItem(wdgHintKey(), JSON.stringify(st)); }catch(e){} }
     d.remove(); };
   d.querySelector('.x').addEventListener('click', close);
+  const ig = d.querySelector('.ig'); if(ig) ig.addEventListener('click', ev => { ev.preventDefault(); d.remove(); wdgGuide(false); });
   d.querySelector('.off').addEventListener('change', () => { if(d.querySelector('.off').checked) close(); });
   document.body.appendChild(d);
 }
@@ -5287,6 +5290,64 @@ function wdgSetMode(v){
   const f = document.getElementById('b6-fab'); if(f && v==='pc') f.remove();
   const h = document.getElementById('b6-wdghint'); if(h && v!=='pc') h.remove();
   if(v!=='pc') wdgFab();
+}
+/* PCウィジェットの インストール (Cowork 2026-12-07 A案): ブラウザは ダウンロードした プログラムを 自動では 実行できない → 「ダウンロード → 開く」 だけ 案内する。
+   b6.wdgInst = 'done' (インストールしました) / 'later' (あとで — 普通のタブの 案内に 毎回 手順リンク) */
+function wdgInst(){ try{ return localStorage.getItem('b6.wdgInst') || ''; }catch(e){ return ''; } }
+const WDG_FN = 'B-06ウィジェット_インストール.cmd';
+async function wdgDownload(){
+  const go = href => { const a = document.createElement('a'); a.href = href; a.download = WDG_FN; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000); };
+  try{   /* 別のオリジンでは download 名が 効かない → blob にして 名前を 付ける (Shift-JIS の バイトは そのまま) */
+    const r = await fetch(WDG_PG+'install.cmd', {cache:'no-store'}); if(!r.ok) throw new Error(r.status);
+    const u = URL.createObjectURL(new Blob([await r.arrayBuffer()], {type:'application/octet-stream'}));
+    go(u); setTimeout(() => URL.revokeObjectURL(u), 60000);
+  }catch(e){ go(WDG_PG+'install.cmd'); }
+}
+function wdgGuide(dl){
+  if(dl) wdgDownload();
+  if(document.getElementById('b6-wdgguide')) return;
+  const sv = (inner) => '<svg viewBox="0 0 220 120" width="220" height="120" style="flex:0 0 auto;border:1px solid #d1d5db;border-radius:6px;background:#f8fafc" font-family="Meiryo,sans-serif">'+inner+'</svg>';
+  const pics = [
+    /* ① Edge の ダウンロード 一覧 (右上) */
+    sv('<rect x="8" y="8" width="204" height="104" rx="4" fill="#fff" stroke="#9ca3af"/><rect x="8" y="8" width="204" height="16" rx="4" fill="#e5e7eb"/><text x="190" y="20" font-size="10" fill="#374151">⬇</text>'
+      + '<rect x="96" y="28" width="112" height="56" rx="4" fill="#fff" stroke="#2563eb" stroke-width="1.5"/><text x="102" y="42" font-size="8" fill="#374151">ダウンロード</text>'
+      + '<text x="102" y="56" font-size="7.5" fill="#111">B-06ウィジェット_…cmd</text><rect x="102" y="62" width="64" height="15" rx="3" fill="#2563eb"/><text x="107" y="73" font-size="8" fill="#fff">ファイルを開く</text>'
+      + '<text x="172" y="73" font-size="10" fill="#374151">…</text><path d="M60 100 L98 72" stroke="#e03131" stroke-width="2" marker-end="url(#ar)"/>'
+      + '<defs><marker id="ar" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6z" fill="#e03131"/></marker></defs>'),
+    /* ② Windows の 青い 画面 */
+    sv('<rect x="8" y="8" width="204" height="104" rx="4" fill="#1e5aa8"/><text x="18" y="30" font-size="9.5" fill="#fff" font-weight="700">Windows によって PC が</text><text x="18" y="43" font-size="9.5" fill="#fff" font-weight="700">保護されました</text>'
+      + '<text x="18" y="62" font-size="8.5" fill="#fff" text-decoration="underline">詳細情報</text><rect x="16" y="66" width="48" height="2" fill="#fde047"/>'
+      + '<rect x="120" y="88" width="40" height="16" fill="#fff" stroke="#fde047" stroke-width="2"/><text x="131" y="100" font-size="8.5" fill="#111">実行</text>'
+      + '<rect x="166" y="88" width="40" height="16" fill="#fff"/><text x="168" y="100" font-size="7.5" fill="#111">実行しない</text>'),
+    /* ③ 黒い 画面 → 右下に 灰色の アイコン */
+    sv('<rect x="8" y="8" width="150" height="80" rx="3" fill="#111"/><text x="16" y="32" font-size="9" fill="#e5e7eb">インストール完了</text><text x="16" y="48" font-size="7.5" fill="#9ca3af">続行するには何かキーを…</text>'
+      + '<rect x="174" y="78" width="34" height="34" rx="6" fill="#9ca3af" stroke="#fff"/><text x="180" y="99" font-size="10" fill="#fff" font-weight="700">B-06</text>'),
+    /* ④ デスクトップ 右下の アイコンで 開く */
+    sv('<rect x="8" y="8" width="204" height="104" rx="4" fill="#dbeafe"/><rect x="20" y="18" width="130" height="70" rx="3" fill="#fff" stroke="#6b7280"/><text x="28" y="34" font-size="8.5" fill="#1f2937">B-06 (専用の窓)</text>'
+      + '<rect x="174" y="78" width="34" height="34" rx="6" fill="#2563eb" stroke="#fff"/><text x="180" y="99" font-size="10" fill="#fff" font-weight="700">B-06</text><path d="M168 86 L152 70" stroke="#e03131" stroke-width="2"/>')
+  ];
+  const st = [
+    '右上の ダウンロード 一覧で <b>「ファイルを開く」</b> をクリック<div class="muted" style="font-size:12.5px">「一般的にダウンロードされていません」と出たら「…」→「保存」→ もう一度「ファイルを開く」</div>',
+    '青い画面 <b>「Windows によって PC が保護されました」</b> が出たら <b>「詳細情報」→「実行」</b>（初回のみ）',
+    '黒い画面に <b>「インストール完了」</b> → 何かキーを押す → 画面の右下に <b>灰色の B-06 アイコン</b>',
+    'これからは その <b>アイコンで B-06 を開いて</b>ください（専用の窓・ほかのタブと 一緒に たたまれません）'
+  ];
+  const n = ['①','②','③','④'];
+  const body = '<div id="b6-wdgguide" style="font-size:15px;line-height:1.7">'
+    + (dl ? '<div style="margin-bottom:8px">インストール用の ファイル（'+WDG_FN+'）の ダウンロードを 始めました。次の 順番で 進めてください。</div>' : '<div style="margin-bottom:8px">まず 下の「ダウンロード」を押して、次の 順番で 進めてください。</div>')
+    + st.map((t,i) => '<div style="display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--border)">'
+      + '<div style="font-size:26px;font-weight:700;color:#2563eb;width:30px;text-align:center">'+n[i]+'</div><div style="flex:1">'+t+'</div>'+pics[i]+'</div>').join('')
+    + '<div style="margin-top:8px"><button class="b6-btn" id="wg-dl">⬇ '+(dl ? 'もう一度 ダウンロード' : 'ダウンロード')+'</button></div>'
+    + '<details style="margin-top:8px;font-size:13px"><summary style="cursor:pointer">うまくいかない時</summary><ul style="margin:6px 0 0 18px;padding:0">'
+    + '<li>黒い画面に <b>「失敗: …」</b> と出たら、その 画面（写真・スクリーンショット）を 担当者に 送ってください。</li>'
+    + '<li>インストール先の 確認: <b>Windows キー + R</b> →「<code>%LOCALAPPDATA%\\LEENAI\\B06Widget</code>」と入力 → OK。b06widget.ps1 があれば インストールされています（widget.log も 担当者に）。</li>'
+    + '<li>アイコンが 出ない時は もう一度 ダウンロードして 開くか、Windows に サインインし直してください。</li></ul></details>'
+    + '<div class="muted" style="text-align:right;font-size:11px;margin-top:10px">✦ Powered by LEENAI Automation System</div></div>';
+  const md = modal('🖥 PCウィジェット インストール手順', body, [
+    {label:'あとで', fn:c => { try{ if(wdgInst()!=='done') localStorage.setItem('b6.wdgInst', 'later'); }catch(e){} c(); }},
+    {label:'インストールしました', pri:true, fn:c => { try{ localStorage.setItem('b6.wdgMode', 'pc'); localStorage.setItem('b6.wdgInst', 'done'); }catch(e){} c(); toast('PCウィジェット: 右下の アイコンから B-06 を 開いてください', 'ok'); }}
+  ], true, true);
+  md.el.querySelector('#wg-dl').addEventListener('click', () => wdgDownload());
 }
 function wdgCount(){ try{ return Array.from(msgS().box.values()).filter(d => !d.read).length; }catch(e){ return 0; } }
 function wdgPaint(){
@@ -5307,10 +5368,10 @@ function wdgBtn(choose){
   const set = v => { try{ localStorage.setItem('b6.wdgMode', v); }catch(e){} };
   modal('▣ ウィジェット', '<div style="line-height:1.7">どちらを 使いますか?（この PC で 覚えます・変更は ℹ INFO →「ウィジェットの方式」）</div>'
     + '<div style="margin-top:8px"><b>PCウィジェット</b>（要インストール）— Edge を たたんで、右下に いつも一番上の 小さなアイコン<br>'
-    + '<span class="muted">インストールが まだの方は こちら: <a href="'+WDG_PG+'install.cmd" download>install.cmd</a>・<a href="'+WDG_PG+'README.md" target="_blank">説明</a></span></div>'
+    + '<span class="muted">押すと インストール用の ファイルを ダウンロードして 手順を 表示します（<a href="'+WDG_PG+'README.md" target="_blank">説明</a>）</span></div>'
     + '<div style="margin-top:8px"><b>ブラウザ ウィジェット</b> — Edge は そのまま、小さな窓を 一番上に</div>',
     [{label:'ブラウザ ウィジェット', fn:c => { c(); set('pip'); wdgOpen(); }},
-     {label:'PCウィジェット（要インストール）', pri:true, fn:c => { c(); set('pc'); wdgPcFold(); }}]);
+     {label:'PCウィジェット（要インストール）', pri:true, fn:c => { c(); set('pc'); const f = document.getElementById('b6-fab'); if(f) f.remove(); if(wdgInst()==='done') wdgPcFold(); else wdgGuide(true); }}]);
 }
 /* PCウィジェット: B-06 の「窓」だけを たたむ (Cowork 2026-12-07)。
    普通の タブ (ほかの タブと 同じ Edge の窓) なら 同じ大きさ・位置で B-06 専用の窓を開いて、そちらで たたむ。
@@ -10576,11 +10637,13 @@ async function openInfo(){
   const wg = '<div style="font-size:13px">この PC で 使う ウィジェット（PC ごとに 覚えます）</div>'
     + rd('pc', 'PCウィジェット', '要インストール — デスクトップ右下の アイコン。B-06 の ページ内アイコンは 出しません')
     + rd('pip', 'ブラウザ ウィジェット', 'ページの 右下の B-06 アイコン → 小さな窓')
-    + '<div class="muted" style="font-size:11.5px;margin-top:4px">PCウィジェットの インストール: <a href="'+WDG_PG+'install.cmd" download style="color:var(--accent)">install.cmd</a>・<a href="'+WDG_PG+'README.md" target="_blank" style="color:var(--accent)">説明</a></div>';
+    + '<div class="muted" style="font-size:11.5px;margin-top:4px">PCウィジェットの インストール: <a href="#" id="info-wg" style="color:var(--accent)">インストール手順</a>・<a href="'+WDG_PG+'README.md" target="_blank" style="color:var(--accent)">説明</a></div>';
   const md = modal('ℹ INFO', sec(1, '📦 自動バックアップ', bk) + sec(2, '📘 操作マニュアル', man) + sec(3, '🖥 ウィジェットの方式', wg), null, true);
   const box = md.el;
+  box.querySelector('#info-wg').addEventListener('click', ev => { ev.preventDefault(); wdgGuide(true); });
   box.querySelectorAll('input[name="info-wdg"]').forEach(r => r.addEventListener('change', () => {
     if(!r.checked) return; wdgSetMode(r.value);
+    if(r.value==='pc') wdgGuide(true);   /* PCウィジェット を選んだら ダウンロード + 手順 */
     toast('ウィジェットの方式: '+(r.value==='pc' ? 'PCウィジェット' : 'ブラウザ ウィジェット'), 'ok'); }));
   try{
     const x = (await memoStore().get('backup/last.json')).doc;
