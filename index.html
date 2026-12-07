@@ -1168,7 +1168,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.90', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.91', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -4658,7 +4658,10 @@ async function openCpkPick(b, a){
   if(!S.hasCpk){ toast('COMPASS 購買元の列 (leenai_cpacker) がまだありません。⚙ 診断 →「列を作成・公開」を押してください', 'warn'); return; }
   let list; try{ toast('COMPASS の購買元を読んでいます（読み取りのみ）…', 'info'); list = await cpkList(); }
   catch(e){ toast('COMPASS の購買元を読めません: '+e.message.slice(0,120), 'danger'); return; }
-  const cur = cpkOf(a), same = pkRows(a.packer), sug = cpkSuggest(list, a.packer).slice(0, 8);
+  /* 同じ表記でも 行ごとに 購買元が違う時がある (こづか → TOKYO 経由 / KODUKA 直接 — ユーザー 2026-12-07)。
+     「すべて」に入れるのは まだ つながっていない行と この行と同じ購買元の行だけ (別の購買元を選んだ行は そのまま)。
+     もう つながっている行を 変える時は 既定で この行だけ */
+  const cur = cpkOf(a), curV = str(a.cpacker), same = pkRows(a.packer).filter(x => x.a===a || !str(x.a.cpacker) || str(x.a.cpacker)===curV), sug = cpkSuggest(list, a.packer).slice(0, 8);
   const sugIds = new Set(sug.map(x => x.id));
   const op = o => { const al = Array.from(new Set((o.alt || []).filter(x => x && x!==o.name))).slice(0, 2);
     return '<option value="'+esc(o.id)+'"'+(cur && cur.id===o.id ? ' selected' : '')+'>'+esc(o.name)+(al.length ? '　（'+esc(al.join(' / '))+'）' : '')+'</option>'; };
@@ -4667,7 +4670,8 @@ async function openCpkPick(b, a){
     + (sug.length ? '<optgroup label="候補">'+sug.map(s => op(list.find(o => o.id===s.id))).join('')+'</optgroup>' : '')
     + '<optgroup label="COMPASS の購買元（'+list.length+'）">'+list.filter(o => !sugIds.has(o.id)).map(op).join('')+'</optgroup></select>'
     + '<input id="cpk-q" class="b6-in" placeholder="🔍 絞り込み" style="width:140px;height:28px"></div>'
-    + '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cpk-all" checked> 同じ表記「'+esc(pkKey(a.packer))+'」の行すべて（'+same.length+' 行）にも入れる</label>'
+    + '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cpk-all"'+(cur ? '' : ' checked')+'> 同じ表記「'+esc(pkKey(a.packer))+'」の行'+(cur ? '（同じ購買元・未連結）' : 'すべて')+'（'+same.length+' 行）にも入れる</label>'
+    + (cur ? '<div class="muted" style="font-size:11.5px">チェックしなければ この行だけ 変えます（同じ表記で 別の購買元の行は 変えません）</div>' : '')
     + '<div class="muted" style="font-size:11.5px;margin-top:6px">COMPASS の購買元 (読み取りのみ) から選びます。Packer の文字はそのまま残ります。</div>';
   const m = modal('🔗 COMPASS 購買元 — '+esc(a.packer || ''), h, [
     {label:'キャンセル', fn:c=>c()},
