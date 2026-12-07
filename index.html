@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LEENAI B-06</title>
+<title>LEENAI B-06</title><!-- PCウィジェット (widget/b06widget.ps1) が この title で 窓を探す — 変えないこと -->
 <link rel="stylesheet" href="https://mhlee205.github.io/LEENAI_COMMON/v1/leenai-common.css">
 <script src="https://mhlee205.github.io/LEENAI_COMMON/v1/leenai-common.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -836,7 +836,7 @@ details.rp summary{cursor:pointer;font-size:12.5px}
       <button class="b6-tab" data-tab="io"><span class="ic">📥</span>取込 / <span class="ic">📤</span>出力</button>
       <button class="b6-reload-btn" id="f-reload" title="今すぐ 最新のデータを読み直す">⟳ 更新</button>
       <button class="b6-info-btn" id="b6-info" title="自動バックアップ・操作マニュアル">ℹ INFO</button>
-      <button class="b6-info-btn" id="b6-wdg" title="いつも 一番上に出る 小さな アイコン（押すと この画面に 戻る）">▣ ウィジェット</button>
+      <button class="b6-info-btn" id="b6-wdg" title="いつも 一番上に出る 小さな アイコン（押すと この画面に 戻る）">▣ ウィジェット</button><button class="b6-info-btn" id="b6-wdgm" title="ウィジェットの方式を 変える（PC・ブラウザ）" style="margin-left:2px;padding:4px 7px">▾</button>
     </div>
 
     <!-- ① スケジュール表 -->
@@ -1179,7 +1179,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.00', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.01', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5172,6 +5172,7 @@ function msgImgBig(ev){ const im = ev.target.closest('img[data-msp]'); if(!im ||
 /* 受け取った メッセージ = 画面の真ん中に 吹き出しの カード。「受信確認」を押すまで 消えない */
 function msgCard(doc){
   const M = msgS(); if(M.cards.has(doc.id)) return; M.cards.add(doc.id);
+  wdgNotify(doc);
   let wrap = document.getElementById('b6-msgs');
   if(!wrap){ wrap = document.createElement('div'); wrap.id = 'b6-msgs'; document.body.appendChild(wrap); }
   const c = document.createElement('div'); c.className = 'b6-mcard'+(doc.bk && msgBkRow(doc.bk) ? ' wide' : ''); c._id = doc.id;
@@ -5234,6 +5235,30 @@ function wdgPaint(){
   const w = WDG.win; if(!w || w.closed) return;
   const b = w.document.getElementById('n'); if(!b) return;
   const n = wdgCount(); b.textContent = n>99 ? '99+' : String(n); b.style.display = n ? '' : 'none';
+}
+/* 方式: PCウィジェット (widget/ の小さなプログラム・要インストール — Edge を たたむ) か ブラウザ ウィジェット (PiP)。PC ごとに 覚える (Cowork 2026-12-07) */
+const WDG_PG = 'https://mhlee205.github.io/BOOKING_SCHEDULE/widget/';
+function wdgMode(){ try{ return localStorage.getItem('b6.wdgMode') || ''; }catch(e){ return ''; } }
+function wdgBtn(choose){
+  setTimeout(() => { try{ if('Notification' in window && Notification.permission==='default') Notification.requestPermission(); }catch(e){} }, 0);   /* 通知の許可 (先に PiP を開く) */
+  const m = wdgMode();
+  if(!choose && m==='pc'){ location.href = 'leenai-b06:fold'; return; }
+  if(!choose && m==='pip'){ wdgOpen(); return; }
+  const set = v => { try{ localStorage.setItem('b6.wdgMode', v); }catch(e){} };
+  modal('▣ ウィジェット', '<div style="line-height:1.7">どちらを 使いますか?（この PC で 覚えます・右の ▾ で 変更）</div>'
+    + '<div style="margin-top:8px"><b>PCウィジェット</b>（要インストール）— Edge を たたんで、右下に いつも一番上の 小さなアイコン<br>'
+    + '<span class="muted">インストールが まだの方は こちら: <a href="'+WDG_PG+'install.cmd" download>install.cmd</a>・<a href="'+WDG_PG+'README.md" target="_blank">説明</a></span></div>'
+    + '<div style="margin-top:8px"><b>ブラウザ ウィジェット</b> — Edge は そのまま、小さな窓を 一番上に</div>',
+    [{label:'ブラウザ ウィジェット', fn:c => { c(); set('pip'); wdgOpen(); }},
+     {label:'PCウィジェット（要インストール）', pri:true, fn:c => { c(); set('pc'); location.href = 'leenai-b06:fold'; }}]);
+}
+/* 画面が 隠れている時に 新しい メッセージ → Windows の 通知 (押すと B-06 へ) */
+function wdgNotify(doc){
+  try{
+    if(!document.hidden || !('Notification' in window) || Notification.permission!=='granted') return;
+    const n = new Notification('B-06 メッセージ: '+str(doc.fromName)+'さん', {body:str(doc.text).slice(0, 80), tag:'b6msg-'+doc.id});
+    n.onclick = () => { try{ window.focus(); }catch(e){} n.close(); };
+  }catch(e){}
 }
 async function wdgOpen(){
   if(!('documentPictureInPicture' in window)){ toast('このブラウザでは使えません', 'warn'); return; }
@@ -10667,7 +10692,8 @@ function initUI(){
   $('#b5-month').value = t.slice(0,7);
   /* タブ */
   $('#b6-info').addEventListener('click', openInfo);
-  $('#b6-wdg').addEventListener('click', wdgOpen);
+  $('#b6-wdg').addEventListener('click', () => wdgBtn(false));
+  $('#b6-wdgm').addEventListener('click', () => wdgBtn(true));
   $('#b6-tabs').addEventListener('click', ev => {
     const b = ev.target.closest('.b6-tab'); if(!b) return;
     $$('.b6-tab').forEach(x=>x.classList.toggle('on', x===b));
