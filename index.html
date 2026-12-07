@@ -835,6 +835,7 @@ details.rp summary{cursor:pointer;font-size:12.5px}
       <button class="b6-tab" data-tab="io"><span class="ic">📥</span>取込 / <span class="ic">📤</span>出力</button>
       <button class="b6-reload-btn" id="f-reload" title="今すぐ 最新のデータを読み直す">⟳ 更新</button>
       <button class="b6-info-btn" id="b6-info" title="自動バックアップ・操作マニュアル">ℹ INFO</button>
+      <button class="b6-info-btn" id="b6-wdg" title="いつも 一番上に出る 小さな アイコン（押すと この画面に 戻る）">▣ ウィジェット</button>
     </div>
 
     <!-- ① スケジュール表 -->
@@ -1177,7 +1178,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.97', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.98', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5224,7 +5225,36 @@ function msgGoBk(k){
   setTimeout(() => { if(S.hl===k){ S.hl = null; renderBoard(); } }, 4000);
 }
 /* ✉ ボタン (右上の丸の右): 未確認の数。押すと 受信・送信 の一覧 (1 週間) */
+/* ▣ ウィジェット: Document Picture-in-Picture の 小さな窓 (いつも 一番上)。押すと B-06 に戻る・未確認メッセージの数 (Cowork 2026-12-07) */
+const WDG = {win:null};
+function wdgCount(){ try{ return Array.from(msgS().box.values()).filter(d => !d.read).length; }catch(e){ return 0; } }
+function wdgPaint(){
+  const w = WDG.win; if(!w || w.closed) return;
+  const b = w.document.getElementById('n'); if(!b) return;
+  const n = wdgCount(); b.textContent = n>99 ? '99+' : String(n); b.style.display = n ? '' : 'none';
+}
+async function wdgOpen(){
+  if(!('documentPictureInPicture' in window)){ toast('このブラウザでは使えません', 'warn'); return; }
+  if(WDG.win && !WDG.win.closed){ try{ WDG.win.focus(); }catch(e){} return; }   /* もう開いている — 新しく作らない */
+  let w;
+  try{ w = await documentPictureInPicture.requestWindow({width:96, height:96}); }
+  catch(e){ toast('ウィジェットを開けません: '+(e && e.message || e), 'warn'); return; }
+  WDG.win = w;
+  const ac = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2563eb';
+  w.document.title = 'B-06';
+  w.document.body.innerHTML = '<style>html,body{margin:0;height:100%;overflow:hidden;background:'+ac+';cursor:pointer;user-select:none}'
+    + '.i{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}.i svg{width:62%;height:62%}'
+    + '#n{position:absolute;top:4px;right:4px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:10px;background:#e03131;color:#fff;'
+    + 'font:700 12px/20px Arial,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff}</style>'
+    + '<div class="i" title="B-06 に戻る"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+    + '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/><rect x="6.5" y="12" width="4" height="3" fill="#fff" stroke="none"/><rect x="13" y="12" width="4" height="3" fill="#fff" stroke="none"/><rect x="6.5" y="16.5" width="4" height="2.5" fill="#fff" stroke="none"/></svg></div>'
+    + '<span id="n" style="display:none"></span>';
+  w.document.body.addEventListener('click', () => { try{ window.focus(); }catch(e){} try{ w.opener && w.opener.focus(); }catch(e){} });
+  w.addEventListener('pagehide', () => { if(WDG.win===w) WDG.win = null; });
+  wdgPaint();
+}
 function msgBadge(){
+  wdgPaint();
   const host = document.querySelector('.ln-header .ln-hdr-right'); if(!host) return;
   let bt = document.getElementById('b6-msgb');
   if(!bt){ bt = document.createElement('button'); bt.id = 'b6-msgb'; bt.className = 'b6-msgb'; bt.title = 'メッセージ（受信・送信 — 1 週間）';
@@ -10635,6 +10665,7 @@ function initUI(){
   $('#b5-month').value = t.slice(0,7);
   /* タブ */
   $('#b6-info').addEventListener('click', openInfo);
+  $('#b6-wdg').addEventListener('click', wdgOpen);
   $('#b6-tabs').addEventListener('click', ev => {
     const b = ev.target.closest('.b6-tab'); if(!b) return;
     $$('.b6-tab').forEach(x=>x.classList.toggle('on', x===b));
