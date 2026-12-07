@@ -251,6 +251,13 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-ml .bub.me{background:color-mix(in srgb,#16a34a 11%,var(--surface));border-color:color-mix(in srgb,#16a34a 30%,transparent)}
 .b6-ml .bub.me::before{border-bottom-color:color-mix(in srgb,#16a34a 30%,transparent)}.b6-ml .bub.me::after{border-bottom-color:color-mix(in srgb,#16a34a 11%,var(--surface))}
 .b6-ml .bub{font-size:13px;margin:8px 0 6px 4px}
+/* 返信の やりとり (前のメッセージ — 上に 残す — ユーザー 2026-12-07) */
+.mhist{display:flex;flex-direction:column;gap:5px;margin:8px 0 2px;padding:8px;border-radius:10px;background:var(--surface2);max-height:260px;overflow:auto}
+.mhist .mh1{max-width:85%;align-self:flex-start}.mhist .mh1.me{align-self:flex-end;text-align:right}
+.mhist .mhn{font-size:10.5px;color:var(--text3)}
+.mhist .mhb{display:inline-block;text-align:left;font-size:12.5px;line-height:1.45;padding:5px 10px;border-radius:12px;background:var(--surface);border:1px solid var(--border);word-break:break-word}
+.mhist .mh1.me .mhb{background:color-mix(in srgb,#16a34a 10%,var(--surface));border-color:color-mix(in srgb,#16a34a 28%,transparent)}
+.mhist .mpics img{max-height:60px}
 .b6-mcard .mpics,.b6-ml .mpics{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .b6-mcard .mpics img,.b6-ml .mpics img{max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--border);cursor:zoom-in;background:#fff}
 .b6-ml .mpics img{max-height:140px}
@@ -1168,7 +1175,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.91', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.92', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5020,7 +5027,7 @@ async function msgShrink(file){
     return await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.88));
   }catch(e){ return file; }
 }
-async function msgSend(tos, text, bk, all, files){
+async function msgSend(tos, text, bk, all, files, prev){
   const me = userEmail();
   if(CFG.DEMO){ toast('デモ — メッセージは送りません', 'info'); return; }
   const id = Date.now().toString(36)+Math.random().toString(36).slice(2, 6), at = new Date().toISOString();
@@ -5032,23 +5039,25 @@ async function msgSend(tos, text, bk, all, files){
     catch(e){ toast('画像を保存できません: '+String(e.message || e).slice(0, 100), 'danger'); return; }
     finally{ LEENAI.loading.hide(); }
   }
-  const doc = {type:'msg', id:id, from:me.toLowerCase(), fromName:myName() || me, to:tos.map(u => u.email), all:!!all, text:text, imgs:imgs, bk:bk ? msgBkInfo(bk) : null, at:at};
+  const doc = {type:'msg', id:id, from:me.toLowerCase(), fromName:myName() || me, to:tos.map(u => u.email), all:!!all, text:text, imgs:imgs, bk:bk ? msgBkInfo(bk) : null, at:at, hist:prev ? msgHistOf(prev) : undefined};
   const res = await Promise.allSettled(tos.map(u => SpMemo.put(msgDir(u.email)+'/'+id+'.json', doc)));
-  const sd = {type:'sent', id:id, all:!!all, text:text, imgs:imgs, bk:doc.bk, at:at, to:tos.map((u, i) => ({email:u.email, name:u.name, st:res[i].status==='fulfilled' ? 'wait' : 'gone'}))};
+  const sd = {type:'sent', id:id, all:!!all, text:text, imgs:imgs, bk:doc.bk, at:at, hist:doc.hist, to:tos.map((u, i) => ({email:u.email, name:u.name, st:res[i].status==='fulfilled' ? 'wait' : 'gone'}))};
   await msgSentSave(sd);
   const bad = sd.to.filter(t => t.st==='gone');
   toast(bad.length ? '送れなかった人: '+bad.map(t => t.name).join('・') : '✉ 送りました（'+tos.length+' 人）— 確認したかは ✉ の「送信」で', bad.length ? 'danger' : 'ok');
   msgListPaint();
 }
-function msgCompose(toEmail){
+function msgCompose(toEmail, prev){
   const live = msgLive();
   if(!live.length){ toast('今 B-06 を開いている人が いません（開いている人にだけ 送れます）', 'warn'); return; }
-  let bk = null;   /* 新しいメッセージは いつも 何も付けない状態から (前の ブッキングを 引き継がない — ユーザー 2026-12-03) */
+  /* 返信 (prev): やりとりを 上に・付いていた ブッキングを 引き継ぐ (ユーザー 2026-12-07) */
+  let bk = (prev && prev.bk && S.bk.get(prev.bk.k)) || null;   /* 新しいメッセージは いつも 何も付けない状態から (前の ブッキングを 引き継がない — ユーザー 2026-12-03) */
   const files = [];
   const bkHtml = () => bk ? '<label class="mbk"><input type="checkbox" id="msg-bk" checked> 📦 '+esc(bkLabel(bk))+' を付ける'+msgBkHtml(msgBkInfo(bk))+'</label>' : '<div class="mbkh">📦 表の No. を押すと ブッキングを付けられます（この窓を開いたままで OK）</div>';
   const h = '<div class="b6-mc">'
     + '<div class="mto"><label class="mall2"><input type="checkbox" data-all="1"> 👥 全員（'+live.length+' 人）</label>'
     + live.map(u => '<label><input type="checkbox" data-em="'+esc(u.email)+'"'+(u.email===toEmail ? ' checked' : '')+'> <span class="pv" style="--pc:'+presColor(u.email || u.name)+'">'+esc(presInit(u.name))+'</span>'+esc(u.name)+'</label>').join('')+'</div>'
+    + (prev ? msgHistHtml({hist:msgHistOf(prev)}) : '')
     + '<div class="mbub"><textarea class="b6-in mtx" rows="4" placeholder="メッセージ" title="画像は Ctrl+V で 貼り付け・Ctrl+Enter で 送る"></textarea></div>'
     + '<div class="mimgs"></div>'
     /* 説明は 減らす (ユーザー 2026-12-03)。ブッキングは 表で No. を選んでいる時だけ */
@@ -5066,9 +5075,9 @@ function msgCompose(toEmail){
     if(!tos.length){ toast('選んだ人は もう B-06 を閉じています — 送れません', 'danger'); return; }
     if(off.length) toast('B-06 を閉じた人には 送りません: '+off.join('・'), 'warn');
     const all = !!(bg.querySelector('input[data-all]') || {}).checked, bc = bg.querySelector('#msg-bk');
-    close(); await msgSend(tos, tx, bc && bc.checked ? bk : null, all, files);
+    close(); await msgSend(tos, tx, bc && bc.checked ? bk : null, all, files, prev);
   };
-  modal('💬 メッセージを送る', h, [{label:'キャンセル', fn:c => c()}, {label:'🕊 送る', pri:true, fn:() => send()}], false, true);
+  modal(prev ? '↩ 返信' : '💬 メッセージを送る', h, [{label:'キャンセル', fn:c => c()}, {label:'🕊 送る', pri:true, fn:() => send()}], false, true);
   bg = Array.from(document.querySelectorAll('.b6-modal-bg')).pop();
   bg.querySelector('.b6-modal').classList.add('b6-mcm');   /* 可愛い 見た目 (ユーザー 2026-12-03) */
   /* 窓を開いたまま 後ろの表の No. を押せる → そのブッキングを付ける (ユーザー 2026-12-03) */
@@ -5078,6 +5087,7 @@ function msgCompose(toEmail){
       const no = ev.target.closest && ev.target.closest('#b6-board td.no'), tr = no && no.closest('tr[data-k]');
       const nb = tr && S.bk.get(tr.dataset.k); if(nb){ bk = nb; bg.querySelector('.mbka').innerHTML = bkHtml(); } };
     document.addEventListener('click', onNo, true); }
+  msgImgLoad(bg); msgHistDown(bg);
   const ta = bg.querySelector('.mtx'), box = bg.querySelector('.mimgs');
   const paint = () => { box.innerHTML = files.map((f, i) => '<span class="mim"><img src="'+URL.createObjectURL(f)+'" alt=""><button data-rm="'+i+'" title="外す">✕</button></span>').join(''); };
   const addF = list => { let n = 0; Array.from(list || []).forEach(f => { if(f && /^image\//.test(f.type) && files.length < MSG_IMG_MAX){ files.push(f); n++; } }); if(n) paint(); return n; };
@@ -5119,6 +5129,17 @@ function msgBkHtml(x){
     + '</div>';
 }
 const msgImgHtml = d => (d.imgs && d.imgs.length) ? '<div class="mpics">'+d.imgs.map(p => '<img data-msp="'+esc(p)+'" alt="（画像）" title="クリックで 大きく">').join('')+'</div>' : '';
+/* 返信の やりとり — 前のメッセージを 上に (自分 = 右・相手 = 左)。返信するたびに 足していく (最大 30 — ユーザー 2026-12-07) */
+const MSG_HIST_MAX = 30;
+function msgHistOf(d){ return (d.hist || []).concat([{f:d.from, n:d.fromName, t:d.text, at:d.at, imgs:d.imgs || []}]).slice(-MSG_HIST_MAX); }
+function msgHistHtml(d){
+  const hs = d && d.hist; if(!hs || !hs.length) return '';
+  const me = userEmail().toLowerCase();
+  return '<div class="mhist" title="これまでの やりとり">'+hs.map(x => { const mine = str(x.f).toLowerCase()===me;
+    return '<div class="mh1'+(mine ? ' me' : '')+'"><div class="mhn">'+esc(mine ? '自分' : x.n)+' '+esc(msgT(x.at))+'</div>'
+      + '<div class="mhb">'+esc(x.t).replace(/\n/g, '<br>')+msgImgHtml(x)+'</div></div>'; }).join('')+'</div>';
+}
+function msgHistDown(el){ $$('.mhist', el).forEach(x => { x.scrollTop = x.scrollHeight; }); }
 function msgImgLoad(el){
   $$('img[data-msp]', el).forEach(im => { if(im.src) return; SpMemo.imgUrl(im.dataset.msp).then(u => { im.src = u; }).catch(() => { im.alt = '（画像を読めません）'; }); });
 }
@@ -5131,6 +5152,7 @@ function msgCard(doc){
   const c = document.createElement('div'); c.className = 'b6-mcard'+(doc.bk && msgBkRow(doc.bk) ? ' wide' : ''); c._id = doc.id;
   c.innerHTML = '<div class="mh"><span class="pv" style="--pc:'+presColor(doc.from)+'">'+esc(presInit(doc.fromName))+'</span><b>'+esc(doc.fromName)+'</b>'
       + (doc.all ? '<span class="mall">全員へ</span>' : '')+'<span class="muted">'+esc(msgT(doc.at))+'</span></div>'
+    + msgHistHtml(doc)
     + '<div class="bub">'+esc(doc.text).replace(/\n/g, '<br>')+msgImgHtml(doc)+'</div>'
     + (doc.bk ? msgBkHtml(doc.bk) : '')
     + '<div class="mf">'+(doc.bk ? '<button class="b6-btn" data-go="1">📦 '+esc(doc.bk.l)+' へ（受信確認）</button>' : '')
@@ -5140,7 +5162,7 @@ function msgCard(doc){
     const bt = ev.target.closest('button'); if(!bt) return;
     await msgRead(doc); msgCardDrop(doc.id);
     if(bt.dataset.go) msgGoBk(doc.bk.k);
-    if(bt.dataset.rp) msgCompose(doc.from);
+    if(bt.dataset.rp) msgCompose(doc.from, doc);
   });
   /* 右下の角を ドラッグで 大きさ (人ごとに記憶・ダブルクリックで 元に — ユーザー 2026-12-03) */
   c.insertAdjacentHTML('beforeend', '<div class="mgz" title="ドラッグで 大きく・小さく（ダブルクリックで 元の大きさ）"></div>');
@@ -5156,7 +5178,7 @@ function msgCard(doc){
       try{ localStorage.setItem('b6.msgCardZoom', String(z1)); }catch(e){} };
     gz.addEventListener('pointermove', mv); gz.addEventListener('pointerup', up); gz.addEventListener('pointercancel', up);
   });
-  wrap.appendChild(c); msgImgLoad(c);
+  wrap.appendChild(c); msgImgLoad(c); msgHistDown(c);
   try{ c.querySelector('[data-ok]').focus(); }catch(e){}
 }
 function msgCardZ(){ let z = 1; try{ z = +localStorage.getItem('b6.msgCardZoom') || 1; }catch(e){} return Math.min(2, Math.max(0.6, z)); }
@@ -5203,7 +5225,7 @@ function msgList(){
     const mc = ev.target.closest('[data-mc]'); if(mc){ msgColor(mc.dataset.mc); msgListPaint(); return; }
     const md = ev.target.closest('[data-md]'); if(md){ msgDesign(md.dataset.md); msgListPaint(); return; }
     const g = ev.target.closest('[data-go]'); if(g){ shut(); msgGoBk(g.dataset.go); return; }
-    const r = ev.target.closest('[data-rp]'); if(r){ shut(); msgCompose(r.dataset.rp); return; }
+    const r = ev.target.closest('[data-rp]'); if(r){ shut(); msgCompose(r.dataset.rp, msgS().box.get(r.dataset.rid)); return; }
     const o = ev.target.closest('[data-ok]'); if(o){ const d = msgS().box.get(o.dataset.ok); if(d){ msgRead(d); msgCardDrop(d.id); } }
   });
   msgListPaint();
@@ -5226,16 +5248,16 @@ function msgListPaint(){
   } else if(tab==='in'){
     h += box.length ? box.map(d => '<div class="mi'+(d.read ? '' : ' un')+'"><div class="mih"><b>'+esc(d.fromName)+'</b>'+(d.all ? ' <span class="mall">全員へ</span>' : '')+' <span class="muted">'+esc(msgT(d.at))+'</span>'
         + '<span class="mst">'+(d.read ? '✔ 確認 '+esc(msgT(d.read)) : '<button class="b6-btn sm pri" data-ok="'+esc(d.id)+'">✔ 受信確認</button>')+'</span></div>'
-        + '<div class="bub">'+esc(d.text).replace(/\n/g, '<br>')+msgImgHtml(d)+'</div>'+(d.bk ? msgBkHtml(d.bk) : '')+'<div class="mia">'+bkB(d)+'<button class="b6-btn sm" data-rp="'+esc(d.from)+'">↩ 返信</button></div></div>').join('')
+        + msgHistHtml(d)+'<div class="bub">'+esc(d.text).replace(/\n/g, '<br>')+msgImgHtml(d)+'</div>'+(d.bk ? msgBkHtml(d.bk) : '')+'<div class="mia">'+bkB(d)+'<button class="b6-btn sm" data-rp="'+esc(d.from)+'" data-rid="'+esc(d.id)+'">↩ 返信</button></div></div>').join('')
       : '<div class="muted" style="padding:12px">受け取った メッセージは ありません</div>';
   } else {
     h += sent.length ? sent.map(s => '<div class="mi"><div class="mih"><b>→ '+(s.all ? '全員' : esc((s.to || []).map(t => t.name).join('・')))+'</b> <span class="muted">'+esc(msgT(s.at))+'</span></div>'
-        + '<div class="bub me">'+esc(s.text).replace(/\n/g, '<br>')+msgImgHtml(s)+'</div>'+(s.bk ? msgBkHtml(s.bk) : '')
+        + msgHistHtml(s)+'<div class="bub me">'+esc(s.text).replace(/\n/g, '<br>')+msgImgHtml(s)+'</div>'+(s.bk ? msgBkHtml(s.bk) : '')
         + '<div class="mia">'+bkB(s)+'</div><div class="mto2">'+(s.to || []).map(t => { const z = MSG_ST[t.st] || ['', t.st];
             return '<span class="mts '+esc(t.st)+'" title="'+esc(t.read ? '確認 '+msgT(t.read) : t.dlv ? '届いた '+msgT(t.dlv) : '')+'">'+z[0]+' '+esc(t.name)+' — '+z[1]+(t.st==='read' && t.read ? ' '+esc(msgT(t.read)) : '')+'</span>'; }).join('')+'</div></div>').join('')
       : '<div class="muted" style="padding:12px">送った メッセージは ありません</div>';
   }
-  el.innerHTML = h; msgImgLoad(el);
+  el.innerHTML = h; msgImgLoad(el); msgHistDown(el);
 }
 /* メッセージの色 — 送る窓・受け取ったカード・一覧 (人ごと・このパソコン — ユーザー 2026-12-03) */
 const MSG_COLORS = ['#339af0', '#22b8cf', '#20c997', '#51cf66', '#fcc419', '#ff922b', '#ff6b6b', '#f06595', '#cc5de8', '#845ef7', '#868e96'];
