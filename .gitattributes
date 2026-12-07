@@ -1,0 +1,5 @@
+# Windows のスクリプトは CRLF のまま 保存・配布する (GitHub Pages からの ダウンロードも CRLF。cmd は Shift-JIS)
+*.cmd -text
+*.bat -text
+*.vbs -text
+*.ps1 -text

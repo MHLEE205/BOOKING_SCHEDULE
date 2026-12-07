@@ -1,10 +1,10 @@
 @echo off
-rem  B-06 PCã‚¦ã‚£ã‚¸ã‚§ãƒƒãƒˆ ã‚¢ãƒ³ã‚¤ãƒ³ã‚¹ãƒˆãƒ¼ãƒ« (v1.0 2026-12-07)
-rem  âœ¦ Powered by LEENAI Automation System
-chcp 65001 >nul
+rem  B-06 PCƒEƒBƒWƒFƒbƒg ƒAƒ“ƒCƒ“ƒXƒg[ƒ‹ (v1.1 2026-12-07)
+rem  Powered by LEENAI Automation System
+rem  ¦ ‚±‚Ìƒtƒ@ƒCƒ‹‚Í Shift-JIS (CP932) ‚Å•Û‘¶
 reg delete "HKCU\Software\Classes\leenai-b06" /f >nul 2>&1
 rmdir /s /q "%LOCALAPPDATA%\LEENAI\B06Widget" >nul 2>&1
 echo.
-echo  ã‚¢ãƒ³ã‚¤ãƒ³ã‚¹ãƒˆãƒ¼ãƒ«å®Œäº†
+echo  ƒAƒ“ƒCƒ“ƒXƒg[ƒ‹Š®—¹
 echo.
 pause

@@ -1,45 +1,59 @@
 @echo off
-rem  B-06 PCã‚¦ã‚£ã‚¸ã‚§ãƒƒãƒˆ ã‚¤ãƒ³ã‚¹ãƒˆãƒ¼ãƒ« (v1.0 2026-12-07) â€” ç®¡ç†è€…æ¨©é™ã¯ ã„ã‚Šã¾ã›ã‚“
-rem  âœ¦ Powered by LEENAI Automation System
-chcp 65001 >nul
+rem  B-06 PCƒEƒBƒWƒFƒbƒg ƒCƒ“ƒXƒg[ƒ‹ (v1.1 2026-12-07) - ŠÇ—ŽÒŒ ŒÀ‚Í ‚¢‚è‚Ü‚¹‚ñ
+rem  Powered by LEENAI Automation System
+rem  ¦ ‚±‚Ìƒtƒ@ƒCƒ‹‚Í Shift-JIS (CP932) ‚Å•Û‘¶ - “ú–{Œê‚Ì cmd ‚Å •¶Žš‰»‚¯‚µ‚È‚¢‚æ‚¤‚É
 setlocal
 set "D=%LOCALAPPDATA%\LEENAI\B06Widget"
 set "F=%D%\b06widget.ps1"
-set "SRC=https://mhlee205.github.io/BOOKING_SCHEDULE/widget/b06widget.ps1"
+set "V=%D%\b06widget.vbs"
+set "SRC=https://mhlee205.github.io/BOOKING_SCHEDULE/widget/"
 
-if not exist "%D%" mkdir "%D%" || goto :fail_dir
+if not exist "%D%" mkdir "%D%"
+if not exist "%D%" goto fail_dir
 
-if exist "%~dp0b06widget.ps1" (
-  copy /y "%~dp0b06widget.ps1" "%F%" >nul || goto :fail_copy
-) else (
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest -UseBasicParsing '%SRC%' -OutFile '%F%'" || goto :fail_dl
+for %%N in (b06widget.ps1 b06widget.vbs) do (
+  if exist "%~dp0%%N" (
+    copy /y "%~dp0%%N" "%D%\%%N" >nul
+  ) else (
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest -UseBasicParsing '%SRC%%%N' -OutFile '%D%\%%N'"
+  )
 )
+if not exist "%F%" goto fail_dl
 
-reg add "HKCU\Software\Classes\leenai-b06" /ve /d "URL:LEENAI B-06 Widget" /f >nul || goto :fail_reg
-reg add "HKCU\Software\Classes\leenai-b06" /v "URL Protocol" /d "" /f >nul || goto :fail_reg
-reg add "HKCU\Software\Classes\leenai-b06\shell\open\command" /ve /d "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"%F%\" \"%%1\"" /f >nul || goto :fail_reg
+reg add "HKCU\Software\Classes\leenai-b06" /ve /d "URL:LEENAI B-06 Widget" /f >nul
+if errorlevel 1 goto fail_reg
+reg add "HKCU\Software\Classes\leenai-b06" /v "URL Protocol" /d "" /f >nul
+if errorlevel 1 goto fail_reg
+
+set "MODE=vbs"
+if not exist "%SystemRoot%\System32\wscript.exe" set "MODE=ps"
+if not exist "%V%" set "MODE=ps"
+if "%MODE%"=="vbs" (
+  reg add "HKCU\Software\Classes\leenai-b06\shell\open\command" /ve /d "wscript.exe \"%V%\" \"%%1\"" /f >nul
+) else (
+  reg add "HKCU\Software\Classes\leenai-b06\shell\open\command" /ve /d "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"%F%\" \"%%1\"" /f >nul
+)
+if errorlevel 1 goto fail_reg
 
 echo.
-echo  ã‚¤ãƒ³ã‚¹ãƒˆãƒ¼ãƒ«å®Œäº†
-echo  B-06 ã®ã€Œâ–£ ã‚¦ã‚£ã‚¸ã‚§ãƒƒãƒˆã€â†’ã€ŒPCã‚¦ã‚£ã‚¸ã‚§ãƒƒãƒˆã€ã‚’é¸ã‚“ã§ãã ã•ã„ã€‚
-echo  åˆã‚ã¦ã®æ™‚ Edge ãŒã€Œé–‹ãã¾ã™ã‹?ã€ã¨èžã„ãŸã‚‰ã€Œå¸¸ã«è¨±å¯ã€ã«ãƒã‚§ãƒƒã‚¯ã—ã¦ã€Œé–‹ãã€ã€‚
+echo  ƒCƒ“ƒXƒg[ƒ‹Š®—¹
+echo  B-06 ‚Ì ƒEƒBƒWƒFƒbƒg ƒ{ƒ^ƒ“ ( ) ¨uPCƒEƒBƒWƒFƒbƒgv‚ð‘I‚ñ‚Å‚­‚¾‚³‚¢B
+echo  ‰‚ß‚Ä‚ÌŽž Edge ‚ªuŠJ‚«‚Ü‚·‚©?v‚Æ•·‚¢‚½‚çuí‚É‹–‰Âv‚Éƒ`ƒFƒbƒN‚µ‚ÄuŠJ‚­vB
+if "%MODE%"=="ps" echo  ¦ ‚±‚Ì PC ‚Å‚Í VBScript ‚ªŽg‚¦‚È‚¢‚½‚ßA‹N“®‚ÌŽž‚É •‚¢‘‹‚ª ˆêu o‚Ü‚·B
 echo.
 pause
 exit /b 0
 
 :fail_dir
-echo  å¤±æ•—: ãƒ•ã‚©ãƒ«ãƒ€ã‚’ä½œã‚Œã¾ã›ã‚“ (%D%)
-goto :end
-:fail_copy
-echo  å¤±æ•—: ãƒ•ã‚¡ã‚¤ãƒ«ã‚’ã‚³ãƒ”ãƒ¼ã§ãã¾ã›ã‚“ (%F%)
-goto :end
+echo  Ž¸”s: ƒtƒHƒ‹ƒ_‚ðì‚ê‚Ü‚¹‚ñ (%D%)
+goto fail_end
 :fail_dl
-echo  å¤±æ•—: ãƒ—ãƒ­ã‚°ãƒ©ãƒ ã‚’ãƒ€ã‚¦ãƒ³ãƒ­ãƒ¼ãƒ‰ã§ãã¾ã›ã‚“ (ãƒãƒƒãƒˆãƒ¯ãƒ¼ã‚¯ ã¾ãŸã¯ ä¼šç¤¾ã®è¨­å®šã§ æ­¢ã‚ã‚‰ã‚Œã¦ã„ã¾ã™)
-goto :end
+echo  Ž¸”s: ƒvƒƒOƒ‰ƒ€‚ð ƒ_ƒEƒ“ƒ[ƒh‚Å‚«‚Ü‚¹‚ñ (ƒlƒbƒgƒ[ƒN ‚Ü‚½‚Í ‰ïŽÐ‚ÌÝ’è‚Å Ž~‚ß‚ç‚ê‚Ä‚¢‚Ü‚·)
+goto fail_end
 :fail_reg
-echo  å¤±æ•—: ãƒ¬ã‚¸ã‚¹ãƒˆãƒªã«ç™»éŒ²ã§ãã¾ã›ã‚“ (ä¼šç¤¾ã®è¨­å®š (ãƒãƒªã‚·ãƒ¼) ã§ æ­¢ã‚ã‚‰ã‚Œã¦ã„ã‚‹ å¯èƒ½æ€§ãŒã‚ã‚Šã¾ã™)
-goto :end
-:end
-echo  ã‚·ã‚¹ãƒ†ãƒ æ‹…å½“è€…ã« é€£çµ¡ã—ã¦ãã ã•ã„ã€‚
+echo  Ž¸”s: ƒŒƒWƒXƒgƒŠ‚É “o˜^‚Å‚«‚Ü‚¹‚ñ (‰ïŽÐ‚ÌÝ’è (ƒ|ƒŠƒV[) ‚Å Ž~‚ß‚ç‚ê‚Ä‚¢‚é ‰Â”\«‚ª‚ ‚è‚Ü‚·)
+goto fail_end
+:fail_end
+echo  ƒVƒXƒeƒ€’S“–ŽÒ‚É ˜A—‚µ‚Ä‚­‚¾‚³‚¢B
 pause
 exit /b 1
