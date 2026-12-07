@@ -22,6 +22,15 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-rb{width:30px;height:30px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:16px;line-height:1;margin-left:6px}
 .b6-reload-btn.b6-rb{margin-left:auto;font-size:18px}
 .b6-info-btn.b6-rb{border-color:var(--border);background:transparent;color:var(--text2);font-weight:400}
+/* 右下の 半透明アイコン = ウィジェットにする (PCウィジェットと 同じ見た目・Cowork 2026-12-07)。表・モーダル・トースト・メッセージより 下 */
+#b6-fab{position:fixed;right:12px;bottom:12px;width:60px;height:60px;z-index:40;border-radius:12px;background:#2563eb;border:1.5px solid #fff;box-sizing:border-box;
+  color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;user-select:none;box-shadow:0 2px 8px rgba(0,0,0,.45);
+  opacity:var(--fab-op,.3);transition:opacity .15s;font-family:'Segoe UI',sans-serif;line-height:1.05}
+#b6-fab:hover{opacity:1}
+#b6-fab .t{font-size:18px;font-weight:700}
+#b6-fab .s{font-size:7.8px}
+#b6-fab .n{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#e03131;color:#fff;font:700 11px/18px Arial,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff}
+@media print{#b6-fab{display:none!important}}
 .b6-rb.b6-rp{width:auto;border-radius:15px;padding:0 11px;gap:4px;font-size:12.5px;font-weight:700}
 .b6-info-btn.b6-rb:hover{border-color:var(--text3);background:var(--surface2);color:var(--text)}
 .b6-tab{background:none;border:1px solid transparent;border-bottom:none;color:var(--text2);padding:7px 14px;font:inherit;font-weight:600;cursor:pointer;border-radius:8px 8px 0 0}
@@ -839,9 +848,8 @@ details.rp summary{cursor:pointer;font-size:12.5px}
       <button class="b6-tab on" data-tab="board"><span class="ic">📋</span>スケジュール表</button>
       <button class="b6-tab" data-tab="b05"><span class="ic">⇄</span>B-05連携確認</button>
       <button class="b6-tab" data-tab="io"><span class="ic">📥</span>取込 / <span class="ic">📤</span>出力</button>
-      <!-- 右上の ボタン (Cowork 2026-12-07): 更新・ウィジェット = アイコン＋文字の 小さな丸い ボタン → INFO = アイコンだけの 丸 -->
+      <!-- 右上の ボタン (Cowork 2026-12-07): 更新 = アイコン＋文字の 小さな丸い ボタン → INFO = アイコンだけの 丸。ウィジェットは 右下の 半透明アイコン (#b6-fab) -->
       <button class="b6-reload-btn b6-rb b6-rp" id="f-reload" title="更新（今すぐ 最新のデータを読み直す）">⟳ 更新</button>
-      <button class="b6-info-btn b6-rb b6-rp" id="b6-wdg" title="ウィジェット（いつも 一番上の 小さなアイコン）— 右クリックで 方式を変更">▣ ウィジェット</button>
       <button class="b6-info-btn b6-rb" id="b6-info" title="INFO（自動バックアップ・操作マニュアル）">ℹ</button>
     </div>
 
@@ -1185,7 +1193,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.06', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.07', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5237,8 +5245,20 @@ function msgGoBk(k){
 /* ✉ ボタン (右上の丸の右): 未確認の数。押すと 受信・送信 の一覧 (1 週間) */
 /* ▣ ウィジェット: Document Picture-in-Picture の 小さな窓 (いつも 一番上)。押すと B-06 に戻る・未確認メッセージの数 (Cowork 2026-12-07) */
 const WDG = {win:null};
+const WDG_FAB_OPACITY = 0.3;   /* 右下アイコンの 濃さ (0.3 = 70% 透ける)。マウスを のせると 1 */
+function wdgFab(){
+  if(document.getElementById('b6-fab')) return;
+  const f = document.createElement('div'); f.id = 'b6-fab'; f.title = 'ウィジェットにする — 右クリックで 方式を変更';
+  f.style.setProperty('--fab-op', String(WDG_FAB_OPACITY));
+  f.innerHTML = '<span class="t">B-06</span><span class="s">ブッキング</span><span class="s">スケジュール</span><span class="n" style="display:none"></span>';
+  f.addEventListener('click', () => wdgBtn(false));
+  f.addEventListener('contextmenu', ev => { ev.preventDefault(); wdgBtn(true); });
+  document.body.appendChild(f); wdgPaint();
+}
 function wdgCount(){ try{ return Array.from(msgS().box.values()).filter(d => !d.read).length; }catch(e){ return 0; } }
 function wdgPaint(){
+  const fb = document.querySelector('#b6-fab .n');
+  if(fb){ const n = wdgCount(); fb.textContent = n>99 ? '99+' : String(n); fb.style.display = n ? '' : 'none'; }
   const w = WDG.win; if(!w || w.closed) return;
   const b = w.document.getElementById('n'); if(!b) return;
   const n = wdgCount(); b.textContent = n>99 ? '99+' : String(n); b.style.display = n ? '' : 'none';
@@ -5252,7 +5272,7 @@ function wdgBtn(choose){
   if(!choose && m==='pc'){ wdgPcFold(); return; }
   if(!choose && m==='pip'){ wdgOpen(); return; }
   const set = v => { try{ localStorage.setItem('b6.wdgMode', v); }catch(e){} };
-  modal('▣ ウィジェット', '<div style="line-height:1.7">どちらを 使いますか?（この PC で 覚えます・▣ を 右クリックで 変更）</div>'
+  modal('▣ ウィジェット', '<div style="line-height:1.7">どちらを 使いますか?（この PC で 覚えます・右下の B-06 アイコンを 右クリックで 変更）</div>'
     + '<div style="margin-top:8px"><b>PCウィジェット</b>（要インストール）— Edge を たたんで、右下に いつも一番上の 小さなアイコン<br>'
     + '<span class="muted">インストールが まだの方は こちら: <a href="'+WDG_PG+'install.cmd" download>install.cmd</a>・<a href="'+WDG_PG+'README.md" target="_blank">説明</a></span></div>'
     + '<div style="margin-top:8px"><b>ブラウザ ウィジェット</b> — Edge は そのまま、小さな窓を 一番上に</div>',
@@ -5295,7 +5315,7 @@ function wdgAutoFold(){
   if(f!=='1' || window.name!=='b06main') return;
   setTimeout(() => {
     wdgFoldCall();
-    setTimeout(() => { if(!document.hidden) toast('▣ をもう一度 押してください（自動で たためませんでした）', 'warn'); }, 3000);
+    setTimeout(() => { if(!document.hidden) toast('右下の B-06 アイコンを もう一度 押してください（自動で たためませんでした）', 'warn'); }, 3000);
   }, 600);
 }
 /* 元の タブ (b6parked=1): 何も読まない・動かさない。title も変える (PCウィジェットが「LEENAI B-06」で 窓を探すので 間違えないように) */
@@ -10748,8 +10768,7 @@ function initUI(){
   $('#b5-month').value = t.slice(0,7);
   /* タブ */
   $('#b6-info').addEventListener('click', openInfo);
-  $('#b6-wdg').addEventListener('click', () => wdgBtn(false));
-  $('#b6-wdg').addEventListener('contextmenu', ev => { ev.preventDefault(); wdgBtn(true); });
+  wdgFab();   /* 右下の ウィジェット アイコン */
   $('#b6-tabs').addEventListener('click', ev => {
     const b = ev.target.closest('.b6-tab'); if(!b) return;
     $$('.b6-tab').forEach(x=>x.classList.toggle('on', x===b));
