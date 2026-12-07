@@ -1175,7 +1175,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.92', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.93', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -8975,10 +8975,17 @@ function cpDetailRows(b, d, hdCo){
   if(per && per.swap) rows.push({k:'packer', sub:'swap', dtl:true, ids:per.swap.ids, label:'Packer（購買元）', cp:per.swap.cp || '（なし）', b06:per.swap.b06 || '（なし）'});
   if(per) per.forEach(g => { if(Math.round(g.b*100)!==Math.round(g.c*100)) rows.push({k:'qty_raw', sub:cpNorm(g.name), dtl:true, ids:g.ids, label:'本数（'+g.name+'）', cp:g.c+' 本', b06:g.b+' 本'}); });
   if(Math.round(hon*100)!==Math.round(d.hon*100) && !(per && rows.some(r => r.k==='qty_raw'))) rows.push({k:'qty_raw', dtl:true, label:'本数の合計', cp:d.hon+' 本', b06:hon+' 本'});
-  if(d.items && d.items.length){
-    const uq = L => Array.from(new Set(L.filter(Boolean))).sort().join(',');   /* 品目は 種類で (同じ品目が 2 行でも 違いにしない) */
-    const g = uq(live.map(a => cpNorm(gradeAs(b, a.grade) || gradeCore(a.grade)))), it = uq(d.items.map(cpNorm));
-    if(g && it && g!==it) rows.push({k:'grade', dtl:true, label:'品目', cp:d.items.join('・'), b06:live.map(a => str(a.grade).trim()).filter(Boolean).join('・')});
+  /* 品目: B-06 の Grade は Packer の 購買契約の品目 と比べる (ユーザー 2026-12-07 — SHREDDER を 販売は JSOP で売る。
+     明細の品目 (作業・ドレー) は 販売側の JSOP なので 違いと出ていた)。購買の品目が 読めない時は 前と同じ 明細の品目で。
+     B-06 の行は 購買の品目 か 明細の品目 の どちらかに合えば OK・購買の品目は どれかの行に合えば OK */
+  const Ip = d.rows && d.rows.length ? coIdx() : null;
+  const pIt = Ip ? d.rows.map(r => { const x = r.p && Ip.purch.get(String(r.p).toLowerCase()); return x ? str(x.item).trim() : ''; }) : [];
+  const useP = pIt.length && pIt.every(Boolean), cpIt = useP ? pIt : (d.items || []);
+  if(cpIt.length){
+    const cs = new Set(cpIt.map(cpNorm).filter(Boolean)), ok = new Set(Array.from(cs).concat((d.items || []).map(cpNorm).filter(Boolean)));
+    const gl = live.filter(a => str(a.grade).trim()), ws = gl.map(a => gradeWants(b, a.grade));
+    const bad = gl.length && (ws.some(w => !w.some(v => ok.has(v))) || Array.from(cs).some(c => !ws.some(w => w.includes(c))));
+    if(bad) rows.push({k:'grade', dtl:true, label:'品目'+(useP ? '（購買契約）' : ''), cp:Array.from(new Set(cpIt)).join('・'), b06:gl.map(a => str(a.grade).trim()).join('・')});
   }
   /* 販売契約の確認 (ユーザー 2026-11-25): ① Invoice no. の規則 (NHA2611-32 → …-2611HA3) に合うか ② ヘッダーの 販売CO と 明細の販売契約 が同じか。
      B-06 の中で知らせるだけ (COMPASS には送らない — 販売契約を B-06 から変えるのは 相談してから) */
@@ -9062,13 +9069,13 @@ function cpPairView(b, d){
   const I = d && d.rows && d.rows.length ? coIdx() : null; if(!I) return null;
   const live = b.rows.filter(a => !a.deleted);
   const cl = d.rows.map(r => { const x = r.p && I.purch.get(String(r.p).toLowerCase()), si = r.s && I.sale.get(String(r.s).toLowerCase());
-    return {hon:r.hon || 0, party:x ? str(x.party) : '', pid:x && x.partyId ? String(x.partyId).toLowerCase() : '', pco:x ? str(x.co) : '', item:si ? str(si.item) : (x ? str(x.item) : '')}; });
+    return {hon:r.hon || 0, party:x ? str(x.party) : '', pid:x && x.partyId ? String(x.partyId).toLowerCase() : '', pco:x ? str(x.co) : '', item:x && x.item ? str(x.item) : (si ? str(si.item) : ''), item2:si ? str(si.item) : ''}; });
   const names = a => { const c = cpkOf(a), o = c && S.cpkName && S.cpkName.get(c.id), head = str(a.packer).split(/[\s(（・\/]/)[0];
     const al = [a.packer, head, c && c.name, o && o.name].concat(o && o.alt || []); al.slice().forEach(x => { if(x) al.push(...kanaRomaji(x)); });
     return new Set(al.map(cpNorm).filter(Boolean)); };
   const partyOk = (a, c) => { const k = cpkOf(a); if(k) return !!c.pid && String(k.id).toLowerCase()===c.pid || (!c.pid && names(a).has(cpNorm(c.party)));
     return names(a).has(cpNorm(c.party)); };
-  const itemOk = (a, c) => cpNorm(gradeAs(b, a.grade) || gradeCore(a.grade))===cpNorm(c.item);
+  const itemOk = (a, c) => { const w = gradeWants(b, a.grade); return [c.item, c.item2].map(cpNorm).some(v => v && w.includes(v)); };   /* 購買契約の品目 (または 販売の品目) — 2026-12-07 */
   const pairs = []; live.forEach((a, i) => cl.forEach((c, j) => { const s = (partyOk(a, c) ? 4 : 0) + (itemOk(a, c) ? 2 : 0) + (Math.round(honOf(a)*100)===Math.round(c.hon*100) ? 1 : 0); if(s >= 4) pairs.push({i:i, j:j, s:s}); }));
   pairs.sort((x, y) => y.s - x.s || x.i - y.i || x.j - y.j);
   const uA = new Map(), uC = new Set();
