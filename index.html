@@ -1193,7 +1193,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.09', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.10', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5251,6 +5251,7 @@ function msgGoBk(k){
 const WDG = {win:null};
 const WDG_FAB_OPACITY = 0.3;   /* 右下アイコンの 濃さ (0.3 = 70% 透ける)。マウスを のせると 1 */
 function wdgFab(){
+  if(wdgDedicated()) return;   /* 専用の窓 (--app・b06main・ポップアップ) では 出さない — デスクトップの PCウィジェット 1 つで 開く/たたむ (Cowork 2026-12-07 アイコンが 2 つ) */
   if(document.getElementById('b6-fab')) return;
   const f = document.createElement('div'); f.id = 'b6-fab'; f.title = 'ウィジェットにする — 右クリックで 方式を変更';
   f.style.setProperty('--fab-op', String(WDG_FAB_OPACITY));
