@@ -1185,7 +1185,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.04', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.05', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -3158,6 +3158,7 @@ async function loadBoard(retried){
     S.bk = m; S.lastSync = syncAt; S.ready = true;
     S.lastSrv = ''; bks.forEach(b => { if(b.modifiedon && b.modifiedon > S.lastSrv) S.lastSrv = b.modifiedon; }); asgs.forEach(a => { if(a.modifiedon && a.modifiedon > S.lastSrv) S.lastSrv = a.modifiedon; });
     fillFilterOptions(); renderBoard(); updSync();
+    wdgAutoFold();   /* PCウィジェットの 専用の窓 — 開いたら たたむ */
     if($('#f-q').value.trim()) qSearchSoon();   /* 読み直した時も 期間外の検索結果を */
     loadMemoIndex();   /* 📝 の付くブッキング (待たない) */
     loadBkHist();      /* Booking no. の変更履歴 (待たない) */
@@ -5248,7 +5249,7 @@ function wdgMode(){ try{ return localStorage.getItem('b6.wdgMode') || ''; }catch
 function wdgBtn(choose){
   setTimeout(() => { try{ if('Notification' in window && Notification.permission==='default') Notification.requestPermission(); }catch(e){} }, 0);   /* 通知の許可 (先に PiP を開く) */
   const m = wdgMode();
-  if(!choose && m==='pc'){ location.href = 'leenai-b06:fold'; return; }
+  if(!choose && m==='pc'){ wdgPcFold(); return; }
   if(!choose && m==='pip'){ wdgOpen(); return; }
   const set = v => { try{ localStorage.setItem('b6.wdgMode', v); }catch(e){} };
   modal('▣ ウィジェット', '<div style="line-height:1.7">どちらを 使いますか?（この PC で 覚えます・▣ を 右クリックで 変更）</div>'
@@ -5256,7 +5257,45 @@ function wdgBtn(choose){
     + '<span class="muted">インストールが まだの方は こちら: <a href="'+WDG_PG+'install.cmd" download>install.cmd</a>・<a href="'+WDG_PG+'README.md" target="_blank">説明</a></span></div>'
     + '<div style="margin-top:8px"><b>ブラウザ ウィジェット</b> — Edge は そのまま、小さな窓を 一番上に</div>',
     [{label:'ブラウザ ウィジェット', fn:c => { c(); set('pip'); wdgOpen(); }},
-     {label:'PCウィジェット（要インストール）', pri:true, fn:c => { c(); set('pc'); location.href = 'leenai-b06:fold'; }}]);
+     {label:'PCウィジェット（要インストール）', pri:true, fn:c => { c(); set('pc'); wdgPcFold(); }}]);
+}
+/* PCウィジェット: B-06 の「窓」だけを たたむ (Cowork 2026-12-07)。
+   普通の タブ (ほかの タブと 同じ Edge の窓) なら 同じ大きさ・位置で B-06 専用の窓を開いて、そちらで たたむ。
+   元の タブは 止めて (自動更新・COMPASS 比較・メッセージ・在席 すべて) 案内だけ — 1 人で B-06 を 2 つ 動かさない */
+function wdgDedicated(){
+  try{ if(window.name==='b06main') return true; }catch(e){}
+  try{ if(matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches) return true; }catch(e){}
+  try{ if(window.toolbar && window.toolbar.visible===false) return true; }catch(e){}
+  return false;
+}
+function wdgUrl(park){ const u = new URL(location.href); if(park) u.searchParams.set('b6parked', '1'); else u.searchParams.delete('b6parked'); return u.href; }
+function wdgPcFold(){
+  if(wdgDedicated()){ location.href = 'leenai-b06:fold'; return; }
+  const ft = 'popup,width='+Math.max(800, window.outerWidth)+',height='+Math.max(600, window.outerHeight)+',left='+Math.round(window.screenX)+',top='+Math.round(window.screenY);
+  try{ sessionStorage.setItem('b6.foldOnce', '1'); }catch(e){}   /* 新しい窓に コピーされる → 開いたら すぐ たたむ */
+  const w = window.open(wdgUrl(false), 'b06main', ft);
+  try{ sessionStorage.removeItem('b6.foldOnce'); }catch(e){}
+  if(!w){ toast('ポップアップを許可してください（アドレスバーの右の アイコン → 常に許可）', 'warn'); return; }
+  location.replace(wdgUrl(true));   /* 元の タブ = 止めて 案内だけ */
+}
+/* 専用の窓で 開いた直後 (表を出し終わったら) 自動で たたむ。押さずに 開けない時は 案内 */
+function wdgAutoFold(){
+  let f = ''; try{ f = sessionStorage.getItem('b6.foldOnce'); sessionStorage.removeItem('b6.foldOnce'); }catch(e){}
+  if(f!=='1' || window.name!=='b06main') return;
+  setTimeout(() => {
+    location.href = 'leenai-b06:fold';
+    setTimeout(() => { if(!document.hidden) toast('▣ をもう一度 押してください（自動で たためませんでした）', 'warn'); }, 3000);
+  }, 600);
+}
+/* 元の タブ (b6parked=1): 何も読まない・動かさない。title も変える (PCウィジェットが「LEENAI B-06」で 窓を探すので 間違えないように) */
+const B6_PARKED = new URLSearchParams(location.search).has('b6parked');
+function b6Parked(){
+  document.title = 'B-06 (別ウィンドウで使用中)';
+  document.body.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:18px;font-family:inherit;color:var(--text,#ddd);background:var(--bg,#14161d)">'
+    + '<div style="font-size:18px;font-weight:700">B-06 は 別ウィンドウで 開いています</div>'
+    + '<div style="color:var(--text2,#aaa)">このタブは 閉じても大丈夫です</div>'
+    + '<button id="b6-unpark" class="b6-btn pri" style="padding:6px 18px">このタブで 使う</button></div>';
+  document.getElementById('b6-unpark').addEventListener('click', () => location.replace(wdgUrl(false)));
 }
 /* 画面が 隠れている時に 新しい メッセージ → Windows の 通知 (押すと B-06 へ) */
 function wdgNotify(doc){
@@ -11163,7 +11202,9 @@ function startDemo(){
   presStart(); msgStart();
 }
 
-if(CFG.DEMO){
+if(B6_PARKED){
+  b6Parked();
+} else if(CFG.DEMO){
   startDemo();
 } else {
   LEENAI.addHeaderButton({label:'⚙ 診断', title:'テーブル・権限・マスターの確認', onClick:openDiag});
