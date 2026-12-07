@@ -1177,7 +1177,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.96', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'2.97', date:'2026-12-07', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -7092,6 +7092,7 @@ async function compassCheck(b){
           L.list = (carF ? o.list.filter(x => freightCarOk(x, carF)) : o.list).map(lab).sort((a, b) => a.name.localeCompare(b.name, 'ja'));
           L.cands = pc.map(lab);
           L.candLabel = [pol, pod, carF].join(' → ')+' の運賃';
+          L.raw = o.list; L.ref = b.etd || b.cycut || todayStr();   /* 画面で 船社・POL・POD を選び直したら 作り直す (freightRecalc) */
         }
         const cu = f.k==='otsu' ? otsuByName(L.list, customsOf(b), pol) : '';
         if(cu){ L.sel = cu; L.how = 'auto'; L.note = '通関依頼「'+customsOf(b)+'」から自動で選択'; }
@@ -7136,6 +7137,28 @@ async function compassCheck(b){
   R.infos.push('Packer 行 '+live.length+' 行・本数合計 '+hon+' 本（明細は下で選べます — 今はヘッダーだけ作成）');
   R.dtl = await dtlLoad(R, b);
   return R;
+}
+/* 海上運賃区分を 画面で選んだ POL・POD・船社 で 作り直す (ユーザー 2026-12-07 — 選んだ船社を そのまま使う) */
+function freightRecalc(L, pol, pod, car){
+  if(!L || !L.raw) return;
+  const lab = x => Object.assign({}, x, {name:freightLabel(x)});
+  const pc = freightCands(L.raw, pol, pod, car, L.ref);
+  L.list = (car ? L.raw.filter(x => freightCarOk(x, car)) : L.raw).map(lab).sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+  L.cands = pc.map(lab); L.candLabel = [pol, pod, car].join(' → ')+' の運賃';
+  L.show = L.key = [pol, pod, car].filter(Boolean).join(' / ');
+  if(L.sel && !L.cands.some(x => x.id===L.sel)){ L.sel = ''; L.how = ''; }
+  if(!L.sel && L.cands.length===1){ L.sel = L.cands[0].id; L.how = 'auto'; L.note = '自動で選択（'+L.candLabel+'が 1 件）'; }
+  else if(!L.sel) L.note = L.cands.length ? L.candLabel+'から選んでください（'+L.cands.length+' 件）' : '⚠ 運賃登録をしてください（'+[pol, pod, car].join(' → ')+' の運賃が COMPASS にありません）';
+}
+function freightCell(L, i){
+  const rt = str(L.show).split(' / ').join(' → '), ok = L.sel && (L.how==='auto' || L.how==='learn');
+  const op = o => '<option value="'+esc(o.id)+'"'+(o.id===L.sel?' selected':'')+'>'+esc(o.name)+'</option>';
+  return L.cands.length
+    ? '<div class="cp-lk"><select class="b6-sel cp-pick" data-i="'+i+'"><option value="">— 選んでください（必須）—</option>'+L.cands.map(op).join('')+'</select>'
+      + '<span class="cp-note">'+(ok ? '<span class="cp-ok" title="'+esc(L.note)+'">✓</span>' : '')+'</span></div>'
+      + '<div class="cp-why">'+esc(rt)+' の運賃（見積期限が ETD 以降）'+L.cands.length+' 件</div>'
+    : '<div class="cp-red">⚠ '+esc(rt)+' の運賃が COMPASS にありません（見積期限内）— 先に COMPASS に 運賃を入力してください</div>'
+      + (/読めません/.test(L.note) ? '<div class="cp-why">'+esc(L.note)+'</div>' : '');
 }
 /* 海上運賃区分を 必ず選ぶか — COMPASS に その列がある時 (列が無い COMPASS では 送れないので 止めない) */
 const freightNeed = L => !!(L && L.kind==='freight' && L.extra && !/^（/.test(str(L.col)));
@@ -7629,15 +7652,8 @@ function openCompassUI(b, R){
     const b6v = L.extra ? L.show : L.key;
     /* 海上運賃区分: 船社・POL・POD・見積期限が合う運賃だけ。無ければ 赤で「COMPASS に入力」— 選ばないと 入力できない (ユーザー 2026-12-03) */
     if(freightNeed(L)){
-      const rt = str(L.show).split(' / ').join(' → ');
-      h += '<tr class="'+(L.sel ? '' : 'cp-need')+'"><td class="cp-lab" title="'+esc(b6v ? 'B-06: '+b6v : '')+'">'+esc(L.label)+' <span class="cp-red">*</span></td><td>'
-        + (L.cands.length
-          ? '<div class="cp-lk"><select class="b6-sel cp-pick" data-i="'+i+'"><option value="">— 選んでください（必須）—</option>'+L.cands.map(op).join('')+'</select>'
-            + '<span class="cp-note">'+(ok ? '<span class="cp-ok" title="'+esc(L.note)+'">✓</span>' : '')+'</span></div>'
-            + '<div class="cp-why">'+esc(rt)+' の運賃（見積期限が ETD 以降）'+L.cands.length+' 件</div>'
-          : '<div class="cp-red">⚠ '+esc(rt)+' の運賃が COMPASS にありません（見積期限内）— 先に COMPASS に 運賃を入力してください</div>'
-            + (/読めません/.test(L.note) ? '<div class="cp-why">'+esc(L.note)+'</div>' : ''))
-        + '</td></tr>';
+      h += '<tr class="cp-frt'+(L.sel ? '' : ' cp-need')+'"><td class="cp-lab" title="'+esc(b6v ? 'B-06: '+b6v : '')+'">'+esc(L.label)+' <span class="cp-red">*</span></td><td>'
+        + freightCell(L, i) + '</td></tr>';
       return;
     }
     h += '<tr'+(need ? ' class="cp-need"' : '')+'><td class="cp-lab" title="'+esc(b6v ? 'B-06: '+b6v : '')+'">'+esc(L.label)+'</td><td>'+sel+'</td></tr>';
@@ -7719,6 +7735,22 @@ function openCompassUI(b, R){
       ss.closest('tr').classList.toggle('cp-need', !ss.value);
     }
   });
+  /* 海上運賃区分: 画面の POL・POD・船社 で 探す (選び直したら すぐ — ユーザー 2026-12-07)。開いた時も 一度 */
+  { const fi = R.lookups.findIndex(x => freightNeed(x)), FL = R.lookups[fi];
+    if(FL && FL.raw){
+      const pick = kind => { const k = R.lookups.findIndex(x => x.kind===kind), sl = k>=0 && m.el.querySelector('.cp-pick[data-i="'+k+'"]');
+        return sl && sl.value && sl.selectedOptions[0] ? str(sl.selectedOptions[0].textContent).replace(/\s*\(N\)\s*$/i, '').trim() : ''; };
+      const fx = () => {
+        const pol = pick('port') || str(b.port).trim().toUpperCase(), pod = pick('pod') || COMPASS.LOOKUPS[1].key(b), car = pick('carrier') || carrierKey(b.carrier);
+        const cur = m.el.querySelector('.cp-pick[data-i="'+fi+'"]'); if(cur) FL.sel = cur.value;
+        freightRecalc(FL, pol, pod, car);
+        const tr = m.el.querySelector('tr.cp-frt'); if(!tr) return;
+        tr.children[1].innerHTML = freightCell(FL, fi); tr.classList.toggle('cp-need', !FL.sel);
+        tr.children[0].title = 'B-06: '+FL.show; };
+      fx();
+      m.el.addEventListener('change', ev => { const s = ev.target.closest('.cp-pick'); if(!s) return;
+        const kd = (R.lookups[+s.dataset.i] || {}).kind; if(kd==='port' || kd==='pod' || kd==='carrier') fx(); });
+    } }
   /* 進めない理由を ボタンの横に出す (上の ✕ は スクロールすると見えない — ユーザー 2026-11-24) */
   if(R.blocks.length){
     const bt = m.el.querySelector('.ft .pri'); bt.disabled = true;
