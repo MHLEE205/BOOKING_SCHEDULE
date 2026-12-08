@@ -1218,7 +1218,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.24', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.25', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5409,7 +5409,7 @@ function msgGoBk(k){
 const WDG = {win:null};
 const WDG_FAB_OPACITY = 0.3;   /* 右下アイコンの 濃さ (0.3 = 70% 透ける)。マウスを のせると 1 */
 function wdgFab(){
-  if(wdgDedicated()) return;   /* 専用の窓 (--app・b06main・ポップアップ) では 出さない — デスクトップの PCウィジェット 1 つで 開く/たたむ (Cowork 2026-12-07 アイコンが 2 つ) */
+  if(WDG_PC_ENABLED && wdgDedicated()) return;   /* 一時停止中は 専用の窓でも 出す (デスクトップの アイコンが ない) */   /* 専用の窓 (--app・b06main・ポップアップ) では 出さない — デスクトップの PCウィジェット 1 つで 開く/たたむ (Cowork 2026-12-07 アイコンが 2 つ) */
   if(wdgMode()==='pc'){ wdgHint(); return; }   /* PCウィジェット を選んだ PC: 普通の タブでも 出さない (デスクトップの アイコンと 重なる)。代わりに 1 日 1 回 案内 (Cowork 2026-12-07 A案) */
   if(document.getElementById('b6-fab')) return;
   const f = document.createElement('div'); f.id = 'b6-fab'; f.title = 'ウィジェットにする — 右クリックで 方式を変更';
@@ -5422,6 +5422,7 @@ function wdgFab(){
 /* 普通の タブで 開いた時の 案内 (PCウィジェット の PC だけ)。1 日 1 回・「今後 表示しない」は 人・PC ごと (localStorage + メール) */
 function wdgHintKey(){ return 'b6.wdgHint.'+(userEmail()||'-'); }
 function wdgHint(){
+  if(!WDG_PC_ENABLED) return;   /* PCウィジェット 一時停止中 */
   if(document.getElementById('b6-wdghint')) return;
   let st = {}; try{ st = JSON.parse(localStorage.getItem(wdgHintKey())||'{}')||{}; }catch(e){}
   const later = wdgInst()==='later';   /* 「あとで」を 押した人: 毎回 インストール手順へ 案内 */
@@ -5444,6 +5445,7 @@ function wdgHint(){
 }
 /* 方式を 変える (ℹ INFO から): 右下の アイコンを 出す / 消す */
 function wdgSetMode(v){
+  if(!WDG_PC_ENABLED && v==='pc') v = 'pip';   /* 一時停止中 */
   try{ if(v) localStorage.setItem('b6.wdgMode', v); else localStorage.removeItem('b6.wdgMode'); }catch(e){}
   const f = document.getElementById('b6-fab'); if(f && v==='pc') f.remove();
   const h = document.getElementById('b6-wdghint'); if(h && v!=='pc') h.remove();
@@ -5454,6 +5456,7 @@ function wdgSetMode(v){
 function wdgInst(){ try{ return localStorage.getItem('b6.wdgInst') || ''; }catch(e){ return ''; } }
 const WDG_FN = 'B-06ウィジェット_インストール.cmd';
 async function wdgDownload(){
+  if(!WDG_PC_ENABLED) return;   /* PCウィジェット 一時停止中 — install.cmd を 配らない */
   const go = href => { const a = document.createElement('a'); a.href = href; a.download = WDG_FN; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000); };
   try{   /* 別のオリジンでは download 名が 効かない → blob にして 名前を 付ける (Shift-JIS の バイトは そのまま) */
     const r = await fetch(WDG_PG+'install.cmd', {cache:'no-store'}); if(!r.ok) throw new Error(r.status);
@@ -5462,6 +5465,7 @@ async function wdgDownload(){
   }catch(e){ go(WDG_PG+'install.cmd'); }
 }
 function wdgGuide(dl){
+  if(!WDG_PC_ENABLED) return;   /* PCウィジェット 一時停止中 */
   if(dl) wdgDownload();
   if(document.getElementById('b6-wdgguide')) return;
   const sv = (inner) => '<svg viewBox="0 0 220 120" width="220" height="120" style="flex:0 0 auto;border:1px solid #d1d5db;border-radius:6px;background:#f8fafc" font-family="Meiryo,sans-serif">'+inner+'</svg>';
@@ -5517,13 +5521,18 @@ function wdgPaint(){
 }
 /* 方式: PCウィジェット (widget/ の小さなプログラム・要インストール — Edge を たたむ) か ブラウザ ウィジェット (PiP)。PC ごとに 覚える (Cowork 2026-12-07) */
 const WDG_PG = 'https://mhlee205.github.io/BOOKING_SCHEDULE/widget/';
-function wdgMode(){ try{ return localStorage.getItem('b6.wdgMode') || ''; }catch(e){ return ''; } }
+/* PCウィジェット 一時停止 (Cowork 2026-12-08): EDR が「WSCRIPT LAUNCHING POWERSHELL」で 検知 → セキュリティ確認まで 使わない。
+   false の間: PC の 選択肢・インストール案内・install.cmd・案内の帯 を 出さない / 保存が 'pc' でも ブラウザ ウィジェット (PiP) 扱い /
+   leenai-b06: は どこからも 呼ばない。確認後 true に 戻す (ここ 1 か所) */
+const WDG_PC_ENABLED = false;
+function wdgMode(){ let v = ''; try{ v = localStorage.getItem('b6.wdgMode') || ''; }catch(e){} return (v==='pc' && !WDG_PC_ENABLED) ? 'pip' : v; }
 function wdgBtn(choose){
   setTimeout(() => { try{ if('Notification' in window && Notification.permission==='default') Notification.requestPermission(); }catch(e){} }, 0);   /* 通知の許可 (先に PiP を開く) */
   const m = wdgMode();
+  const set = v => { try{ localStorage.setItem('b6.wdgMode', v); }catch(e){} };
+  if(!WDG_PC_ENABLED){ if(m!=='pip') set('pip'); wdgOpen(); return; }   /* PCウィジェット 一時停止中: 選ぶ 画面を 出さず ブラウザ ウィジェット */
   if(!choose && m==='pc'){ wdgPcFold(); return; }
   if(!choose && m==='pip'){ wdgOpen(); return; }
-  const set = v => { try{ localStorage.setItem('b6.wdgMode', v); }catch(e){} };
   modal('▣ ウィジェット', '<div style="line-height:1.7">どちらを 使いますか?（この PC で 覚えます・変更は ℹ INFO →「ウィジェットの方式」）</div>'
     + '<div style="margin-top:8px"><b>PCウィジェット</b>（要インストール）— Edge を たたんで、右下に いつも一番上の 小さなアイコン<br>'
     + '<span class="muted">押すと インストール用の ファイルを ダウンロードして 手順を 表示します（<a href="'+WDG_PG+'README.md" target="_blank">説明</a>）</span></div>'
@@ -5544,6 +5553,7 @@ function wdgDedicated(){
 function wdgUrl(park){ const u = new URL(location.href); if(park) u.searchParams.set('b6parked', '1'); else u.searchParams.delete('b6parked'); return u.href; }
 /* PCウィジェットを呼ぶ: title に 一時的な 印 (#トークン) を付けて、その窓 1 つだけを たたんでもらう (Cowork 2026-12-07 — ほかの Edge の窓まで たたまれた) */
 function wdgFoldCall(){
+  if(!WDG_PC_ENABLED) return;   /* PCウィジェット 一時停止中 — leenai-b06: を 呼ばない */
   const tok = Math.random().toString(36).slice(2, 9).replace(/[^a-z0-9]/g, '') || 'b6x';
   if(!WDG.t0) WDG.t0 = document.title;
   document.title = WDG.t0+' #'+tok;
@@ -5554,6 +5564,7 @@ function wdgFoldCall(){
   document.addEventListener('visibilitychange', vis);
 }
 function wdgPcFold(){
+  if(!WDG_PC_ENABLED){ wdgOpen(); return; }   /* PCウィジェット 一時停止中 → ブラウザ ウィジェット */
   if(wdgDedicated()){ wdgFoldCall(); return; }
   const ft = 'popup,width='+Math.max(800, window.outerWidth)+',height='+Math.max(600, window.outerHeight)+',left='+Math.round(window.screenX)+',top='+Math.round(window.screenY);
   try{ sessionStorage.setItem('b6.foldOnce', '1'); }catch(e){}   /* 新しい窓に コピーされる → 開いたら すぐ たたむ */
@@ -5657,6 +5668,7 @@ async function startBorrowed(){
 }
 /* 専用の窓で 開いた直後 (表を出し終わったら) 自動で たたむ。押さずに 開けない時は 案内 */
 function wdgAutoFold(){
+  if(!WDG_PC_ENABLED) return;   /* PCウィジェット 一時停止中 */
   let f = ''; try{ f = sessionStorage.getItem('b6.foldOnce'); sessionStorage.removeItem('b6.foldOnce'); }catch(e){}
   if(f!=='1' || window.name!=='b06main') return;
   setTimeout(() => {
@@ -10792,13 +10804,16 @@ async function openInfo(){
     + '<label class="b6-btn sm" style="cursor:pointer">⬆ 追加<input type="file" id="info-up" accept=".pdf,.html,.htm,.docx,.xlsx,.pptx" multiple style="display:none"></label></div>';
   const wm = wdgMode();
   const rd = (v, l, d) => '<label style="display:block;margin:3px 0;cursor:pointer"><input type="radio" name="info-wdg" value="'+v+'"'+(wm===v ? ' checked' : '')+'> <b>'+l+'</b> <span class="muted" style="font-size:11.5px">'+d+'</span></label>';
-  const wg = '<div style="font-size:13px">この PC で 使う ウィジェット（PC ごとに 覚えます）</div>'
+  const wg = !WDG_PC_ENABLED
+    ? '<div style="font-size:13px">PCウィジェットは セキュリティ確認のため 一時停止中です（ブラウザ ウィジェットを お使いください）</div>'
+      + '<div class="muted" style="font-size:11.5px;margin-top:4px">インストール済みの方は 削除: <a href="'+WDG_PG+'uninstall.cmd" download style="color:var(--accent)">uninstall.cmd</a></div>'
+    : '<div style="font-size:13px">この PC で 使う ウィジェット（PC ごとに 覚えます）</div>'
     + rd('pc', 'PCウィジェット', '要インストール — デスクトップ右下の アイコン。B-06 の ページ内アイコンは 出しません')
     + rd('pip', 'ブラウザ ウィジェット', 'ページの 右下の B-06 アイコン → 小さな窓')
     + '<div class="muted" style="font-size:11.5px;margin-top:4px">PCウィジェットの インストール: <a href="#" id="info-wg" style="color:var(--accent)">インストール手順</a>・<a href="'+WDG_PG+'README.md" target="_blank" style="color:var(--accent)">説明</a></div>';
   const md = modal('ℹ INFO', sec(1, '📦 自動バックアップ', bk) + sec(2, '📘 操作マニュアル', man) + sec(3, '🖥 ウィジェットの方式', wg), null, true);
   const box = md.el;
-  box.querySelector('#info-wg').addEventListener('click', ev => { ev.preventDefault(); wdgGuide(true); });
+  const iwg = box.querySelector('#info-wg'); if(iwg) iwg.addEventListener('click', ev => { ev.preventDefault(); wdgGuide(true); });
   box.querySelectorAll('input[name="info-wdg"]').forEach(r => r.addEventListener('change', () => {
     if(!r.checked) return; wdgSetMode(r.value);
     if(r.value==='pc') wdgGuide(true);   /* PCウィジェット を選んだら ダウンロード + 手順 */

@@ -1,5 +1,8 @@
 # B-06 PCウィジェット (v1.9)
 
+> **⚠ 一時停止中 — セキュリティ確認中。インストールしないでください。**
+> (2026-12-08 セキュリティ会社の EDR が「WSCRIPT LAUNCHING POWERSHELL」として 検知。B-06 からは 選べません。インストール済みの方は [uninstall.cmd](https://mhlee205.github.io/BOOKING_SCHEDULE/widget/uninstall.cmd) で 削除してください)
+
 画面の右下に いつも B-06 アイコンが 出ます (Windows に ログインすると 自動で 起動)。
 - 灰色 = 未接続 → 押すと B-06 が 専用の窓で 開く
 - 薄い青 = B-06 が 画面に 出ている → 押すと たたむ
@@ -38,6 +41,7 @@ B-06 の 右下の B-06 アイコン (または ℹ INFO →「ウィジェッ�
 ✦ Powered by LEENAI Automation System
 
 ## 開発メモ (更新)
+- **テストで ウィジェット (b06widget.ps1 / .vbs) を 実行しない** (テストモード・一時フォルダでも 禁止 — 2026-12-08 EDR 検知)。確認は 構文検査 (`[System.Management.Automation.Language.Parser]::ParseFile`) と 静的な 確認だけ。
 - b06widget.ps1 / b06widget.vbs を 変えたら: ps1 の 2 行目の 版・日付 と `$VER` を 上げる → `powershell -NoProfile -ExecutionPolicy Bypass -File widget\tools\make-version.ps1` → **version.json も 一緒に commit**。
 - 各 PC で「更新を確認」→ version.json の 版が 新しければ「更新する / あとで」→ 更新する: ダウンロード → sha256・構文・頭の 版 を 確かめて 入れ替え → 起動し直す。どれか 合わなければ 入れ替えない (widget.log に 1 行)。
 - レジストリ・タスク スケジューラ の 変更が 要る 版は `make-version.ps1 -NeedInstall` → 入れ替えず「install.cmd を もう一度 実行してください」と 案内。
