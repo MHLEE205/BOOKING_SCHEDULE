@@ -24,3 +24,6 @@ sample/
 # 기타
 node_modules/
 *.log
+
+# PCウィジェット v2.0 exe (시험 기간에는 GitHub 에 올리지 않음)
+widget2/bin/
