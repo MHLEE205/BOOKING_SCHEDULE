@@ -1218,7 +1218,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.25', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.26', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -5409,6 +5409,7 @@ function msgGoBk(k){
 const WDG = {win:null};
 const WDG_FAB_OPACITY = 0.3;   /* 右下アイコンの 濃さ (0.3 = 70% 透ける)。マウスを のせると 1 */
 function wdgFab(){
+  if(!WDG_FAB_ENABLED) return;   /* ウィジェット 一時停止中 — アイコンを 作らない */
   if(WDG_PC_ENABLED && wdgDedicated()) return;   /* 一時停止中は 専用の窓でも 出す (デスクトップの アイコンが ない) */   /* 専用の窓 (--app・b06main・ポップアップ) では 出さない — デスクトップの PCウィジェット 1 つで 開く/たたむ (Cowork 2026-12-07 アイコンが 2 つ) */
   if(wdgMode()==='pc'){ wdgHint(); return; }   /* PCウィジェット を選んだ PC: 普通の タブでも 出さない (デスクトップの アイコンと 重なる)。代わりに 1 日 1 回 案内 (Cowork 2026-12-07 A案) */
   if(document.getElementById('b6-fab')) return;
@@ -5525,6 +5526,8 @@ const WDG_PG = 'https://mhlee205.github.io/BOOKING_SCHEDULE/widget/';
    false の間: PC の 選択肢・インストール案内・install.cmd・案内の帯 を 出さない / 保存が 'pc' でも ブラウザ ウィジェット (PiP) 扱い /
    leenai-b06: は どこからも 呼ばない。確認後 true に 戻す (ここ 1 か所) */
 const WDG_PC_ENABLED = false;
+/* ウィジェット 全体 一時停止 (Cowork 2026-12-08): 右下の 半透明 B-06 アイコン (#b6-fab = ブラウザ ウィジェット PiP の 入口) も 出さない。PiP の コードは 残す。戻す時は true */
+const WDG_FAB_ENABLED = false;
 function wdgMode(){ let v = ''; try{ v = localStorage.getItem('b6.wdgMode') || ''; }catch(e){} return (v==='pc' && !WDG_PC_ENABLED) ? 'pip' : v; }
 function wdgBtn(choose){
   setTimeout(() => { try{ if('Notification' in window && Notification.permission==='default') Notification.requestPermission(); }catch(e){} }, 0);   /* 通知の許可 (先に PiP を開く) */
@@ -10805,7 +10808,7 @@ async function openInfo(){
   const wm = wdgMode();
   const rd = (v, l, d) => '<label style="display:block;margin:3px 0;cursor:pointer"><input type="radio" name="info-wdg" value="'+v+'"'+(wm===v ? ' checked' : '')+'> <b>'+l+'</b> <span class="muted" style="font-size:11.5px">'+d+'</span></label>';
   const wg = !WDG_PC_ENABLED
-    ? '<div style="font-size:13px">PCウィジェットは セキュリティ確認のため 一時停止中です（ブラウザ ウィジェットを お使いください）</div>'
+    ? '<div style="font-size:13px">ウィジェットは 一時停止中です</div>'
       + '<div class="muted" style="font-size:11.5px;margin-top:4px">インストール済みの方は 削除: <a href="'+WDG_PG+'uninstall.cmd" download style="color:var(--accent)">uninstall.cmd</a></div>'
     : '<div style="font-size:13px">この PC で 使う ウィジェット（PC ごとに 覚えます）</div>'
     + rd('pc', 'PCウィジェット', '要インストール — デスクトップ右下の アイコン。B-06 の ページ内アイコンは 出しません')
