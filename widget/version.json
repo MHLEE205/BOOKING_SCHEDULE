@@ -1,11 +1,11 @@
 {
-    "version":  "1.8",
+    "version":  "1.9",
     "date":  "2026-12-08",
     "needInstall":  false,
     "files":  [
                   {
                       "name":  "b06widget.ps1",
-                      "sha256":  "a37e4561ac5ef86a3cdab622ece83f36239845b32559f0ea70aa4e6052f95a38"
+                      "sha256":  "367c3759d42c9693ccb4e204136036be9b15509be8370642df81b3ebd3a14390"
                   },
                   {
                       "name":  "b06widget.vbs",

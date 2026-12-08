@@ -1,5 +1,5 @@
 ﻿# =====================================================================
-#  B-06 PCウィジェット  v1.8  (2026-12-08)
+#  B-06 PCウィジェット  v1.9  (2026-12-08)
 #  ✦ Powered by LEENAI Automation System
 #   v1.1: b06widget.vbs から 黒い窓なしで 起動
 #   v1.2: たたむのは 必ず 窓 1 つだけ (B-06 が 一時的に付ける title の 印 #<トークン> で 探す)
@@ -12,10 +12,11 @@
 #   v1.6: 色を 3 段階 — 窓なし = 灰色 / たたんである (最小化) = 濃い青 / 画面に 出ている = 薄い青 (IsIconic で 判定)
 #   v1.7: 仮想デスクトップ (Ctrl+Win+← →) を 切り替えても ついて行く — 公開 API IVirtualDesktopManager で 今の デスクトップへ 移る (0.5 秒ごと)。使えない PC では 今までどおり
 #   v1.8: 自動 更新 — 起動 30 秒後と 6 時間ごとに widget/version.json を 見て、新しい版なら 内容を 確かめて (sha256・構文・頭の版) 入れ替え → 新しい版で 起動し直す
+#   v1.9: 自動 確認は やめた — 右クリック「更新を確認」の 時だけ。新しい版は「更新する / あとで」で 聞いてから (手順は v1.8 と 同じ)
 #
 #  ★ 開発メモ: この ファイル (又は b06widget.vbs) を 変えたら、上の 1 行目の 版 と $VER を 上げて、
 #    widget/tools/make-version.ps1 を 実行して widget/version.json (版・sha256) も 一緒に commit すること。
-#    レジストリ・タスク スケジューラ の 変更が 要る 版は make-version.ps1 -NeedInstall (自動では 入れ替えず「install.cmd を もう一度」と 出す)
+#    レジストリ・タスク スケジューラ の 変更が 要る 版は make-version.ps1 -NeedInstall (入れ替えず「install.cmd を もう一度」と 出す)
 #
 #  引数:
 #   leenai-b06:resident       … 常駐だけ (Windows の スタートアップ・install の後)
@@ -44,7 +45,7 @@ $TOK    = if($Arg -match 'fold:([A-Za-z0-9]{4,16})'){ $Matches[1] } else { '' }
 $FOLD   = $Arg -match 'fold'
 $LOG    = Join-Path $DIR 'widget.log'
 $T0     = try { (Get-Process -Id $PID).StartTime } catch { Get-Date }   # powershell が 起動した 時刻
-$VER    = '1.8'
+$VER    = '1.9'
 $UPDURL = if($env:B06W_UPD_URL){ $env:B06W_UPD_URL } else { 'https://mhlee205.github.io/BOOKING_SCHEDULE/widget/' }   # version.json と ファイルの 置き場所 (テストは 環境変数で)
 $HERE   = $PSScriptRoot   # 入れ替える ファイルの 場所 (インストール先)
 
@@ -248,7 +249,7 @@ try {
       <MenuItem Header="開く / たたむ" Tag="act"/>
       <Separator/>
       <MenuItem Header="バージョン v$VER" Tag="ver" IsEnabled="False"/>
-      <MenuItem Header="今すぐ 更新を確認" Tag="chk"/>
+      <MenuItem Header="更新を確認" Tag="chk"/>
       <MenuItem Header="更新があります — install.cmd を もう一度" Tag="inst" Visibility="Collapsed" IsEnabled="False"/>
       <Separator/>
       <MenuItem Header="終了" Tag="quit"/>
@@ -331,11 +332,12 @@ try {
   $mi['act'].Add_Click({ try { & $act } catch { Log "click error: $($_.Exception.Message)" } })
   $mi['quit'].Add_Click({ $win.Close() })
 
-  # ── 自動 更新 (v1.8) ── 起動 30 秒後に 1 回・その後 6 時間ごと。ネットの 失敗は 黙って 次の 回に
+  # ── 更新 (v1.9: 手動だけ) ── 右クリック「更新を確認」の 時だけ version.json を 見る (自分から ネットに つながない)
+  # 新しい版 → 「更新する / あとで」→ 更新する 時だけ v1.8 と 同じ 安全な 手順 (sha256・構文・頭の 版 → 入れ替え → 起動し直し)
   # ダウンロード・確認は 別の runspace で (アイコンが 止まらないように)。入れ替えと 起動し直しは ここ (UI の スレッド)
-  $script:updTo = ''; $script:updPs = $null; $script:updAr = $null; $script:updManual = $false
+  $script:updTo = ''; $script:updPs = $null; $script:updAr = $null; $script:updMode = ''
   $updJob = {
-    param($base, $cur, $upd, $logf)
+    param($mode, $base, $cur, $upd)
     $ErrorActionPreference = 'Stop'
     $vn = { param($v) @(([string]$v) -split '\.' | ForEach-Object { [int]$_ }) }
     $newer = { param($a, $b) $x = & $vn $a; $y = & $vn $b
@@ -350,6 +352,7 @@ try {
       if(-not $v.version){ return @{st='fail'; msg='version.json に version が ない'} }
       if(-not (& $newer $v.version $cur)){ return @{st='same'; ver=[string]$v.version} }
       if($v.needInstall){ return @{st='needInstall'; ver=[string]$v.version} }
+      if($mode -eq 'check'){ return @{st='newer'; ver=[string]$v.version} }
       & $clean; New-Item -ItemType Directory -Force $upd | Out-Null
       $names = @()
       foreach($f in @($v.files)){
@@ -371,11 +374,27 @@ try {
       return @{st='ready'; ver=[string]$v.version; files=$names}
     } catch { & $clean; return @{st='fail'; msg=$_.Exception.Message} }
   }
-  $updStart = { param([bool]$manual)
+  # お知らせ (テスト モードで B06W_TEST_ANSWER が ある時は ログだけ)
+  $say = { param([string]$m) Log "update: $m"; if(-not ($TEST -and $env:B06W_TEST_ANSWER)){ [void][System.Windows.MessageBox]::Show($m, 'B-06 ウィジェット') } }
+  # 「新しい版 vX があります。更新しますか？ [更新する] [あとで]」
+  $ask = { param([string]$ver)
+    if($TEST -and $env:B06W_TEST_ANSWER){ return $env:B06W_TEST_ANSWER -eq 'yes' }
+    $d = New-Object System.Windows.Window
+    $d.Title = 'B-06 ウィジェット'; $d.SizeToContent = 'WidthAndHeight'; $d.ResizeMode = 'NoResize'; $d.WindowStartupLocation = 'CenterScreen'; $d.Topmost = $true
+    $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '18,16,18,14'
+    $tx = New-Object System.Windows.Controls.TextBlock; $tx.Text = "新しい版 v$ver が あります。更新しますか？`n（いまは v$VER）"; $tx.FontSize = 14; $tx.Margin = '0,0,0,14'
+    $bp = New-Object System.Windows.Controls.StackPanel; $bp.Orientation = 'Horizontal'; $bp.HorizontalAlignment = 'Right'
+    $b1 = New-Object System.Windows.Controls.Button; $b1.Content = '更新する'; $b1.Padding = '14,4'; $b1.Margin = '0,0,8,0'; $b1.IsDefault = $true
+    $b2 = New-Object System.Windows.Controls.Button; $b2.Content = 'あとで'; $b2.Padding = '14,4'; $b2.IsCancel = $true
+    $script:ansYes = $false
+    $b1.Add_Click({ $script:ansYes = $true; $d.Close() }); $b2.Add_Click({ $d.Close() })
+    [void]$bp.Children.Add($b1); [void]$bp.Children.Add($b2); [void]$sp.Children.Add($tx); [void]$sp.Children.Add($bp); $d.Content = $sp
+    [void]$d.ShowDialog(); return $script:ansYes }
+  $updStart = { param([string]$mode)
     if($script:updPs){ return }
-    $script:updManual = $manual
-    if($manual){ $mi['ver'].Header = "バージョン v$VER — 確認中…" }
-    $ps = [PowerShell]::Create(); [void]$ps.AddScript($updJob.ToString()).AddArgument($UPDURL).AddArgument($VER).AddArgument($UPD).AddArgument($LOG)
+    $script:updMode = $mode
+    $mi['ver'].Header = "バージョン v$VER — 確認中…"
+    $ps = [PowerShell]::Create(); [void]$ps.AddScript($updJob.ToString()).AddArgument($mode).AddArgument($UPDURL).AddArgument($VER).AddArgument($UPD)
     $script:updPs = $ps; $script:updAr = $ps.BeginInvoke(); $upoll.Start() }
   $upoll = New-Object System.Windows.Threading.DispatcherTimer
   $upoll.Interval = [TimeSpan]::FromSeconds(1)
@@ -385,25 +404,25 @@ try {
     try { $o = $script:updPs.EndInvoke($script:updAr); if($o.Count){ $r = $o[0] } } catch { $r = @{st='fail'; msg=$_.Exception.Message} }
     try { $script:updPs.Dispose() } catch {}; $script:updPs = $null; $script:updAr = $null
     if(-not $r){ $r = @{st='fail'; msg='結果なし'} }
+    $mi['ver'].Header = "バージョン v$VER"
     switch($r.st){
-      'same'        { $mi['ver'].Header = "バージョン v$VER" + $(if($script:updManual){ ' — 最新です' } else { '' }); Log "update: 最新 (v$VER)" }
-      'needInstall' { $mi['ver'].Header = "バージョン v$VER"; $mi['inst'].Header = "更新があります (v$($r.ver)) — install.cmd を もう一度"; $mi['inst'].Visibility = 'Visible'
-                      $win.ToolTip = "B-06 — 更新があります (v$($r.ver)): install.cmd を もう一度 実行してください"; Log "update: v$($r.ver) は install.cmd が 必要" }
-      'bad'         { $mi['ver'].Header = "バージョン v$VER"; Log "update: 入れ替えません — $($r.msg)" }
-      'fail'        { $mi['ver'].Header = "バージョン v$VER" + $(if($script:updManual){ ' — 確認できません' } else { '' }); if($script:updManual){ Log "update: 確認できません — $($r.msg)" } }
+      'same'        { $mi['ver'].Header = "バージョン v$VER — 最新です"; & $say "最新です (v$VER)" }
+      'needInstall' { $mi['inst'].Header = "更新があります (v$($r.ver)) — install.cmd を もう一度"; $mi['inst'].Visibility = 'Visible'
+                      & $say "新しい版 v$($r.ver) は install.cmd を もう一度 実行してください" }
+      'fail'        { & $say "確認できませんでした ($($r.msg))" }
+      'bad'         { & $say "更新できませんでした — 入れ替えません ($($r.msg))" }
+      'newer'       { if(& $ask $r.ver){ Log "update: v$($r.ver) に 更新する"; & $updStart 'get' } else { Log "update: v$($r.ver) は あとで" } }
       'ready'       { try {
                         foreach($n in @('b06widget.vbs', 'b06widget.ps1')){ if($r.files -contains $n){ Copy-Item -Force (Join-Path $UPD $n) (Join-Path $HERE $n) } }
                         try { Remove-Item -Recurse -Force $UPD } catch {}
                         Log "update: v$VER → v$($r.ver) に 入れ替えました — 起動し直します"
                         $script:updTo = [string]$r.ver; $win.Close()
-                      } catch { Log "update: 入れ替えに 失敗 — $($_.Exception.Message)" } }
+                      } catch { & $say "更新できませんでした — 入れ替えに 失敗 ($($_.Exception.Message))" } }
     } })
-  $mi['chk'].Add_Click({ try { & $updStart $true } catch { Log "update error: $($_.Exception.Message)" } })
-  $ut = New-Object System.Windows.Threading.DispatcherTimer
-  $ut.Interval = [TimeSpan]::FromSeconds($(if($env:B06W_UPD_DELAY){ [int]$env:B06W_UPD_DELAY } else { 30 }))
-  $ut.Add_Tick({ $ut.Interval = [TimeSpan]::FromHours(6); try { & $updStart $false } catch { Log "update error: $($_.Exception.Message)" } })
-  $ut.Start()
-
+  $mi['chk'].Add_Click({ try { & $updStart 'check' } catch { Log "update error: $($_.Exception.Message)" } })
+  if($TEST -and $env:B06W_TEST_CHECK){   # テスト: N 秒後に「更新を確認」を 押したのと 同じ
+    $tc = New-Object System.Windows.Threading.DispatcherTimer; $tc.Interval = [TimeSpan]::FromSeconds([int]$env:B06W_TEST_CHECK)
+    $tc.Add_Tick({ $tc.Stop(); & $updStart 'check' }); $tc.Start() }
   [void]$win.ShowDialog()
   Log 'exit (終了)'
 }
