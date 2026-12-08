@@ -1,0 +1,15 @@
+{
+    "version":  "1.8",
+    "date":  "2026-12-08",
+    "needInstall":  false,
+    "files":  [
+                  {
+                      "name":  "b06widget.ps1",
+                      "sha256":  "a37e4561ac5ef86a3cdab622ece83f36239845b32559f0ea70aa4e6052f95a38"
+                  },
+                  {
+                      "name":  "b06widget.vbs",
+                      "sha256":  "378da75945ff26cf01f5e8425cbb74f2b1b829b3d35497f68d20eb9182335e61"
+                  }
+              ]
+}

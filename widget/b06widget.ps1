@@ -1,5 +1,5 @@
 ﻿# =====================================================================
-#  B-06 PCウィジェット  v1.7  (2026-12-08)
+#  B-06 PCウィジェット  v1.8  (2026-12-08)
 #  ✦ Powered by LEENAI Automation System
 #   v1.1: b06widget.vbs から 黒い窓なしで 起動
 #   v1.2: たたむのは 必ず 窓 1 つだけ (B-06 が 一時的に付ける title の 印 #<トークン> で 探す)
@@ -11,9 +11,15 @@
 #         アイコンを 先に 出して 窓探しは その後。Edge を 必ず 優先 (パスの 引用符・引数を 外して 確認)。ログ widget.log (最近 200 行)
 #   v1.6: 色を 3 段階 — 窓なし = 灰色 / たたんである (最小化) = 濃い青 / 画面に 出ている = 薄い青 (IsIconic で 判定)
 #   v1.7: 仮想デスクトップ (Ctrl+Win+← →) を 切り替えても ついて行く — 公開 API IVirtualDesktopManager で 今の デスクトップへ 移る (0.5 秒ごと)。使えない PC では 今までどおり
+#   v1.8: 自動 更新 — 起動 30 秒後と 6 時間ごとに widget/version.json を 見て、新しい版なら 内容を 確かめて (sha256・構文・頭の版) 入れ替え → 新しい版で 起動し直す
+#
+#  ★ 開発メモ: この ファイル (又は b06widget.vbs) を 変えたら、上の 1 行目の 版 と $VER を 上げて、
+#    widget/tools/make-version.ps1 を 実行して widget/version.json (版・sha256) も 一緒に commit すること。
+#    レジストリ・タスク スケジューラ の 変更が 要る 版は make-version.ps1 -NeedInstall (自動では 入れ替えず「install.cmd を もう一度」と 出す)
 #
 #  引数:
 #   leenai-b06:resident       … 常駐だけ (Windows の スタートアップ・install の後)
+#   leenai-b06:resident:upd   … 自動 更新の後の 起動 (たたんだ 窓 hwnd.txt を 引き継ぐ)
 #   leenai-b06:fold:<トークン> … B-06 から: その印の 窓 1 つを たたむ (常駐が 動いていれば そちらに 任せて 終わる)
 #   leenai-b06:fold           … 古い呼び方: 今 前にある B-06 の窓 1 つだけ
 #  ※ B-06 の <title> (LEENAI B-06 …) で 窓を探す — B-06 側の title を変えないこと
@@ -38,7 +44,9 @@ $TOK    = if($Arg -match 'fold:([A-Za-z0-9]{4,16})'){ $Matches[1] } else { '' }
 $FOLD   = $Arg -match 'fold'
 $LOG    = Join-Path $DIR 'widget.log'
 $T0     = try { (Get-Process -Id $PID).StartTime } catch { Get-Date }   # powershell が 起動した 時刻
-$VER    = '1.7'
+$VER    = '1.8'
+$UPDURL = if($env:B06W_UPD_URL){ $env:B06W_UPD_URL } else { 'https://mhlee205.github.io/BOOKING_SCHEDULE/widget/' }   # version.json と ファイルの 置き場所 (テストは 環境変数で)
+$HERE   = $PSScriptRoot   # 入れ替える ファイルの 場所 (インストール先)
 
 # ログ (最近 200 行だけ 残す)。失敗しても 何もしない
 function Log([string]$m){
@@ -144,6 +152,7 @@ try {
 $CMS = [math]::Round(((Get-Date) - $tc).TotalMilliseconds)
 $TEST =$env:B06W_TEST_ANYPROC -eq '1'   # テスト用: どの窓でも・別の Mutex・別のフォルダ・80px 左
 if($TEST){ [B06W]::AnyProc = $true; $TITLE = 'LEENAI B-06 dummy'; $URLT = 'b06-dummy-app/BOOKING_SCHEDULE'; $DIR = Join-Path $env:TEMP 'B06WidgetTest'; $POS = Join-Path $DIR 'pos.json'; $HWF = Join-Path $DIR 'hwnd.txt'; $LOG = Join-Path $DIR 'widget.log' }
+$UPD = Join-Path $DIR 'update'   # 自動 更新の 一時 フォルダ
 
 # B-06 の窓 (title が「LEENAI B-06」で 始まる 又は --app 窓の URL を 含む。元のタブ「B-06 (別ウィンドウで使用中)」は 入らない)
 function B06Wins {
@@ -216,7 +225,7 @@ if(-not $mtx.WaitOne(0)){ if($FOLD){ [void](Fold) }; exit }
 try {
   $up = try { [math]::Round(((Get-Date) - (Get-Process explorer -ErrorAction Stop | Sort-Object StartTime | Select-Object -First 1).StartTime).TotalSeconds) } catch { '?' }
   Log "start v$VER arg='$Arg' ps起動から $([math]::Round(((Get-Date) - $T0).TotalMilliseconds))ms (C# $how $($CMS)ms) / ログオン(explorer)から $($up)s"
-  try { Remove-Item $HWF -ErrorAction SilentlyContinue } catch {}   # 前回の 窓は 使わない
+  if($Arg -notmatch ':upd'){ try { Remove-Item $HWF -ErrorAction SilentlyContinue } catch {} }   # 前回の 窓は 使わない (自動 更新の 後は 引き継ぐ)
   if($FOLD){ [void](Fold) }
 
   Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
@@ -236,8 +245,13 @@ try {
   </Border>
   <Window.ContextMenu>
     <ContextMenu>
-      <MenuItem Header="開く / たたむ"/>
-      <MenuItem Header="終了"/>
+      <MenuItem Header="開く / たたむ" Tag="act"/>
+      <Separator/>
+      <MenuItem Header="バージョン v$VER" Tag="ver" IsEnabled="False"/>
+      <MenuItem Header="今すぐ 更新を確認" Tag="chk"/>
+      <MenuItem Header="更新があります — install.cmd を もう一度" Tag="inst" Visibility="Collapsed" IsEnabled="False"/>
+      <Separator/>
+      <MenuItem Header="終了" Tag="quit"/>
     </ContextMenu>
   </Window.ContextMenu>
 </Window>
@@ -313,11 +327,98 @@ try {
     else { try { New-Item -ItemType Directory -Force $DIR | Out-Null
         @{x=[math]::Round($win.Left); y=[math]::Round($win.Top)} | ConvertTo-Json | Set-Content -Encoding UTF8 $POS } catch {} }
   })
-  $win.ContextMenu.Items[0].Add_Click({ try { & $act } catch { Log "click error: $($_.Exception.Message)" } })
-  $win.ContextMenu.Items[1].Add_Click({ $win.Close() })
+  $mi = @{}; foreach($it in $win.ContextMenu.Items){ if($it.Tag){ $mi[[string]$it.Tag] = $it } }
+  $mi['act'].Add_Click({ try { & $act } catch { Log "click error: $($_.Exception.Message)" } })
+  $mi['quit'].Add_Click({ $win.Close() })
+
+  # ── 自動 更新 (v1.8) ── 起動 30 秒後に 1 回・その後 6 時間ごと。ネットの 失敗は 黙って 次の 回に
+  # ダウンロード・確認は 別の runspace で (アイコンが 止まらないように)。入れ替えと 起動し直しは ここ (UI の スレッド)
+  $script:updTo = ''; $script:updPs = $null; $script:updAr = $null; $script:updManual = $false
+  $updJob = {
+    param($base, $cur, $upd, $logf)
+    $ErrorActionPreference = 'Stop'
+    $vn = { param($v) @(([string]$v) -split '\.' | ForEach-Object { [int]$_ }) }
+    $newer = { param($a, $b) $x = & $vn $a; $y = & $vn $b
+      for($i = 0; $i -lt [math]::Max($x.Count, $y.Count); $i++){ $p = if($i -lt $x.Count){ $x[$i] } else { 0 }; $q = if($i -lt $y.Count){ $y[$i] } else { 0 }; if($p -ne $q){ return $p -gt $q } }
+      return $false }
+    $clean = { try { if(Test-Path $upd){ Remove-Item -Recurse -Force $upd } } catch {} }
+    try {
+      try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 } catch {}
+      $q = if($base -match '^https?:'){ '?t=' + [DateTime]::UtcNow.Ticks } else { '' }   # Pages の キャッシュを 避ける
+      $wc = New-Object Net.WebClient; $wc.Encoding = [Text.Encoding]::UTF8; $wc.Headers['Cache-Control'] = 'no-cache'
+      $v = $wc.DownloadString($base + 'version.json' + $q) | ConvertFrom-Json
+      if(-not $v.version){ return @{st='fail'; msg='version.json に version が ない'} }
+      if(-not (& $newer $v.version $cur)){ return @{st='same'; ver=[string]$v.version} }
+      if($v.needInstall){ return @{st='needInstall'; ver=[string]$v.version} }
+      & $clean; New-Item -ItemType Directory -Force $upd | Out-Null
+      $names = @()
+      foreach($f in @($v.files)){
+        $n = [string]$f.name
+        if($n -notin @('b06widget.ps1', 'b06widget.vbs')){ & $clean; return @{st='bad'; msg="知らない ファイル $n"} }
+        $to = Join-Path $upd $n
+        $wc.DownloadFile($base + $n + $q, $to)
+        $h = (Get-FileHash -Algorithm SHA256 $to).Hash
+        if($h -ne ([string]$f.sha256).ToUpper()){ & $clean; return @{st='bad'; msg="sha256 が 違う $n"} }
+        if($n -eq 'b06widget.ps1'){
+          $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($to, [ref]$null, [ref]$e)
+          if($e -and $e.Count){ & $clean; return @{st='bad'; msg="構文 エラー $($e.Count) 個 ($($e[0].Message))"} }
+          $hd = (Get-Content -LiteralPath $to -TotalCount 3 -Encoding UTF8) -join "`n"
+          if($hd -notmatch 'PCウィジェット\s+v(\d+(?:\.\d+)*)' -or $Matches[1] -ne [string]$v.version){ & $clean; return @{st='bad'; msg="頭の 版が 違う ($($Matches[1]) / $($v.version))"} }
+        }
+        $names += $n
+      }
+      if($names -notcontains 'b06widget.ps1'){ & $clean; return @{st='bad'; msg='b06widget.ps1 が ない'} }
+      return @{st='ready'; ver=[string]$v.version; files=$names}
+    } catch { & $clean; return @{st='fail'; msg=$_.Exception.Message} }
+  }
+  $updStart = { param([bool]$manual)
+    if($script:updPs){ return }
+    $script:updManual = $manual
+    if($manual){ $mi['ver'].Header = "バージョン v$VER — 確認中…" }
+    $ps = [PowerShell]::Create(); [void]$ps.AddScript($updJob.ToString()).AddArgument($UPDURL).AddArgument($VER).AddArgument($UPD).AddArgument($LOG)
+    $script:updPs = $ps; $script:updAr = $ps.BeginInvoke(); $upoll.Start() }
+  $upoll = New-Object System.Windows.Threading.DispatcherTimer
+  $upoll.Interval = [TimeSpan]::FromSeconds(1)
+  $upoll.Add_Tick({
+    if(-not $script:updAr -or -not $script:updAr.IsCompleted){ return }
+    $upoll.Stop(); $r = $null
+    try { $o = $script:updPs.EndInvoke($script:updAr); if($o.Count){ $r = $o[0] } } catch { $r = @{st='fail'; msg=$_.Exception.Message} }
+    try { $script:updPs.Dispose() } catch {}; $script:updPs = $null; $script:updAr = $null
+    if(-not $r){ $r = @{st='fail'; msg='結果なし'} }
+    switch($r.st){
+      'same'        { $mi['ver'].Header = "バージョン v$VER" + $(if($script:updManual){ ' — 最新です' } else { '' }); Log "update: 最新 (v$VER)" }
+      'needInstall' { $mi['ver'].Header = "バージョン v$VER"; $mi['inst'].Header = "更新があります (v$($r.ver)) — install.cmd を もう一度"; $mi['inst'].Visibility = 'Visible'
+                      $win.ToolTip = "B-06 — 更新があります (v$($r.ver)): install.cmd を もう一度 実行してください"; Log "update: v$($r.ver) は install.cmd が 必要" }
+      'bad'         { $mi['ver'].Header = "バージョン v$VER"; Log "update: 入れ替えません — $($r.msg)" }
+      'fail'        { $mi['ver'].Header = "バージョン v$VER" + $(if($script:updManual){ ' — 確認できません' } else { '' }); if($script:updManual){ Log "update: 確認できません — $($r.msg)" } }
+      'ready'       { try {
+                        foreach($n in @('b06widget.vbs', 'b06widget.ps1')){ if($r.files -contains $n){ Copy-Item -Force (Join-Path $UPD $n) (Join-Path $HERE $n) } }
+                        try { Remove-Item -Recurse -Force $UPD } catch {}
+                        Log "update: v$VER → v$($r.ver) に 入れ替えました — 起動し直します"
+                        $script:updTo = [string]$r.ver; $win.Close()
+                      } catch { Log "update: 入れ替えに 失敗 — $($_.Exception.Message)" } }
+    } })
+  $mi['chk'].Add_Click({ try { & $updStart $true } catch { Log "update error: $($_.Exception.Message)" } })
+  $ut = New-Object System.Windows.Threading.DispatcherTimer
+  $ut.Interval = [TimeSpan]::FromSeconds($(if($env:B06W_UPD_DELAY){ [int]$env:B06W_UPD_DELAY } else { 30 }))
+  $ut.Add_Tick({ $ut.Interval = [TimeSpan]::FromHours(6); try { & $updStart $false } catch { Log "update error: $($_.Exception.Message)" } })
+  $ut.Start()
 
   [void]$win.ShowDialog()
   Log 'exit (終了)'
 }
 catch { Log "error: $($_.Exception.Message) @ $($_.InvocationInfo.ScriptLineNumber)"; throw }
 finally { $mtx.ReleaseMutex(); $mtx.Dispose() }
+
+# 自動 更新の 後: Mutex を 放した 後で 新しい 版を 起動 → 60 秒 以内に「start v<新>」が ログに 出るか 確かめる (確かめて 書くだけ)
+if($script:updTo){
+  $vbs = Join-Path $HERE 'b06widget.vbs'; $ps1 = Join-Path $HERE 'b06widget.ps1'
+  if(Test-Path $vbs){ Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\wscript.exe') -ArgumentList "`"$vbs`" leenai-b06:resident:upd" }
+  else { Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$ps1`" leenai-b06:resident:upd" }
+  $ok = $false; $t1 = Get-Date
+  while(((Get-Date) - $t1).TotalSeconds -lt 60){
+    Start-Sleep -Seconds 2
+    try { if(@(Get-Content $LOG -Encoding UTF8 -Tail 30) | Where-Object { $_ -match "start v$([regex]::Escape($script:updTo)) " -and $_ -notmatch "\[$PID\]" }){ $ok = $true; break } } catch {}
+  }
+  Log $(if($ok){ "update: v$($script:updTo) の 起動を 確認" } else { "update: v$($script:updTo) が 60 秒 以内に 起動しません — install.cmd を もう一度 実行してください" })
+}
