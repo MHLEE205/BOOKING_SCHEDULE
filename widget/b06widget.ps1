@@ -1,5 +1,5 @@
 ﻿# =====================================================================
-#  B-06 PCウィジェット  v1.6  (2026-12-08)
+#  B-06 PCウィジェット  v1.7  (2026-12-08)
 #  ✦ Powered by LEENAI Automation System
 #   v1.1: b06widget.vbs から 黒い窓なしで 起動
 #   v1.2: たたむのは 必ず 窓 1 つだけ (B-06 が 一時的に付ける title の 印 #<トークン> で 探す)
@@ -10,6 +10,7 @@
 #   v1.5: 起動を 速く — タスク スケジューラ (ログオン時・遅延なし) から 起動 / C# は DLL に キャッシュ (2 回目から コンパイルなし) /
 #         アイコンを 先に 出して 窓探しは その後。Edge を 必ず 優先 (パスの 引用符・引数を 外して 確認)。ログ widget.log (最近 200 行)
 #   v1.6: 色を 3 段階 — 窓なし = 灰色 / たたんである (最小化) = 濃い青 / 画面に 出ている = 薄い青 (IsIconic で 判定)
+#   v1.7: 仮想デスクトップ (Ctrl+Win+← →) を 切り替えても ついて行く — 公開 API IVirtualDesktopManager で 今の デスクトップへ 移る (0.5 秒ごと)。使えない PC では 今までどおり
 #
 #  引数:
 #   leenai-b06:resident       … 常駐だけ (Windows の スタートアップ・install の後)
@@ -37,7 +38,7 @@ $TOK    = if($Arg -match 'fold:([A-Za-z0-9]{4,16})'){ $Matches[1] } else { '' }
 $FOLD   = $Arg -match 'fold'
 $LOG    = Join-Path $DIR 'widget.log'
 $T0     = try { (Get-Process -Id $PID).StartTime } catch { Get-Date }   # powershell が 起動した 時刻
-$VER    = '1.6'
+$VER    = '1.7'
 
 # ログ (最近 200 行だけ 残す)。失敗しても 何もしない
 function Log([string]$m){
@@ -92,6 +93,33 @@ public static class B06W {
     if(a != me) AttachThreadInput(me, a, true);
     BringWindowToTop(h); SetForegroundWindow(h);
     if(a != me) AttachThreadInput(me, a, false);
+  }
+  // 仮想デスクトップ (Windows の 公開 API IVirtualDesktopManager だけ — 非公開 API は 使わない)
+  [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("a5cd92ff-29be-454c-8d04-d82879fb3f1b")]
+  interface IVirtualDesktopManager {
+    [PreserveSig] int IsWindowOnCurrentVirtualDesktop(IntPtr h, out int on);
+    [PreserveSig] int GetWindowDesktopId(IntPtr h, out Guid id);
+    [PreserveSig] int MoveWindowToDesktop(IntPtr h, ref Guid id);
+  }
+  static IVirtualDesktopManager vdm;
+  public static string VdInit(){
+    try { vdm = (IVirtualDesktopManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("aa509086-5ca9-4c25-8f95-589d3c07b48a"))); return ""; }
+    catch(Exception e){ vdm = null; return e.Message; }
+  }
+  // 1 = 今の デスクトップ / 0 = ほかの デスクトップ / -1 = 分からない
+  public static int OnCurrent(IntPtr h){ if(vdm == null) return -1; int on; return vdm.IsWindowOnCurrentVirtualDesktop(h, out on) != 0 ? -1 : (on != 0 ? 1 : 0); }
+  public static Guid DesktopOf(IntPtr h){ Guid g; if(vdm == null || vdm.GetWindowDesktopId(h, out g) != 0) return Guid.Empty; return g; }
+  public static int MoveTo(IntPtr h, Guid g){ return vdm == null ? -1 : vdm.MoveWindowToDesktop(h, ref g); }
+  // 今の デスクトップの ID: 前にある窓 → 今の デスクトップに ある 窓 (自分以外)
+  public static Guid CurrentDesktop(IntPtr self){
+    var fg = GetForegroundWindow();
+    if(fg != IntPtr.Zero && fg != self && OnCurrent(fg) == 1){ var g = DesktopOf(fg); if(g != Guid.Empty) return g; }
+    Guid r = Guid.Empty;
+    EnumWindows((h, p) => {
+      if(h == self || !IsWindowVisible(h) || OnCurrent(h) != 1) return true;
+      var g = DesktopOf(h); if(g != Guid.Empty){ r = g; return false; }
+      return true; }, IntPtr.Zero);
+    return r;
   }
 }
 '@
@@ -236,11 +264,32 @@ try {
   $tm = New-Object System.Windows.Threading.DispatcherTimer
   $tm.Interval = [TimeSpan]::FromSeconds(2)
   $tm.Add_Tick({ try { & $paint } catch {} })
+  # 仮想デスクトップ (Ctrl+Win+← →) を 切り替えても ついて行く (v1.7): 0.5 秒ごと、今の デスクトップに いなければ 移る
+  # 今の デスクトップの ID が 分からない (窓が 1 つもない デスクトップ) 時は 小さな 見えない窓を 一瞬 作って その ID を 使う
+  $script:vdOk = $false; $script:vdErr = 0
+  $vd = New-Object System.Windows.Threading.DispatcherTimer
+  $vd.Interval = [TimeSpan]::FromMilliseconds(500)
+  $probeId = {
+    $pw = New-Object System.Windows.Window
+    $pw.WindowStyle = 'None'; $pw.AllowsTransparency = $true; $pw.Background = [System.Windows.Media.Brushes]::Transparent
+    $pw.ShowInTaskbar = $false; $pw.ShowActivated = $false; $pw.Width = 1; $pw.Height = 1; $pw.Left = -32000; $pw.Top = -32000
+    $pw.Show(); $g = [B06W]::DesktopOf((New-Object System.Windows.Interop.WindowInteropHelper $pw).Handle); $pw.Close(); $g }
+  $vd.Add_Tick({ try {
+      $me = (New-Object System.Windows.Interop.WindowInteropHelper $win).Handle
+      if([B06W]::OnCurrent($me) -ne 0){ return }
+      $g = [B06W]::CurrentDesktop($me)
+      if($g -eq [Guid]::Empty){ $g = & $probeId }
+      if($g -eq [Guid]::Empty){ return }
+      $hr = [B06W]::MoveTo($me, $g)
+      if($hr -eq 0){ $win.Topmost = $false; $win.Topmost = $true }
+      elseif($script:vdErr -lt 3){ $script:vdErr++; Log ("vdesk: 移動できません hr=0x{0:X8}" -f $hr) }
+    } catch { $vd.Stop(); Log "vdesk: 止めます ($($_.Exception.Message))" } })
   # アイコンを 先に 出す → 出た後で 窓探し・色・タイマー
   $win.Add_ContentRendered({
     Log "icon shown: ps起動から $([math]::Round(((Get-Date) - $T0).TotalMilliseconds))ms"
     try { & $paint } catch {}
-    $tm.Start() })
+    $tm.Start()
+    try { $e = [B06W]::VdInit(); if($e){ Log "vdesk: 使えません ($e) — 今の デスクトップだけ" } else { $script:vdOk = $true; $vd.Start() } } catch { Log "vdesk: 使えません ($($_.Exception.Message))" } })
 
   # クリック: 窓がない → 開く / 出ている → たたむ / たたんである → 戻す
   # --app で 開いた窓: 出てきた 新しい B-06 の窓 (hwnd) を 覚えて 優先 (0.5 秒ごと 最大 20 秒)
