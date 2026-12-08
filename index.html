@@ -767,21 +767,22 @@ td[data-f="customs"]:hover .cu-ph{opacity:.9;color:var(--accent)}
 .b6-t td.lscell{cursor:pointer}
 /* ☰ 列 (表示する列) — 1 列 = 1 行の 表 (v3.19) */
 .cpk-t{border-collapse:collapse;font-size:12.5px;margin:0 auto}
-.cpk-t th{position:sticky;top:-12px;background:var(--surface);font-size:11px;color:var(--text3);font-weight:600;text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);z-index:1}
-.cpk-t td{padding:0 8px;height:34px;border-bottom:1px solid color-mix(in srgb,var(--border) 55%,transparent);vertical-align:middle;white-space:nowrap}
+.cpk-t th{position:sticky;top:-12px;background:var(--surface);font-size:11px;color:var(--text3);font-weight:600;text-align:left;padding:4px 6px;border-bottom:1px solid var(--border);z-index:1}
+.cpk-t td{padding:0 6px;height:28px;border-bottom:1px solid color-mix(in srgb,var(--border) 55%,transparent);vertical-align:middle;white-space:nowrap}
 .cpk-t tr:last-child td{border-bottom:0}
 .cpk-t .c{text-align:center}
-.cpk-t input[type=checkbox]{cursor:pointer;width:15px;height:15px;vertical-align:middle}
-.cpk-t .colnm{width:140px;padding:3px 7px;font-size:12.5px}
-.cpk-t .fx{display:inline-block;padding:3px 8px;color:var(--text2)}
-.seg{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;vertical-align:middle;background:color-mix(in srgb,var(--text3) 6%,transparent)}
-.seg button{border:0;background:transparent;color:var(--text2);font:inherit;font-size:11.5px;min-width:30px;padding:3px 9px;cursor:pointer;position:relative;line-height:16px}
+.cpk-t input[type=checkbox]{cursor:pointer;width:14px;height:14px;margin:0;vertical-align:middle}
+.cpk-t .colnm{width:120px;height:24px;box-sizing:border-box;padding:2px 6px;font-size:12.5px}
+.cpk-t .fx{display:inline-block;padding:0 6px;font-size:12.5px;color:var(--text2)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:5px;overflow:hidden;vertical-align:middle;background:color-mix(in srgb,var(--text3) 6%,transparent)}
+.seg button{border:0;background:transparent;color:var(--text2);font:inherit;font-size:11px;min-width:22px;height:20px;padding:0 6px;cursor:pointer;position:relative;line-height:20px}
+.seg button[data-in=check],.seg button[data-in=list]{font-size:9.5px}
 .seg button+button{border-left:1px solid var(--border)}
 .seg button:hover{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--text)}
 .seg button.on{background:var(--accent);color:#fff;font-weight:600}
 .seg button.soft{background:color-mix(in srgb,var(--accent) 24%,transparent);color:var(--text)}
-.seg button.def::after{content:'';position:absolute;top:3px;right:3px;width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.55}
-.cpk-ed{margin-left:4px;border:1px solid var(--border);background:transparent;color:var(--text2);border-radius:5px;padding:2px 6px;font-size:11.5px;cursor:pointer;vertical-align:middle}
+.seg button.def::after{content:'';position:absolute;top:2px;right:2px;width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.55}
+.cpk-ed{margin-left:3px;border:1px solid var(--border);background:transparent;color:var(--text2);border-radius:5px;height:22px;box-sizing:border-box;padding:0 5px;font-size:10px;line-height:20px;cursor:pointer;vertical-align:middle}
 .cpk-ed:hover{border-color:var(--accent);color:var(--accent)}
 .cpk-fx{margin-top:10px}
 .cpk-fx summary{cursor:pointer;color:var(--text3);font-size:12px;user-select:none}
@@ -1217,7 +1218,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.19', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.20', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
