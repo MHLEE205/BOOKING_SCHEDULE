@@ -764,6 +764,9 @@ td.stcell:hover .ck .pe{opacity:1}
 .ck .pe:hover{color:var(--accent)}
 .cu-ph{color:var(--text3);opacity:.35;font-size:11px}
 td[data-f="customs"]:hover .cu-ph{opacity:.9;color:var(--accent)}
+.b6-t td.lscell{cursor:pointer}
+.ls-ph{color:var(--text3);opacity:.35;font-size:11px}
+td.lscell:hover .ls-ph{opacity:.9;color:var(--accent)}
 /* 通関依頼の選択リスト */
 .cpick{position:fixed;z-index:1000;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.2);padding:6px;font-size:13px;max-width:340px;box-sizing:border-box}
 .cpick .cq{width:100%;box-sizing:border-box;border:1px solid var(--accent);border-radius:5px;padding:5px 8px;font:inherit;background:var(--read);color:var(--text);outline:none}
@@ -1193,7 +1196,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.17', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.18', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -2062,7 +2065,10 @@ function cellHtml(col, b, a){
     const ck = '<span class="ck" style="display:inline-flex;vertical-align:middle;margin-right:4px"><span class="bx '+(dn ? 'done' : 'none')+'" data-cuck="1" style="cursor:pointer" title="'+(dn ? '業者に連絡済み — 押すと 外す' : 'まだ連絡していない — 業者に連絡したら 押して ✔')+'">'+(dn ? '✔' : '')+'</span></span>';
     return ck + (nm ? esc(nm) : '<span class="cu-ph">選ぶ ▾</span>');
   }
-  if(col.st){
+  /* 選べる列の 入力方式 (人ごと — Cowork 2026-12-08): 文字だけ・リスト は 文字で (✔ / - は「✔」「不要」と表示) */
+  if(SPAN_OPT_COLS.includes(k) && !ckCol(k)){ const t = stDisp(v);
+    return t.trim() ? esc(t) : inModeOf(k)==='list' ? '<span class="ls-ph">選ぶ ▾</span>' : ''; }
+  if(col.st || SPAN_OPT_COLS.includes(k)){
     /* チェック: 空 = □ / ✔ = 緑 / - = 不要。文字は下に (✎ で入力) */
     const o = statusOf(v), mm = o.st==='memo' ? o.memo : o.memo.replace(/^\s+/,'');
     const bx = o.st==='done' ? '<span class="bx done">✔</span>' : o.st==='na' ? '<span class="bx na">不要</span>' : '<span class="bx none"></span>';
@@ -2602,9 +2608,9 @@ function boardTable(region, list, F){
         } else if(merged[c.k]){
           if(i>0) return;
           const r0 = c.k==='customs' ? cuRow : rows[0];
-          h += '<td rowspan="'+n+'" class="ed'+fmtCls(r0,c.k,b)+fxClass('A',r0.id,c.k)+cselCls('A',r0.id,c.k)+'" data-lv="A" data-aid="'+esc(r0.id)+'" data-f="'+c.k+'"'+(cpCellAttr(b,c.k) || (c.k==='customs' ? ' title="通関依頼は 1 ブッキングに 1 業者"' : ' title="結合表示 (1 行目の値)"'))+'>'+remoteTag('A',r0.id,c.k)+cellHtml(c,b,r0)+memoDeco(c,b,r0)+'</td>';
+          h += '<td rowspan="'+n+'" class="ed'+inCls(c.k, r0)+fmtCls(r0,c.k,b)+fxClass('A',r0.id,c.k)+cselCls('A',r0.id,c.k)+'" data-lv="A" data-aid="'+esc(r0.id)+'" data-f="'+c.k+'"'+(cpCellAttr(b,c.k) || (c.k==='customs' ? ' title="通関依頼は 1 ブッキングに 1 業者"' : ' title="結合表示 (1 行目の値)"'))+'>'+remoteTag('A',r0.id,c.k)+cellHtml(c,b,r0)+memoDeco(c,b,r0)+'</td>';
         } else {
-          h += '<td class="ed'+(c.st && c.k!=='customs' ? ' stcell s-'+statusOf(a[c.k]).st : '')+fmtCls(a,c.k,b)+fxClass('A',a.id,c.k)+cselCls('A',a.id,c.k)+'" data-lv="A" data-aid="'+esc(a.id)+'" data-f="'+c.k+'"'+cpCellAttr(b,c.k,a)+'>'+remoteTag('A',a.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+'</td>';
+          h += '<td class="ed'+inCls(c.k, a)+fmtCls(a,c.k,b)+fxClass('A',a.id,c.k)+cselCls('A',a.id,c.k)+'" data-lv="A" data-aid="'+esc(a.id)+'" data-f="'+c.k+'"'+cpCellAttr(b,c.k,a)+'>'+remoteTag('A',a.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+'</td>';
         }
       });
       h += '</tr>';
@@ -3052,6 +3058,89 @@ function spanColsOf(region){
   return base.filter(k => !SPAN_OPT_COLS.includes(k)).concat(SPAN_OPT_COLS.filter(k => P[k]==='span' ? true : P[k]==='row' ? false : base.includes(k)));
 }
 const spanDefTxt = k => { const r = Object.keys(ROW_SPAN_COLUMNS).filter(g => ROW_SPAN_COLUMNS[g].includes(k)); return r.length ? '既定（'+r.map(g => ({KANTO:'関東',KANSAI:'関西'})[g] || g).join('・')+'は結合）' : '既定（Packer行ごと）'; };
+/* 選べる列の 入力方式 (自分の画面だけ・この PC・人ごと — Cowork 2026-12-08)。データは 今までどおり 文字 (見る・入れる しかただけ)
+   チェック = □ を押すと 空 → ✔ → 不要 → 空・✎ で メモ (状態の列の 既定) / 文字だけ = 文字を 打つ (検査番号/備考 の 既定) / リスト = 自分で作った 項目から 選ぶ
+   いつも Packer 行ごと (✂ で分けた行も 別々)。通関依頼は 今の方式 固定。Excel 出力・INTEROFFICE・COMPASS 比較は 変えない */
+const colInKey = () => 'b6_col_input_'+str(userEmail()).toLowerCase();
+const colListKey = () => 'b6_col_list_'+str(userEmail()).toLowerCase();
+const lsObj = key => { try{ const v = JSON.parse(localStorage.getItem(key) || '{}'); return v && typeof v==='object' && !Array.isArray(v) ? v : {}; }catch(e){ return {}; } };
+const inModeDef = k => k==='memo' ? 'text' : 'check';
+function inModeOf(k){ if(!SPAN_OPT_COLS.includes(k)) return ''; const m = lsObj(colInKey())[k]; return m==='check' || m==='text' || m==='list' ? m : inModeDef(k); }
+const ckCol = k => inModeOf(k)==='check';
+function colListOf(k){ const L = lsObj(colListKey())[k]; return Array.isArray(L) ? L.map(x => str(x).trim().slice(0, 30)).filter(Boolean).slice(0, 30) : []; }
+/* 文字だけ・リスト で 見る時の 文字: ✔ → 「✔」・- → 「不要」 (後ろの 文字は そのまま) */
+function stDisp(v){ const o = statusOf(v), m = o.memo.trim(); return o.st==='done' ? '✔'+(m ? ' '+m : '') : o.st==='na' ? '不要'+(m ? ' '+m : '') : str(v); }
+/* 表の セルの class: チェック = stcell (押すと 切替)・リスト = lscell (押すと 一覧) */
+function inCls(k, a){
+  if(k==='customs' || !SPAN_OPT_COLS.includes(k)) return '';
+  const m = inModeOf(k);
+  return m==='check' ? ' stcell s-'+statusOf(a[k]).st : m==='list' ? ' lscell' : '';
+}
+/* リストの 候補 (セルの 入力欄の 下)。↑↓ Enter・クリックで 選ぶ / 最後の「自由入力…」で そのまま 打つ */
+function listHelpOpen(el, td, k, pick){
+  const box = document.createElement('div'); box.className = 'inv-help pod-help'; document.body.appendChild(box);
+  let cands = [], hi = -1, free = false, first = true;
+  const place = () => { const r = td.getBoundingClientRect(), h = el.getBoundingClientRect();
+    box.style.left = Math.max(8, Math.min(r.left, innerWidth - box.offsetWidth - 8))+'px';
+    const below = Math.max(r.bottom, h.bottom) + 2; box.style.top = (below + box.offsetHeight > innerHeight - 8 ? Math.max(8, r.top - box.offsetHeight - 2) : below)+'px'; };
+  const draw = () => {
+    if(!box.isConnected) return;
+    if(free){ box.style.display = 'none'; return; }
+    box.style.display = '';
+    const L = colListOf(k), q = el.value.trim(), qn = cpNorm(q);
+    if(!L.length){ cands = []; box.innerHTML = '<div class="t">'+esc(COL_LABEL[k])+' のリスト</div><div class="muted" style="font-size:11.5px;margin:2px 0 4px">リストが まだ ありません</div><div class="pod-o" data-lsmk="1">✎ リストを作る…</div><div class="pod-o muted" data-lsfree="1">自由入力…</div>'; place(); return; }
+    cands = qn && !L.includes(q) ? L.filter(n => cpNorm(n).includes(qn)) : L.slice();
+    if(first){ first = false; hi = cands.indexOf(q); if(hi < 0) hi = cands.length ? 0 : -1; }
+    if(hi > cands.length) hi = cands.length;
+    box.innerHTML = '<div class="t">'+esc(COL_LABEL[k])+' <span class="muted" style="font-weight:400">↑↓ Enter で選ぶ・Packer 行ごと</span></div>'
+      + cands.map((n, i) => '<div class="pod-o'+(i===hi ? ' on' : '')+'" data-ls="'+esc(n)+'">'+esc(n)+'</div>').join('')
+      + '<div class="pod-o muted'+(hi===cands.length ? ' on' : '')+'" data-lsfree="1">自由入力…</div>';
+    place();
+    const on = box.querySelector('.pod-o.on'); if(on) on.scrollIntoView({block:'nearest'});
+  };
+  draw();
+  el.addEventListener('input', () => { if(!free){ hi = 0; draw(); } });
+  el.addEventListener('keydown', ev => {
+    if(free || !box.isConnected || ev.isComposing) return;
+    if(ev.key==='ArrowDown' || ev.key==='ArrowUp'){ ev.preventDefault(); ev.stopImmediatePropagation();
+      hi = ev.key==='ArrowDown' ? Math.min(cands.length, hi + 1) : Math.max(0, hi - 1); draw(); }
+    else if(ev.key==='Enter' && !ev.shiftKey && !ev.ctrlKey && !ev.altKey && hi>=0){ ev.preventDefault(); ev.stopImmediatePropagation();
+      if(hi < cands.length) pick(cands[hi]); else { free = true; draw(); } }
+  }, true);
+  box.addEventListener('mousedown', ev => { ev.preventDefault();
+    const g = ev.target.closest('[data-ls]'); if(g){ pick(g.dataset.ls); return; }
+    if(ev.target.closest('[data-lsfree]')){ free = true; draw(); el.focus(); return; }
+    if(ev.target.closest('[data-lsmk]')){ box.remove(); el.blur(); openColListEdit(k); } });
+  const bw = $('#b6-board'); bw.addEventListener('scroll', place);
+  el._closeHelp = () => { box.remove(); bw.removeEventListener('scroll', place); };
+}
+/* リストを 作る・直す (追加・削除・▲▼。最大 30 個・1 つ 30 文字) */
+function openColListEdit(k, after){
+  let L = colListOf(k);
+  const rowH = (v, i) => '<div style="display:flex;gap:4px;align-items:center;margin:2px 0"><input class="b6-in lsv" maxlength="30" value="'+esc(v)+'" placeholder="項目" style="flex:1;padding:2px 6px;font-size:12.5px">'
+    + '<button class="b6-btn sm" data-up="'+i+'" title="上へ"'+(i ? '' : ' disabled')+'>▲</button><button class="b6-btn sm" data-dn="'+i+'" title="下へ"'+(i < L.length - 1 ? '' : ' disabled')+'>▼</button><button class="b6-btn sm" data-del="'+i+'" title="削除">✕</button></div>';
+  const body = () => '<div class="muted" style="font-size:12px;margin-bottom:6px">「'+esc(COL_LABEL[k])+'」で 選ぶ 項目です（<b>自分の画面だけ</b>・最大 30 個・1 つ 30 文字まで）。セルには 選んだ 文字が そのまま 入ります。</div>'
+    + '<div class="lsl">'+(L.length ? L.map(rowH).join('') : '<div class="muted" style="font-size:12px">まだ ありません — 「＋ 追加」</div>')+'</div>'
+    + '<button class="b6-btn sm" data-add="1" style="margin-top:4px"'+(L.length >= 30 ? ' disabled' : '')+'>＋ 追加</button>';
+  const save = () => { read(); const out = [];
+    L.forEach(v => { v = str(v).trim().slice(0, 30); if(v && !out.includes(v)) out.push(v); });
+    const o = lsObj(colListKey()); if(out.length) o[k] = out.slice(0, 30); else delete o[k];
+    try{ localStorage.setItem(colListKey(), JSON.stringify(o)); }catch(e){}
+    renderBoard(); };
+  const m = modal('✎ リスト — '+esc(COL_LABEL[k]), body(), [{label:'保存', pri:true, fn:c => { save(); c(); if(after) after(); }}, {label:'閉じる', fn:c => c()}]);
+  const bd = m.el.querySelector('.bd');
+  const read = () => { L = $$('.lsv', bd).map(x => x.value); };
+  const redraw = f => { bd.innerHTML = body(); if(f!=null){ const x = $$('.lsv', bd)[f]; if(x) x.focus(); } };
+  bd.addEventListener('click', ev => { const t = ev.target.closest('button'); if(!t || t.disabled) return; read();
+    if(t.dataset.add){ if(L.length < 30) L.push(''); redraw(L.length - 1); return; }
+    const i = +(t.dataset.up || t.dataset.dn || t.dataset.del);
+    if(t.dataset.up!=null){ [L[i-1], L[i]] = [L[i], L[i-1]]; redraw(i - 1); }
+    else if(t.dataset.dn!=null){ [L[i+1], L[i]] = [L[i], L[i+1]]; redraw(i + 1); }
+    else if(t.dataset.del!=null){ L.splice(i, 1); redraw(); } });
+  bd.addEventListener('keydown', ev => { if(ev.key==='Enter' && ev.target.classList.contains('lsv') && !ev.isComposing){ ev.preventDefault(); read(); if(L.length < 30){ L.splice($$('.lsv', bd).indexOf(ev.target) + 1, 0, ''); redraw($$('.lsv', bd).indexOf(ev.target) + 1); } } });
+  if(!L.length){ L.push(''); redraw(0); }
+  return m;
+}
 /* 列の 表示／非表示 (この PC のブラウザに覚える)。COMPASS に入れる列は 固定 */
 function openColPick(){
   applyColNames();
@@ -3063,9 +3152,14 @@ function openColPick(){
     + '<option value=""'+(SP[k] ? '' : ' selected')+'>'+spanDefTxt(k)+'</option>'
     + '<option value="span"'+(SP[k]==='span' ? ' selected' : '')+'>ブッキングごと（結合）</option>'
     + '<option value="row"'+(SP[k]==='row' ? ' selected' : '')+'>Packer行ごと</option></select>';
+  const inSel = k => !SPAN_OPT_COLS.includes(k) ? '' : (() => { const m = inModeOf(k), d = inModeDef(k);
+    return '<select class="b6-in colin" data-k="'+k+'" title="入力の しかた（自分の画面だけ）— Packer 行ごと（✂ で分けた行も 別々）。データは 文字のまま" style="padding:1px 2px;font-size:11.5px">'
+      + [['check','チェック'],['text','文字だけ'],['list','リスト']].map(o => '<option value="'+o[0]+'"'+(m===o[0] ? ' selected' : '')+'>入力: '+o[1]+(o[0]===d ? '（既定）' : '')+'</option>').join('')+'</select>'
+      + '<button class="b6-btn sm colls" data-k="'+k+'" title="リストの 項目を 作る・直す（自分の画面だけ）" style="padding:1px 6px;font-size:11.5px'+(m==='list' ? '' : ';display:none')+'">✎ リスト</button>'; })();
   const row = k => { const opt = OPT_COLS.includes(k);
-    if(opt && NAME_COLS.includes(k)) return '<div style="display:flex;align-items:center;gap:6px;padding:2px 4px"><input type="checkbox" class="colpk" data-k="'+k+'"'+(hid.has(k) ? '' : ' checked')+' style="cursor:pointer">'
-      + '<input class="b6-in colnm" data-k="'+k+'" value="'+esc(COL_LABEL[k])+'" placeholder="'+esc(COL_LABEL_ORIG[k])+'" maxlength="20" title="名前を変える（自分の画面だけ・空にすると 元の「'+esc(COL_LABEL_ORIG[k])+'」）" style="width:120px;padding:2px 6px;font-size:12.5px">'+spanSel(k)+'</div>';
+    if(opt && NAME_COLS.includes(k)) return '<div style="padding:2px 4px"><div style="display:flex;align-items:center;gap:6px"><input type="checkbox" class="colpk" data-k="'+k+'"'+(hid.has(k) ? '' : ' checked')+' style="cursor:pointer">'
+      + '<input class="b6-in colnm" data-k="'+k+'" value="'+esc(COL_LABEL[k])+'" placeholder="'+esc(COL_LABEL_ORIG[k])+'" maxlength="20" title="名前を変える（自分の画面だけ・空にすると 元の「'+esc(COL_LABEL_ORIG[k])+'」）" style="width:150px;padding:2px 6px;font-size:12.5px"></div>'
+      + '<div style="display:flex;align-items:center;gap:4px;margin:2px 0 5px 22px;flex-wrap:wrap">'+spanSel(k)+inSel(k)+'</div></div>';
     if(opt) return '<label style="display:flex;align-items:center;gap:6px;padding:3px 4px;cursor:pointer"><input type="checkbox" class="colpk" data-k="'+k+'"'+(hid.has(k) ? '' : ' checked')+'> '
       + esc(COL_LABEL[k])+' <span class="muted" style="font-size:10.5px">（名前は固定）</span></label>';
     return '<label style="display:flex;align-items:center;gap:6px;padding:3px 4px;opacity:.6"><input type="checkbox" class="colpk" data-k="'+k+'" checked disabled> '
@@ -3075,6 +3169,13 @@ function openColPick(){
     + '<div><div style="font-weight:700;font-size:12px;margin-bottom:2px">選べる列</div>'+order.filter(k => OPT_COLS.includes(k)).map(row).join('')+'</div>'
     + '<div><div style="font-weight:700;font-size:12px;margin-bottom:2px">COMPASS に入れる列</div>'+order.filter(k => !OPT_COLS.includes(k)).map(row).join('')+'</div></div>';
   const m = modal('☰ 表示する列', h, [{label:'全部表示', fn:c => { colHiddenSave(new Set()); c(); renderBoard(); }}, {label:'結合を 元に戻す', fn:c => { try{ localStorage.removeItem(colSpanKey()); }catch(e){} c(); renderBoard(); toast('表示の しかたを 既定に 戻しました', 'info'); }}, {label:'閉じる', pri:true, fn:c => c()}]);
+  m.el.addEventListener('change', ev => { const ci = ev.target.closest('.colin'); if(!ci) return;
+    const k = ci.dataset.k, o = lsObj(colInKey()); if(ci.value===inModeDef(k)) delete o[k]; else o[k] = ci.value;
+    try{ localStorage.setItem(colInKey(), JSON.stringify(o)); }catch(e){}
+    const lb = m.el.querySelector('.colls[data-k="'+k+'"]'); if(lb) lb.style.display = ci.value==='list' ? '' : 'none';
+    renderBoard();
+    if(ci.value==='list' && !colListOf(k).length) openColListEdit(k); });
+  m.el.addEventListener('click', ev => { const lb = ev.target.closest('.colls'); if(lb) openColListEdit(lb.dataset.k); });
   m.el.addEventListener('change', ev => { const sp = ev.target.closest('.colsp'); if(!sp) return;
     const P = colSpanPref(); if(sp.value) P[sp.dataset.k] = sp.value; else delete P[sp.dataset.k];
     try{ localStorage.setItem(colSpanKey(), JSON.stringify(P)); }catch(e){}
@@ -3904,8 +4005,11 @@ function startEdit(td, opt){
     el.value = str(cur);
   }
   /* チェックのセルは 文字 (メモ) だけを入力 — ✔ / 不要 はそのまま残す */
-  const isCk = STATUS_KEYS.includes(k) && k!=='customs' && lv==='A';
+  const isCk = lv==='A' && k!=='customs' && SPAN_OPT_COLS.includes(k) && ckCol(k);
   if(isCk){ el.value = statusOf(cur).memo.replace(/^\s+/, ''); el.placeholder = 'メモ'; }
+  /* 文字だけ・リスト: 見えている 文字 (✔・不要) で 入力。変えなければ 保存しない (元の ✔ / - のまま) */
+  const isTx = lv==='A' && SPAN_OPT_COLS.includes(k) && !ckCol(k);
+  if(isTx) el.value = stDisp(cur);
   S.cellSel = cellKeyOf(td);
   if(opt && opt.text!=null && el.tagName!=='SELECT') el.value = opt.text;
   /* 入力欄はセルの上に重ねる (セルの中身は見えないまま残す) — 表の 行の高さ・列の幅 が一切変わらない。
@@ -3961,6 +4065,7 @@ function startEdit(td, opt){
       saveBooking(b, {approval:v, approval_raw:o.raw}, 'approval'); return;
     }
     if(k==='port') v = v.trim().toUpperCase();
+    if(isTx && v===stDisp(cur)){ renderBoard(); return; }
     if(isCk){ const o = statusOf(cur), pre = o.st==='done' ? '✔' : o.st==='na' ? '-' : '', t = v.trim();
       v = t ? (pre ? pre+' '+t : t) : pre; }
     if(DATE_KEYS.includes(k)){
@@ -3986,6 +4091,7 @@ function startEdit(td, opt){
   if(k==='invoiceno' && lv==='B') invHelpOpen(el, td, b, v => { el.value = v; finish(true); });
   if(k==='pod' && lv==='B') podHelpOpen(el, td, b, 'pod');
   if(k==='grade' && lv==='A') podHelpOpen(el, td, b, 'grade');
+  if(isTx && inModeOf(k)==='list') listHelpOpen(el, td, k, v => { el.value = v; finish(true); });
   el.addEventListener('change', () => { if(el.tagName==='SELECT') finish(true); });
   el.addEventListener('keydown', ev => {
     if(ev.key==='Escape'){ ev.preventDefault(); finish(false); }
@@ -11138,6 +11244,9 @@ function initUI(){
     if(sx){ const t2 = sx.closest('td'); setCellSel(t2); startEdit(t2); return; }
     const sc = ev.target.closest('td.stcell');
     if(sc && !sc.querySelector('input,textarea,select')){ setCellSel(sc); toggleStatus(sc); return; }
+    /* リストのセル: 1 回 押すと 一覧 */
+    const lc = ev.target.closest('td.lscell');
+    if(lc && !lc.querySelector('input,textarea,select') && !S.editing){ setCellSel(lc); startEdit(lc); return; }
     const td = ev.target.closest('td.ed');
     /* 通関依頼は 1 回押すとすぐ選択リスト */
     if(td && (td.dataset.f==='customs' || td.dataset.f==='approval') && !td.querySelector('input,textarea,select') && !S.editing){ setCellSel(td); startEdit(td); return; }
