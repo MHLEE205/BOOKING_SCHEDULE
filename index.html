@@ -1193,7 +1193,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.16', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.17', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -2574,7 +2574,7 @@ function cpNewSched(){
   if(min < Infinity) S._cpNewT = setTimeout(() => { $$('#b6-board tr.cpnew').forEach(tr => { if(!(cpNewMs(S.bk.get(tr.dataset.k)) > 0)) tr.classList.remove('cpnew'); }); cpNewSched(); }, min + 200);
 }
 function boardTable(region, list, F){
-  const cols = boardCols(region, true), span = ROW_SPAN_COLUMNS[region] || [];
+  const cols = boardCols(region, true), span = spanColsOf(region);
   let h = '<table class="b6-t"><thead><tr><th class="no" title="表示順の番号（並び・フィルターで変わります）">No.</th><th title="ブッキング操作"></th><th title="行操作"></th>'+cols.map(c=>'<th class="'+(c.dt?'dt':'')+(c.st?' stc':'')+'" data-f="'+c.k+'">'+esc(c.l)+cpColMark(c.k)+'</th>').join('')+'</tr></thead><tbody>';
   let no = 0;   /* 表示順の番号 (削除済みは数えない) */
   list.forEach(b => {
@@ -3041,24 +3041,44 @@ function applyColNames(){
   if(!COL_LABEL_ORIG) COL_LABEL_ORIG = Object.assign({}, COL_LABEL);
   const N = colNames(); NAME_COLS.forEach(k => { const v = str(N[k]).trim(); COL_LABEL[k] = v ? v.slice(0, 20) : COL_LABEL_ORIG[k]; });
 }
+/* 選べる列の 表示方式: ブッキングごと (結合) / Packer 行ごと — 自分の画面だけ (この PC・人ごと — Cowork 2026-12-08)。
+   選ばない列は 既定 (ROW_SPAN_COLUMNS: 関東・関西の P/O申込 だけ 結合)。選んだら どの地域も 同じ。通関依頼は いつも 結合。
+   結合は 今までどおり 2 行目から後が 全部 空の時だけ (値があれば そのブッキングは 行ごと)。Excel 出力・INTEROFFICE は 変えない */
+const SPAN_OPT_COLS = ['dray','poapply','podist','drayfax','banyu','memo'];
+const colSpanKey = () => 'b6_col_span_'+str(userEmail()).toLowerCase();
+const colSpanPref = () => { try{ const v = JSON.parse(localStorage.getItem(colSpanKey()) || '{}'); return v && typeof v==='object' ? v : {}; }catch(e){ return {}; } };
+function spanColsOf(region){
+  const base = ROW_SPAN_COLUMNS[region] || [], P = colSpanPref();
+  return base.filter(k => !SPAN_OPT_COLS.includes(k)).concat(SPAN_OPT_COLS.filter(k => P[k]==='span' ? true : P[k]==='row' ? false : base.includes(k)));
+}
+const spanDefTxt = k => { const r = Object.keys(ROW_SPAN_COLUMNS).filter(g => ROW_SPAN_COLUMNS[g].includes(k)); return r.length ? '既定（'+r.map(g => ({KANTO:'関東',KANSAI:'関西'})[g] || g).join('・')+'は結合）' : '既定（Packer行ごと）'; };
 /* 列の 表示／非表示 (この PC のブラウザに覚える)。COMPASS に入れる列は 固定 */
 function openColPick(){
   applyColNames();
   const hid = colHidden();
   const all = boardCols('KANTO', true).map(c => c.k).concat(OPT_COLS.filter(k => hid.has(k)));
   const order = ['port','approval','bkgno','invoiceno','pod','carrier','vessel','grade','packer','qty_raw','cyopen','cycut','etd','eta','delivery'].concat(ALL_STATUS_COLS).filter(k => all.includes(k) || OPT_COLS.includes(k));
+  const SP = colSpanPref();
+  const spanSel = k => !SPAN_OPT_COLS.includes(k) ? '' : '<select class="b6-in colsp" data-k="'+k+'" title="表示の しかた（自分の画面だけ）— 結合は 2 行目から後が 空の時だけ 1 つのセル" style="padding:1px 2px;font-size:11.5px;max-width:150px">'
+    + '<option value=""'+(SP[k] ? '' : ' selected')+'>'+spanDefTxt(k)+'</option>'
+    + '<option value="span"'+(SP[k]==='span' ? ' selected' : '')+'>ブッキングごと（結合）</option>'
+    + '<option value="row"'+(SP[k]==='row' ? ' selected' : '')+'>Packer行ごと</option></select>';
   const row = k => { const opt = OPT_COLS.includes(k);
     if(opt && NAME_COLS.includes(k)) return '<div style="display:flex;align-items:center;gap:6px;padding:2px 4px"><input type="checkbox" class="colpk" data-k="'+k+'"'+(hid.has(k) ? '' : ' checked')+' style="cursor:pointer">'
-      + '<input class="b6-in colnm" data-k="'+k+'" value="'+esc(COL_LABEL[k])+'" placeholder="'+esc(COL_LABEL_ORIG[k])+'" maxlength="20" title="名前を変える（自分の画面だけ・空にすると 元の「'+esc(COL_LABEL_ORIG[k])+'」）" style="width:130px;padding:2px 6px;font-size:12.5px"></div>';
+      + '<input class="b6-in colnm" data-k="'+k+'" value="'+esc(COL_LABEL[k])+'" placeholder="'+esc(COL_LABEL_ORIG[k])+'" maxlength="20" title="名前を変える（自分の画面だけ・空にすると 元の「'+esc(COL_LABEL_ORIG[k])+'」）" style="width:120px;padding:2px 6px;font-size:12.5px">'+spanSel(k)+'</div>';
     if(opt) return '<label style="display:flex;align-items:center;gap:6px;padding:3px 4px;cursor:pointer"><input type="checkbox" class="colpk" data-k="'+k+'"'+(hid.has(k) ? '' : ' checked')+'> '
       + esc(COL_LABEL[k])+' <span class="muted" style="font-size:10.5px">（名前は固定）</span></label>';
     return '<label style="display:flex;align-items:center;gap:6px;padding:3px 4px;opacity:.6"><input type="checkbox" class="colpk" data-k="'+k+'" checked disabled> '
-      + esc(COL_LABEL[k])+' <span class="muted" style="font-size:10.5px">（COMPASS — いつも表示）</span></label>'; };
+      + esc(COL_LABEL[k])+' <span class="muted" style="font-size:10.5px">（COMPASS — '+(k==='customs' ? '1ブッキング 1業者・結合 固定' : 'いつも表示')+'）</span></label>'; };
   const h = '<div class="muted" style="font-size:12px;margin-bottom:6px">どの港も 同じ列です。チェックを外した列は 表に出しません（この PC のブラウザに覚えます）。<br>選べる列は 名前も変えられます（<b>自分の画面だけ</b>・空にすると 元の名前）。</div>'
     + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 16px">'
     + '<div><div style="font-weight:700;font-size:12px;margin-bottom:2px">選べる列</div>'+order.filter(k => OPT_COLS.includes(k)).map(row).join('')+'</div>'
     + '<div><div style="font-weight:700;font-size:12px;margin-bottom:2px">COMPASS に入れる列</div>'+order.filter(k => !OPT_COLS.includes(k)).map(row).join('')+'</div></div>';
-  const m = modal('☰ 表示する列', h, [{label:'全部表示', fn:c => { colHiddenSave(new Set()); c(); renderBoard(); }}, {label:'閉じる', pri:true, fn:c => c()}]);
+  const m = modal('☰ 表示する列', h, [{label:'全部表示', fn:c => { colHiddenSave(new Set()); c(); renderBoard(); }}, {label:'結合を 元に戻す', fn:c => { try{ localStorage.removeItem(colSpanKey()); }catch(e){} c(); renderBoard(); toast('表示の しかたを 既定に 戻しました', 'info'); }}, {label:'閉じる', pri:true, fn:c => c()}]);
+  m.el.addEventListener('change', ev => { const sp = ev.target.closest('.colsp'); if(!sp) return;
+    const P = colSpanPref(); if(sp.value) P[sp.dataset.k] = sp.value; else delete P[sp.dataset.k];
+    try{ localStorage.setItem(colSpanKey(), JSON.stringify(P)); }catch(e){}
+    renderBoard(); });
   m.el.addEventListener('change', ev => { const t = ev.target.closest('.colpk'); if(!t || t.disabled) return;
     const s2 = colHidden(); if(t.checked) s2.delete(t.dataset.k); else s2.add(t.dataset.k); colHiddenSave(s2); renderBoard(); });
   let nt = 0;
