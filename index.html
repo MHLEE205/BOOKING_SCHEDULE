@@ -1218,7 +1218,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.28', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.29', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -3737,33 +3737,54 @@ function buyerShort(s){
   return w.length > 1 && GEN.test(w[1]) ? w[0]+' '+w[1] : w[0];
 }
 const invNorm = s => PARSE.nfkcSame(firstLine(s)).toUpperCase().replace(/\s+/g, '');
-/* Invoice の 頭の 1 文字は 販売契約の 頭 (「-」の前) で 決まる (Cowork 2026-12-08): LRS-2612XS1 → NXS2612-… / UCS-2612NF1 → UNF2612-…。
-   表に ない 頭は その契約に つながった Invoice で いちばん多い 頭 → 同じ 頭の 契約の Invoice → それも なければ N */
+/* Invoice の 頭の 1 文字 (N / U …) — 過去の 実績が 先 (Cowork 2026-12-08 v3.29。古着 FUC の 販売先は U: 例 UAB2612-02)。契約ごとに:
+   ① その販売契約に つながった Invoice の 頭 (多い順) ② 同じ販売先 (販売先 ID・なければ 販売先コード) の 過去の Invoice の 頭 (同じ 品目の 系統を 先に)
+   ③ 品目の 規則 INV_PREFIX_ITEM (契約の 品目に FUC・古着 → U) ④ 契約の 頭の 表 INV_PREFIX (LRS → N・UCS → U) ⑤ N。
+   ①② で N・U 両方 使っていれば 両方 候補 (多い方が 上) */
 const INV_PREFIX = {LRS:'N', UCS:'U'};
+const INV_PREFIX_ITEM = {FUC:'U', '古着':'U'};
 function invParse(s){ const m = invNorm(s).match(/^([A-Z])([A-Z]+)(\d{4})-(\d{2,3})$/); return m ? {lead:m[1], code:m[2], yymm:m[3], seq:+m[4], pre:m[1]+m[2]+m[3]} : null; }
 function coParse(s){ const m = invNorm(s).match(/^([A-Z]+)-(\d{4})([A-Z]+?)(\d+)$/); return m ? {cp:m[1], yymm:m[2], code:m[3], k:+m[4]} : null; }
-/* 販売契約 → Invoice の 頭。X (invoiceIndex) が なければ 表だけ (なければ '') */
-function invLead(X, c, p){
-  if(INV_PREFIX[p.cp]) return INV_PREFIX[p.cp];
-  if(!X) return '';
-  const most = list => { const n = {}; list.forEach(x => { const q = invParse(x.no); if(q && q.code===p.code) n[q.lead] = (n[q.lead] || 0) + 1; });
-    const k = Object.keys(n).sort((a, b) => n[b] - n[a]); return k[0] || ''; };
-  let l = most(X.inv.filter(x => x.co===c.id));
-  if(!l){ const ids = new Set(X.contracts.filter(o => { const q = coParse(o.name); return q && q.cp===p.cp; }).map(o => o.id));
-    const n = {}; X.inv.filter(x => ids.has(x.co)).forEach(x => { const q = invParse(x.no); if(q) n[q.lead] = (n[q.lead] || 0) + 1; });
-    l = Object.keys(n).sort((a, b) => n[b] - n[a])[0] || ''; }
-  return l || 'N';
+/* 品目から 頭 (FUC・古着 → U)。品目が 分からない時は '' */
+function invItemLead(items){
+  for(const it of items || []){ const h = str(it).toUpperCase(); for(const k of Object.keys(INV_PREFIX_ITEM)) if(h.includes(k.toUpperCase())) return INV_PREFIX_ITEM[k]; }
+  return '';
 }
-/* Invoice と 販売契約が 合うか (コード・年月・帯。頭は 表に ある 契約だけ 確かめる) */
-const invCoMatch = (iv, p) => p.code===iv.code && p.yymm===iv.yymm && p.k===invK(iv.seq) && (!INV_PREFIX[p.cp] || INV_PREFIX[p.cp]===iv.lead);
+/* その 契約たち (ids) に つながった COMPASS の Invoice の 頭の 数 (多い順) */
+function invLeadCount(X, ids){
+  const n = {}; X.inv.forEach(x => { if(!ids.has(x.co)) return; const q = invParse(x.no); if(q) n[q.lead] = (n[q.lead] || 0) + 1; });
+  return Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b)).map(l => ({l:l, n:n[l]}));
+}
+/* 販売契約 → Invoice の 頭の 候補 [{l, why, n}] (多い順) */
+function invLeads(X, c, p){
+  const out = (arr, why) => arr.map(x => ({l:x.l, n:x.n, why:why+'（'+x.n+' 件）'}));
+  const itemsOf = id => X && X.remain && X.remain.get(id) ? X.remain.get(id).items : null;
+  if(X){
+    let r = invLeadCount(X, new Set([c.id]));
+    if(r.length) return out(r, '過去の Invoice（この販売契約）');
+    const same = X.contracts.filter(o => { if(o.id===c.id) return false; if(c.buyerId) return o.buyerId===c.buyerId; const q = coParse(o.name); return q && q.code===p.code; });
+    if(same.length){
+      const fam = id => { const it = itemsOf(id); return it && it.length ? (invItemLead(it) || '-') : ''; }, me = fam(c.id);
+      if(me){ r = invLeadCount(X, new Set(same.filter(o => fam(o.id)===me).map(o => o.id))); if(r.length) return out(r, '過去の Invoice（同じ販売先・同じ品目）'); }
+      r = invLeadCount(X, new Set(same.map(o => o.id)));
+      if(r.length) return out(r, '過去の Invoice（同じ販売先）');
+    }
+  }
+  const il = invItemLead(itemsOf(c.id));
+  if(il) return [{l:il, n:0, why:'品目 '+Object.keys(INV_PREFIX_ITEM).join('・')}];
+  if(INV_PREFIX[p.cp]) return [{l:INV_PREFIX[p.cp], n:0, why:'契約の種類 '+p.cp}];
+  return [{l:'N', n:0, why:'決まりなし（N）'}];
+}
+/* Invoice と 販売契約が 合うか (コード・年月・帯。頭は 過去の 実績で 決まるので ここでは 見ない) */
+const invCoMatch = (iv, p) => p.code===iv.code && p.yymm===iv.yymm && p.k===invK(iv.seq);
 const invK = seq => seq < 20 ? 1 : Math.floor(seq/10);
 const invStart = k => k===1 ? 1 : k*10 + 1;
 const invFmt = (pre, n) => pre+'-'+String(n).padStart(2, '0');
 /* 販売契約ごとの 最後の番号・次の番号 */
 function invRowsFor(X, code, b, lead){
   const others = Array.from(S.bk.values()).filter(x => !x.deleted && x!==b && !blank(x.invoiceno));
-  return X.contracts.map(c => ({c:c, p:coParse(c.name)})).filter(y => y.p && y.p.code===code).map(y => Object.assign(y, {l:invLead(X, y.c, y.p)}))
-    .filter(y => !lead || y.l===lead).map(({c, p, l}) => {
+  return X.contracts.map(c => ({c:c, p:coParse(c.name)})).filter(y => y.p && y.p.code===code)
+    .flatMap(y => invLeads(X, y.c, y.p).map(d => ({c:y.c, p:y.p, l:d.l, why:d.why}))).filter(y => !lead || y.l===lead).map(({c, p, l, why}) => {
     const pre = l+code+p.yymm, seqs = [];   /* 頭ごとに 分ける (N と U は 混ぜない) */
     X.inv.forEach(x => { const q = invParse(x.no); if(q && q.pre===pre && (x.co===c.id || invK(q.seq)===p.k)) seqs.push({seq:q.seq, src:'COMPASS'}); });
     others.forEach(x => { const q = invParse(x.invoiceno); if(q && q.pre===pre && invK(q.seq)===p.k) seqs.push({seq:q.seq, src:'B-06'}); });
@@ -3773,7 +3794,7 @@ function invRowsFor(X, code, b, lead){
     const used = new Set(seqs.map(x => x.seq)), gaps = [];
     if(last) for(let n = invStart(p.k); n < last.seq; n++) if(!used.has(n)) gaps.push(invFmt(pre, n));
     const it = X.remain ? X.remain.get(c.id) : undefined;
-    return {c:c, p:p, pre:pre, last:last, next:invFmt(pre, next), over:invK(next)!==p.k, gaps:gaps, remain:it ? it.remain : X.remain ? null : undefined, items:it ? it.items : [], byItem:it ? it.byItem || {} : {}};
+    return {c:c, p:p, pre:pre, why:why, last:last, next:invFmt(pre, next), over:invK(next)!==p.k, gaps:gaps, remain:it ? it.remain : X.remain ? null : undefined, items:it ? it.items : [], byItem:it ? it.byItem || {} : {}};
   }).sort((x, y) => y.p.yymm.localeCompare(x.p.yymm) || x.p.k - y.p.k);
 }
 /* B-06 のこのブッキングの Grade で、販売契約の品目 (items) に無いもの (ユーザー 2026-11-27 — 契約に その品目が無い時は 警告)。
@@ -3806,7 +3827,7 @@ function invHelpHtml(X, err, val, b){
   if(!X) return h + '<div class="muted">COMPASS の販売契約を読み込み中…</div>';
   /* 「UNF」= 頭 U + コード NF / 「NF」= コードだけ (頭は 契約から)。両方 探して 合わせる (同じ 契約は 1 つ) */
   let rows = [];
-  if(m){ const seen = new Set(), add = r => { if(!seen.has(r.c.id)){ seen.add(r.c.id); rows.push(r); } };
+  if(m){ const seen = new Set(), add = r => { const k = r.c.id+'|'+r.pre; if(!seen.has(k)){ seen.add(k); rows.push(r); } };
     invRowsFor(X, m[1], b).forEach(add);
     if(m[1].length >= 2) invRowsFor(X, m[1].slice(1), b, m[1][0]).forEach(add);
     rows.sort((x, y) => y.p.yymm.localeCompare(x.p.yymm) || x.p.k - y.p.k); }
@@ -3814,7 +3835,7 @@ function invHelpHtml(X, err, val, b){
   let byName = false;
   if(!rows.length && q.length >= 2 && !(m && m[2])){
     const codes = new Map();   /* コード → 頭 (同じ コードでも 頭が 違えば 別の 販売先 — N と U を 混ぜない) */
-    X.contracts.forEach(c => { const p = coParse(c.name); if(p && cpNorm(c.buyer).includes(q)){ const s = codes.get(p.code) || new Set(); s.add(invLead(X, c, p)); codes.set(p.code, s); } });
+    X.contracts.forEach(c => { const p = coParse(c.name); if(p && cpNorm(c.buyer).includes(q)){ const s = codes.get(p.code) || new Set(); invLeads(X, c, p).forEach(d => s.add(d.l)); codes.set(p.code, s); } });
     if(codes.size){ byName = true;
       rows = Array.from(codes).flatMap(([code, ls]) => Array.from(ls).flatMap(l => invRowsFor(X, code, b, l))).sort((x, y) => y.p.yymm.localeCompare(x.p.yymm) || x.p.k - y.p.k); }
     else if(!m) return h + '<div class="muted">「'+esc(firstLine(val))+'」を名前に含む販売先が見つかりません — 販売先コード（例: NXX）か 名前の一部を入れてください</div>';
@@ -3842,7 +3863,7 @@ function invHelpHtml(X, err, val, b){
       + '<td class="it">'+itemCell(r)+(miss.length ? '<div class="imiss" title="'+esc('この契約に B-06 の品目 '+miss.join('・')+' がありません')+'">⚠ '+esc(miss.join('・'))+' なし</div>' : '')+'</td>'
       + '<td title="最終船積日 '+esc(r.c.last || '')+'">'+esc(md(r.c.last))+'</td>'
       + '<td>'+(r.last ? esc(invFmt(r.pre, r.last.seq))+'<span class="src">'+(r.last.src==='COMPASS' ? 'C' : 'B')+'</span>' : '<span class="muted">なし</span>')+'</td>'
-      + '<td class="nx">'+(r.over ? '<span class="dup" title="この契約の番号の帯を超えます">'+esc(r.next)+' ⚠</span>' : '<button class="go" data-inv="'+esc(r.next)+'" data-co="'+esc(r.c.id)+'" data-con="'+esc(r.c.name)+'">'+esc(r.next)+'</button>')
+      + '<td class="nx">'+(r.over ? '<span class="dup" title="'+esc('この契約の番号の帯を超えます・頭 '+r.pre[0]+': '+r.why)+'">'+esc(r.next)+' ⚠</span>' : '<button class="go" title="'+esc('頭 '+r.pre[0]+': '+r.why)+'" data-inv="'+esc(r.next)+'" data-co="'+esc(r.c.id)+'" data-con="'+esc(r.c.name)+'">'+esc(r.next)+'</button>')
       + (r.gaps.length ? r.gaps.slice(0, 3).map(g => '<button class="gap" title="空き番号（キャンセルなどで抜けた番号）— 押すと入ります。使う前に その番号がもう使われていないか確かめてください" data-inv="'+esc(g)+'" data-co="'+esc(r.c.id)+'" data-con="'+esc(r.c.name)+'">空き '+esc(g.split('-').pop())+'</button>').join('')
         + (r.gaps.length > 3 ? '<span class="muted" style="font-size:10px" title="'+esc(r.gaps.join('、'))+'"> ほか '+(r.gaps.length - 3)+'</span>' : '') : '')+'</td></tr>'; }).join('')
     + '</table>' + (hidden ? '<div class="muted" style="margin-top:4px;font-size:9.5px">残 0 の契約 '+hidden+' 件は非表示</div>' : '')
@@ -7017,7 +7038,7 @@ const DvCompass = {
     let shut = null; try{ const D = await this.details(); shut = D.sale.shutCo; }catch(e){}
     const contracts = crows.filter(r => !(shut && shut.has(r[cid]))).map(r => { const o = N.map.get(r[cid]);
       const bid = pc ? r['_'+pc.col+'_value'] : null, full = pc && BN ? ((BN.map.get(bid) || {}).name || '') : '';
-      return {id:r[cid], name:o ? o.name : '', last:lsc ? jst(r[lsc.col]) : '', buyer:full, buyerShort:(BS && BS.get(bid)) || buyerShort(full)}; });
+      return {id:r[cid], name:o ? o.name : '', last:lsc ? jst(r[lsc.col]) : '', buyerId:bid || '', buyer:full, buyerShort:(BS && BS.get(bid)) || buyerShort(full)}; });
     const inv = bks.map(r => ({no:str(r.cr49f_invoice_no).trim(), co:r['_'+scCol+'_value'] || null})).filter(x => x.no);
     return this._inv = {at:Date.now(), contracts:contracts, inv:inv};
   },
@@ -7319,7 +7340,7 @@ function makeMemCompass(){
       if(etag && etag!=='*' && etag!=='W/"'+(r.v||1)+'"'){ const e = new Error('412'); e.status = 412; throw e; }
       Object.assign(r.body, body); r.v = (r.v||1) + 1;
     },
-    async invoiceIndex(){ return {at:Date.now(), contracts:opts.demo_saleco.list.map(o => ({id:o.id, name:o.name, buyer:(opts.demo_buyer.list.find(x => x.id===o.parent) || {}).name || '', last:''})),
+    async invoiceIndex(){ return {at:Date.now(), contracts:opts.demo_saleco.list.map(o => ({id:o.id, name:o.name, buyerId:o.parent || '', buyer:(opts.demo_buyer.list.find(x => x.id===o.parent) || {}).name || '', last:''})),
       inv:recs.map(r => ({no:str(r.body.cr49f_invoice_no).trim(), co:null})).filter(x => x.no)}; },
     async createDetail(body){ const id = 'DEMO-D-'+uuid().slice(0,8); recs.push({id:id, body:body, at:new Date().toISOString()}); return id; },
     async detailRows(bkId){
