@@ -1218,7 +1218,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.20', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.21', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -1927,9 +1927,13 @@ function coIdx(){
   const m = L => new Map(((L && (L.every || L.items)) || []).map(x => [String(x.id).toLowerCase(), x]));
   return (S._coIdx = {DT:DT, sale:m(DT.sale), purch:m(DT.purch)});
 }
-/* POD が SURABAYA・JAKARTA (SUB・JKT などの略も) — 赤い Ⓒ を付ける (ユーザー 2026-12-07) */
-function podIndo(p){ const n = str(p).toUpperCase().replace(/[^A-Z]/g, ''); if(!n) return false;
-  return /SURABAYA|JAKARTA|JAKRATA|JARKARTA|PRIOK/.test(n) || ['SUB', 'SURA', 'SURAB', 'JKT', 'JAK', 'JAKA'].includes(n); }
+/* インドネシアの港 — POD の 赤い Ⓒ と INTEROFFICE (IO_INDO) で 同じ 一覧 (Cowork 2026-12-08) */
+const INDO_PORT_RE = /JAKARTA|JAKRATA|JARKARTA|SURABAYA|SEMARANG|BELAWAN|MEDAN|MAKASSAR|PANJANG|PALEMBANG|BATAM|PRIOK|PONTIANAK|INDONESIA/i;
+const INDO_ABBR = ['SUB', 'SURA', 'SURAB', 'JKT', 'JAK', 'JAKA'];   /* 略は 区切った 1 語 全体が 同じ時だけ (SUBIC などと 間違えない) */
+/* POD が インドネシア — 赤い Ⓒ (ユーザー 2026-12-07)。「SUB→JKT」のような 向け地の変更も: 英字以外 (→ -> / , 空白 など) で 区切って 1 語ずつ。どれか 1 つでも インドネシアなら Ⓒ */
+function podIndo(p){ const u = str(p).toUpperCase(); if(!/[A-Z]/.test(u)) return false;
+  if(u.split(/[^A-Z]+/).some(t => t && (INDO_PORT_RE.test(t) || INDO_ABBR.includes(t)))) return true;
+  return INDO_PORT_RE.test(u.replace(/[^A-Z]/g, ''));   /* SURA BAYA のように 名前の中に 空白がある時 */ }
 function cpContracts(b){
   const o = cpCmpOf(b), d = o && o.dt, I = d && d.rows && d.rows.length ? coIdx() : null; if(!I) return null;
   const sig = b.rows.map(a => a.id+'|'+str(a.cpacker)+'|'+str(a.packer)+'|'+(a.deleted?1:0)).join(',');
@@ -9031,7 +9035,7 @@ async function ioSi(target, coId){
   return out;
 }
 /* インドネシア向け (VO 番号・COTECNA の検査) */
-const IO_INDO = /JAKARTA|SURABAYA|SEMARANG|BELAWAN|MEDAN|MAKASSAR|PANJANG|PALEMBANG|BATAM|PRIOK|PONTIANAK|INDONESIA/i;
+const IO_INDO = INDO_PORT_RE;   /* POD の Ⓒ と 同じ 一覧 (Cowork 2026-12-08) */
 /* COTECNA 自主検査: COMPASS の「検査」✓ (作業・ドレー の行) が 1 つでもあれば あり (✓ の付け忘れは 無視 — ユーザー 2026-11-30)。
    ブッキング・明細 の下のテーブルで 表示名「検査」の はい/いいえ の列を探す (読むだけ)。{hit:[購買元], tables:[], n} */
 async function ioKensa(bkId, cps, D){
