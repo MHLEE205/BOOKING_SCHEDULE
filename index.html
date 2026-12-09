@@ -1242,7 +1242,32 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.31', date:'2026-12-09', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.32', date:'2026-12-09', desc:'ブッキング承認・Packer日程配分の管理'};
+/* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
+   Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
+const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
+const NOAC_SALT = Math.random().toString(36).slice(2, 8);
+function noAutoFill(el){
+  if(!el || el._b6noac) return;
+  if(el.tagName === 'INPUT' && NOAC_SKIP.test(el.type || '')) return;
+  el._b6noac = 1;
+  el.setAttribute('autocomplete', 'off');
+  el.setAttribute('autocorrect', 'off');
+  el.setAttribute('autocapitalize', 'off');
+  el.setAttribute('spellcheck', 'false');
+  el.setAttribute('name', 'b6x-' + NOAC_SALT + '-' + Math.random().toString(36).slice(2, 8));
+}
+function noAutoFillAll(root){
+  if(!root || !root.querySelectorAll) return;
+  if(root.matches && root.matches('input,textarea')) noAutoFill(root);
+  root.querySelectorAll('input,textarea').forEach(noAutoFill);
+}
+noAutoFillAll(document);
+document.addEventListener('DOMContentLoaded', () => noAutoFillAll(document));
+new MutationObserver(ms => { for(const m of ms) for(const n of m.addedNodes) if(n.nodeType === 1) noAutoFillAll(n); })
+  .observe(document.documentElement, {childList:true, subtree:true});
+document.addEventListener('focusin', e => { const t = e.target; if(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) noAutoFill(t); }, true);
+
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
