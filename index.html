@@ -83,7 +83,14 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 #b6-alloc{position:fixed;right:0;bottom:0;z-index:900;background:var(--surface);border-left:2px solid var(--accent);box-shadow:-8px 0 24px rgba(0,0,0,.16);display:none;flex-direction:column}
 #b6-alloc.on{display:flex}
 #b6-alloc .ah{display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid var(--border);background:var(--surface2);font-size:12.5px}
-#b6-alloc .ah b{color:var(--accent);margin-right:auto}
+#b6-alloc .ah b{color:var(--accent)}
+/* 更新 = 緑の 丸い ボタン (上の ⟳ 更新 と同じ)・一番 左。読み込み中は 回る・終わると 時刻 (Cowork 2026-12-10 v3.35) */
+#b6-alloc .ah button.arf{background:#16a34a;border-color:#16a34a;color:#fff;font-weight:700;border-radius:999px;padding:0 10px;margin-left:4px;box-shadow:0 1px 4px color-mix(in srgb,#16a34a 40%,transparent)}
+#b6-alloc .ah button.arf:hover{background:#15803d;border-color:#15803d;color:#fff}
+#b6-alloc .ah button.arf i{display:inline-block;font-style:normal}
+#b6-alloc .ah button.arf.busy i{animation:b6spin 1s linear infinite}
+#b6-alloc .ah .art{color:var(--text3);font-size:10.5px;margin-right:auto;white-space:nowrap}
+@keyframes b6spin{to{transform:rotate(360deg)}}
 #b6-alloc .ah button{background:var(--surface);border:1px solid var(--border);color:var(--text2);border-radius:4px;font-size:12px;line-height:18px;padding:0 7px;cursor:pointer}
 #b6-alloc .ah button:hover{color:var(--accent);border-color:var(--accent)}
 #b6-alloc .ah .zm{color:var(--text3);font-size:11px;min-width:34px;text-align:center}
@@ -111,7 +118,7 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 #b6-alloc.min{height:auto!important}
 #b6-alloc.min iframe{flex:0 0 0;height:0;visibility:hidden;position:absolute;width:0!important}
 #b6-alloc.min .rz{display:none}
-#b6-alloc.min [data-az],#b6-alloc.min .zm,#b6-alloc.min [data-ar]{display:none}
+#b6-alloc.min [data-az],#b6-alloc.min .zm,#b6-alloc.min [data-ar],#b6-alloc.min .art{display:none}
 /* 最小化 = 小さい 丸い 札 (Cowork 2026-12-09 v3.34): 「📊 割り当て」+ □ 元に戻す・✕ 閉じる。札を 押す = 元に戻す・ドラッグ = 移動 (位置は 覚える) */
 #b6-alloc.min{width:auto!important;min-width:170px;height:32px!important;right:auto!important;bottom:auto!important;border:0!important;border-radius:16px!important;overflow:hidden;background:#1d4ed8;box-shadow:0 6px 18px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.15)!important}
 #b6-alloc.min .ah{height:32px;padding:0 5px 0 14px;gap:4px;background:#1d4ed8;border:0;color:#fff;cursor:pointer}
@@ -1251,7 +1258,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.34', date:'2026-12-09', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.35', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2351,11 +2358,30 @@ function allocBoot(zoomOnly, w0){
       + ' #content-alloc .sp>div>.card:first-child .pol-row{background:linear-gradient(90deg,var(--b6c) 3px,color-mix(in srgb,var(--b6c) 9%,var(--surface3)) 3px)}'
       + ' #content-alloc .sp>div>.card:first-child .pol-name{color:color-mix(in srgb,var(--b6c) 85%,var(--text))}'
       + ' #content-alloc #fPOD{margin-bottom:8px}'   /* POL・POD を 品目タブの上へ移したので 間を少し */
-      + ' .b6-lbl{font-size:24px;font-weight:700;line-height:1;color:color-mix(in srgb,var(--b6c) 80%,var(--text))}';
+      + ' .b6-lbl{font-size:24px;font-weight:700;line-height:1;color:color-mix(in srgb,var(--b6c) 80%,var(--text))}'
+      /* 絞り込みの 行を グループごとに 色分け (Cowork 2026-12-10 v3.35): 担当 = 人の色・POL = 青緑・POD = 橙・Packer = 緑・品目 = 紫・全/ALL = 灰。
+         選んだ = 濃い 塗り + 白字 + 太字・選ばない = 薄く。行の間に 細い線。札の 高さ 22px */
+      + ' #fSTF{--g:#64748b} #fPOL{--g:#0d9488} #fPOD{--g:#ea580c} #fPK{--g:#16a34a} #iT{--g:#7c3aed}'
+      + ' #content-alloc #fSTF,#content-alloc #fPOL,#content-alloc #fPOD,#content-alloc #fPK,#content-alloc #iT{margin:0!important;padding:3px 0;gap:4px;align-items:center;border-top:1px solid var(--border)}'
+      + ' #content-alloc #fSTF{border-top:0} #content-alloc #iT{margin-bottom:8px!important;border-bottom:1px solid var(--border);padding-bottom:4px}'
+      + ' #content-alloc .flt-label,#content-alloc #iT::before{display:inline-block;min-width:74px;font-size:11px;font-weight:800;color:color-mix(in srgb,var(--g) 85%,var(--text));white-space:nowrap}'
+      + ' #content-alloc #iT::before{content:"📦 品目";margin-right:2px}'
+      + ' #content-alloc .fchip,#content-alloc .itab{box-sizing:border-box;height:22px;line-height:20px;padding:0 9px;border-radius:11px;font-weight:600;border:1px solid color-mix(in srgb,var(--g) 40%,var(--border));background:color-mix(in srgb,var(--g) 8%,transparent);color:color-mix(in srgb,var(--g) 65%,var(--text2));opacity:.85;white-space:nowrap}'
+      + ' #content-alloc .fchip:hover,#content-alloc .itab:hover{opacity:1;border-color:var(--g);color:var(--text)}'
+      + ' #content-alloc .fchip.on,#content-alloc .itab.on{background:var(--g);border-color:var(--g);color:#fff;font-weight:800;opacity:1;box-shadow:0 1px 3px color-mix(in srgb,var(--g) 45%,transparent)}'
+      + ' #content-alloc .fchip.on i{box-shadow:0 0 0 1.5px #fff}'
+      + ' #content-alloc .itab.on span{background:#fff;border-radius:8px;padding:0 4px;margin-left:4px}'
+      + ' #content-alloc .fchip.all-chip,#content-alloc .itab[onclick*="ALL"]{--g:#6b7280!important;border-style:dashed}'
+      + ' #content-alloc .fchip.all-chip.on,#content-alloc .itab[onclick*="ALL"].on{border-style:solid}';
     d.head.appendChild(s);
   }
   allocFilterMemo(w);
+  if(!w0 && !w._b6refw){ w._b6refw = true;   /* データを 読み終わったら 更新 ボタンを 止める */
+    const f = w.AL_loadAll;
+    if(typeof f==='function') w.AL_loadAll = async function(){ try{ return await f.apply(this, arguments); }finally{ allocRefBusy(false); } };
+    else allocRefBusy(false); }
   if(!w._allocLoaded) w.switchTab('alloc');
+  else if(!w0) allocRefBusy(false);
   allocSide(d);
   allocRemainHon(w0);
   if(w0) d.title = '割り当て — B-06';
@@ -2420,18 +2446,18 @@ function allocFilterMemo(w){
       const pods=[...new Set(sf.map(s=>s._pd).filter(p=>p&&p!=='?'&&p!=='国内転売'&&p!=='国内').concat([...SF_POD]))].sort();
       const sl=window._b6stf(pol0)||[];
       let sh='';
-      if(sl.length){sh='<span class="flt-label">担当</span><div class="fchip all-chip '+(sl.some(x=>same(SF_POL,x.ps))?'':'on')+'" data-stf="">全</div>';
-        sl.forEach(x=>{sh+='<div class="fchip '+(same(SF_POL,x.ps)?'on':'')+'" data-stf="'+e(x.c)+'" title="'+e(x.ps.join(' ・ '))+'"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:'+e(x.col||'#999')+'"></i>'+e(x.n)+'</div>';});}
+      if(sl.length){sh='<span class="flt-label">👤 担当</span><div class="fchip all-chip '+(sl.some(x=>same(SF_POL,x.ps))?'':'on')+'" data-stf="">全</div>';
+        sl.forEach(x=>{sh+='<div class="fchip '+(same(SF_POL,x.ps)?'on':'')+'" data-stf="'+e(x.c)+'" style="--g:'+e(x.col||'#64748b')+'" title="'+e(x.ps.join(' ・ '))+'"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:'+e(x.col||'#999')+'"></i>'+e(x.n)+'</div>';});}
       if($('fSTF'))$('fSTF').innerHTML=sh;
-      let ph='<span class="flt-label">POL</span><div class="fchip all-chip '+(SF_POL.size===0?'on':'')+'" onclick="selPOL(&quot;ALL&quot;)">全</div>';
+      let ph='<span class="flt-label">⚓ POL</span><div class="fchip all-chip '+(SF_POL.size===0?'on':'')+'" onclick="selPOL(&quot;ALL&quot;)">全</div>';
       pols.forEach(p=>{ph+='<div class="fchip '+(SF_POL.has(p)?'on':'')+'" onclick="selPOL(&quot;'+p+'&quot;)">'+p+'</div>';});
       $('fPOL').innerHTML=ph;
-      let dh='<span class="flt-label">POD</span><div class="fchip all-chip '+(SF_POD.size===0?'on':'')+'" onclick="selPOD(&quot;ALL&quot;)">全</div>';
+      let dh='<span class="flt-label">🏁 POD</span><div class="fchip all-chip '+(SF_POD.size===0?'on':'')+'" onclick="selPOD(&quot;ALL&quot;)">全</div>';
       pods.forEach(p=>{dh+='<div class="fchip '+(SF_POD.has(p)?'on':'')+'" onclick="selPOD(&quot;'+encodeURI(p)+'&quot;)" title="'+p+'">'+p+'</div>';});
       $('fPOD').innerHTML=dh;
       const pk={};(SF_POL.size?bf.filter(b=>SF_POL.has(b._pol)):bf).forEach(b=>{const k=b._pk||'?';pk[k]=(pk[k]||0)+Math.max(b._rm||0,0);});
       const pks=Object.keys(pk).filter(k=>pk[k]>=0.5||SF_PK.has(k)).concat([...SF_PK].filter(k=>!(k in pk))).sort((a,b)=>(pk[b]||0)-(pk[a]||0));
-      let kh='<span class="flt-label">Packer</span><div class="fchip all-chip '+(SF_PK.size===0?'on':'')+'" data-pk="" title="Packer を選ぶと 購買 の表は その Packer の契約だけ">全</div>';
+      let kh='<span class="flt-label">🏭 Packer</span><div class="fchip all-chip '+(SF_PK.size===0?'on':'')+'" data-pk="" title="Packer を選ぶと 購買 の表は その Packer の契約だけ">全</div>';
       pks.forEach(k=>{kh+='<div class="fchip '+(SF_PK.has(k)?'on':'')+'" data-pk="'+e(k)+'" title="購買の残 '+Math.round(pk[k]||0)+' MT">'+e(k)+'</div>';});
       if($('fPK'))$('fPK').innerHTML=kh;
     };
@@ -2521,27 +2547,33 @@ async function allocRemainHon(w0){
   });
   console.info('割り当て 残本数: 行 '+nRow+' / 表示 '+nHit+' (購買明細 '+BD.length+'・本数あり '+rh.size+'・ブッキング明細 '+BK.length+')');
 }
+/* 割り当ての 更新 ボタン: 読み込み中 = 回る・終わったら「更新 07:41」 */
+function allocRefBusy(on){
+  const p = $('#b6-alloc'), b = p && p.querySelector('.arf'); if(!b) return;
+  b.classList.toggle('busy', on); b.disabled = false;
+  if(!on){ const t = p.querySelector('.art'), d = new Date(); if(t) t.textContent = '更新 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+}
 function allocOpen(){
   let p = $('#b6-alloc');
   if(!p){
     p = document.createElement('div'); p.id = 'b6-alloc';
     p.innerHTML = '<div class="rz" title="ドラッグで幅を変える (ダブルクリックで元に戻す)"></div>'
-      + '<div class="ah"><b>割り当て</b><button data-az="-0.1" title="小さく">−</button><span class="zm"></span><button data-az="0.1" title="大きく">＋</button>'
+      + '<div class="ah"><b>割り当て</b><button data-ar="1" class="arf" title="更新（最新のデータを 読み直す）"><i>⟳</i> 更新</button><span class="art"></span><button data-az="-0.1" title="小さく">−</button><span class="zm"></span><button data-az="0.1" title="大きく">＋</button>'
       + '<button data-apop="1" title="別のウィンドウで開く — もう 1 つの画面 (ディスプレイ 2) へ。B-06 を閉じると 一緒に閉じます">🗗</button>'
-      + '<button data-am="1" title="最小化（もう一度押すと 元の大きさ）">▁</button><button data-ad="1" title="右に戻す（固定）">⇥</button><button data-ar="1" title="読み直す">↻</button><button data-ax="1" title="閉じる">✕</button></div>'
+      + '<button data-am="1" title="最小化（もう一度押すと 元の大きさ）">▁</button><button data-ad="1" title="右に戻す（固定）">⇥</button><button data-ax="1" title="閉じる">✕</button></div>'
       + '<iframe title="割り当て"></iframe>' + ['n','s','w','e','nw','ne','sw','se'].map(d => '<div class="ae" data-ed="'+d+'" title="ドラッグで大きさを変える"></div>').join('');
     document.body.appendChild(p);
     const fr = p.querySelector('iframe');
     let tries = 0;
     const kick = () => { tries = 0; const t = setInterval(() => { if(allocBoot() || ++tries > 100) clearInterval(t); }, 200); };
     fr.addEventListener('load', kick);
-    fr.src = ALLOC_URL;
+    allocRefBusy(true); fr.src = ALLOC_URL;
     p.addEventListener('wheel', ev => { if(!ev.ctrlKey) return; ev.preventDefault(); allocZoom(ev.deltaY < 0 ? 0.05 : -0.05); }, {passive:false});
     p.querySelector('.ah').addEventListener('click', ev => {
       const b = ev.target.closest('button'); if(!b) return;
       if(b.dataset.apop) allocPopOpen();
       else if(b.dataset.az) allocZoom(+b.dataset.az);
-      else if(b.dataset.ar){ try{ fr.contentWindow.location.reload(); }catch(e){ fr.src = ALLOC_URL; } }
+      else if(b.dataset.ar){ if(b.classList.contains('busy')) return; allocRefBusy(true); try{ fr.contentWindow.location.reload(); }catch(e){ fr.src = ALLOC_URL; } }
       else if(b.dataset.ax) allocClose();
       else if(b.dataset.am) allocMin(!p.classList.contains('min'));
       else if(b.dataset.ad){ allocPref('float', '0'); allocLayout(); }
