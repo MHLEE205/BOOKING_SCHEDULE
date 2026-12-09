@@ -630,6 +630,18 @@ tr.cp-need td{background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .inv-help .gap:hover{border-style:solid;color:var(--accent);border-color:var(--accent)}
 .inv-help .imiss{color:#c2410c;font-weight:600;font-size:9.5px;margin-top:1px}
 .inv-help .dup{color:var(--danger);font-weight:700;margin-top:4px}
+/* Invoice の次の番号 (Cowork 2026-12-09 v3.30): 切らずに 全部 見せる — 窓は 内容に合わせて 画面幅 90% まで、あふれたら 品目の列だけ 折り返す (横スクロールなし)。
+   中身 (.inz) だけ zoom (Ctrl + ホイール = この窓だけ 50〜200%) — 外の箱は 拡大しないので 位置・はみ出しの 計算は そのまま */
+.inv-help.inv-next{max-width:90vw;overflow-x:hidden;overflow-y:auto;max-height:340px}
+.inv-next table{width:auto;table-layout:auto}
+.inv-next td{overflow:visible;text-overflow:clip}
+.inv-next td.it{white-space:normal;min-width:9em}
+.inv-next .iq .in{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;flex:1 1 auto}
+.inv-next .iq .rq{flex:none;white-space:nowrap}
+.inv-next .imiss{white-space:normal;overflow-wrap:anywhere}
+.inv-help.inv-next td.nx,.inv-help.inv-next td.nx *{white-space:nowrap}
+.inv-next .muted{white-space:normal;overflow-wrap:anywhere}
+.inv-next .lg{width:0;min-width:100%}   /* 凡例は 窓の幅を 広げない (表の 幅で 折り返す) */
 .cp-more{margin-top:12px;font-size:11.5px;color:var(--text2)}
 .cp-more summary{cursor:pointer}
 .cp-more table td{font-size:11.5px;padding:2px 6px}
@@ -1218,7 +1230,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.29', date:'2026-12-08', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.30', date:'2026-12-09', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -3867,18 +3879,30 @@ function invHelpHtml(X, err, val, b){
       + (r.gaps.length ? r.gaps.slice(0, 3).map(g => '<button class="gap" title="空き番号（キャンセルなどで抜けた番号）— 押すと入ります。使う前に その番号がもう使われていないか確かめてください" data-inv="'+esc(g)+'" data-co="'+esc(r.c.id)+'" data-con="'+esc(r.c.name)+'">空き '+esc(g.split('-').pop())+'</button>').join('')
         + (r.gaps.length > 3 ? '<span class="muted" style="font-size:10px" title="'+esc(r.gaps.join('、'))+'"> ほか '+(r.gaps.length - 3)+'</span>' : '') : '')+'</td></tr>'; }).join('')
     + '</table>' + (hidden ? '<div class="muted" style="margin-top:4px;font-size:9.5px">残 0 の契約 '+hidden+' 件は非表示</div>' : '')
-    + '<div class="muted" style="margin-top:5px;font-size:9px">番号を押すと入ります・薄い青 = B-06 の品目が全部ある契約・太字 = B-06 の品目・最後: C = COMPASS / B = B-06・空き = 間で抜けている番号（キャンセルなど）</div>';
+    + '<div class="muted lg" style="margin-top:5px;font-size:9px">番号を押すと入ります・薄い青 = B-06 の品目が全部ある契約・太字 = B-06 の品目・最後: C = COMPASS / B = B-06・空き = 間で抜けている番号（キャンセルなど）</div>';
   return h;
 }
 /* Invoice no. のセルを編集している間、すぐ下に出す */
 function invHelpOpen(el, td, b, pick){
   const C = S.store.compass; if(!C || !C.invoiceIndex) return;
-  const box = document.createElement('div'); box.className = 'inv-help'; document.body.appendChild(box);
+  const box = document.createElement('div'); box.className = 'inv-help inv-next'; document.body.appendChild(box);
+  const inz = document.createElement('div'); inz.className = 'inz'; box.appendChild(inz);
   let X = S.invIdx && Date.now() - S.invIdx.at < 180e3 ? S.invIdx : null, err = '';
+  /* この窓だけの 倍率 (Cowork 2026-12-09 v3.30 — v2.01 の 窓と 同じ 方式。人・PC ごとに localStorage) */
+  let z = 1; try{ z = +localStorage.getItem('b6_invz') || 1; }catch(e){}
   const place = () => { const r = td.getBoundingClientRect();
+    box.style.left = '0px';   /* 先に 左へ — 内容どおりの 幅を 測る (右端で 狭く 測らない) */
+    box.style.maxHeight = Math.max(120, Math.min(340*z, innerHeight - 16))+'px';
     box.style.left = Math.max(8, Math.min(r.left, innerWidth - box.offsetWidth - 8))+'px';
-    const below = r.bottom + 4; box.style.top = (below + box.offsetHeight > innerHeight - 8 ? Math.max(8, r.top - box.offsetHeight - 4) : below)+'px'; };
-  const draw = () => { if(!box.isConnected) return; box.innerHTML = invHelpHtml(X, err, el.value, b); place(); };
+    const below = r.bottom + 4; box.style.top = (below + box.offsetHeight > innerHeight - 8 ? Math.max(8, Math.min(r.top - box.offsetHeight - 4, innerHeight - box.offsetHeight - 8)) : below)+'px'; };
+  const setZ = v => { z = Math.round(Math.max(0.5, Math.min(2, v)) * 20) / 20; inz.style.zoom = z === 1 ? '' : z;
+    try{ localStorage.setItem('b6_invz', String(z)); }catch(e){} place(); };
+  if(z !== 1) inz.style.zoom = z;
+  /* Ctrl + ホイール = この窓だけ (表 全体の 拡大・ブラウザの 拡大は しない) */
+  box.addEventListener('wheel', ev => { if(!ev.ctrlKey) return; ev.preventDefault(); ev.stopPropagation(); setZ(z + (ev.deltaY < 0 ? 0.1 : -0.1)); }, {passive:false});
+  const key0 = ev => { if((ev.ctrlKey || ev.metaKey) && ev.key==='0' && box.isConnected && box.matches(':hover')){ ev.preventDefault(); ev.stopPropagation(); setZ(1); } };
+  document.addEventListener('keydown', key0, true);
+  const draw = () => { if(!box.isConnected) return; inz.innerHTML = invHelpHtml(X, err, el.value, b); place(); };
   /* 品目と残 (販売アイテムから契約ごとに)。読み込みは 1 回だけ・開いている箱はどれも描き直す */
   const withRemain = () => { if(!X || !C.details) return;
     if(!X.remainP) X.remainP = C.details().then(D => { const rm = new Map();
@@ -3901,7 +3925,7 @@ function invHelpOpen(el, td, b, pick){
     pick(g.dataset.inv);
     if(miss.length) toast('⚠ 販売契約 '+(g.dataset.con || '')+' に B-06 の品目 '+miss.join('・')+' がありません（契約の品目: '+it.items.join('・')+'）— 契約・品目を確かめてください', 'warn'); });
   const bw = $('#b6-board'); bw.addEventListener('scroll', place);
-  el._closeHelp = () => { box.remove(); bw.removeEventListener('scroll', place); };
+  el._closeHelp = () => { box.remove(); bw.removeEventListener('scroll', place); document.removeEventListener('keydown', key0, true); };
 }
 /* ══════════ POD のセル: COMPASS の POD 一覧を候補に出す (打つと絞り込み・選ぶとその行を置き換え — ユーザー 2026-11-19)
    今カーソルがある行の文字で探す (「JKT」の下の行「11/10まで」は 候補なし → いつもどおり)。
