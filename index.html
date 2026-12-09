@@ -83,13 +83,13 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 #b6-alloc{position:fixed;right:0;bottom:0;z-index:900;background:var(--surface);border-left:2px solid var(--accent);box-shadow:-8px 0 24px rgba(0,0,0,.16);display:none;flex-direction:column}
 #b6-alloc.on{display:flex}
 #b6-alloc .ah{display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid var(--border);background:var(--surface2);font-size:12.5px}
-#b6-alloc .ah b{color:var(--accent)}
-/* 更新 = 緑の 丸い ボタン (上の ⟳ 更新 と同じ)・一番 左。読み込み中は 回る・終わると 時刻 (Cowork 2026-12-10 v3.35) */
-#b6-alloc .ah button.arf{background:#16a34a;border-color:#16a34a;color:#fff;font-weight:700;border-radius:999px;padding:0 10px;margin-left:4px;box-shadow:0 1px 4px color-mix(in srgb,#16a34a 40%,transparent)}
+#b6-alloc .ah b{color:var(--accent);margin-right:auto}
+/* 更新 = 緑の 丸い ボタン (上の ⟳ 更新 と同じ)・右上の 窓の ボタンの 一番 前 (v3.36)。読み込み中は 回る・終わると 時刻 (Cowork 2026-12-10 v3.35) */
+#b6-alloc .ah button.arf{background:#16a34a;border-color:#16a34a;color:#fff;font-weight:700;border-radius:999px;padding:0 10px;box-shadow:0 1px 4px color-mix(in srgb,#16a34a 40%,transparent)}
 #b6-alloc .ah button.arf:hover{background:#15803d;border-color:#15803d;color:#fff}
 #b6-alloc .ah button.arf i{display:inline-block;font-style:normal}
 #b6-alloc .ah button.arf.busy i{animation:b6spin 1s linear infinite}
-#b6-alloc .ah .art{color:var(--text3);font-size:10.5px;margin-right:auto;white-space:nowrap}
+#b6-alloc .ah .art{color:var(--text3);font-size:10.5px;white-space:nowrap}
 @keyframes b6spin{to{transform:rotate(360deg)}}
 #b6-alloc .ah button{background:var(--surface);border:1px solid var(--border);color:var(--text2);border-radius:4px;font-size:12px;line-height:18px;padding:0 7px;cursor:pointer}
 #b6-alloc .ah button:hover{color:var(--accent);border-color:var(--accent)}
@@ -1258,7 +1258,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.35', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.36', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2359,20 +2359,13 @@ function allocBoot(zoomOnly, w0){
       + ' #content-alloc .sp>div>.card:first-child .pol-name{color:color-mix(in srgb,var(--b6c) 85%,var(--text))}'
       + ' #content-alloc #fPOD{margin-bottom:8px}'   /* POL・POD を 品目タブの上へ移したので 間を少し */
       + ' .b6-lbl{font-size:24px;font-weight:700;line-height:1;color:color-mix(in srgb,var(--b6c) 80%,var(--text))}'
-      /* 絞り込みの 行を グループごとに 色分け (Cowork 2026-12-10 v3.35): 担当 = 人の色・POL = 青緑・POD = 橙・Packer = 緑・品目 = 紫・全/ALL = 灰。
-         選んだ = 濃い 塗り + 白字 + 太字・選ばない = 薄く。行の間に 細い線。札の 高さ 22px */
+      /* 絞り込みの 行の 見出しを グループごとに (Cowork 2026-12-10 v3.35): 太字・アイコン・固定幅・色 (担当 = 灰・POL = 青緑・POD = 橙・Packer = 緑・品目 = 紫)。行の 間に 細い 線。
+         札 (チップ) の 形・色は CLEARANCE_COMPASS の まま (v3.36 で 戻した) */
       + ' #fSTF{--g:#64748b} #fPOL{--g:#0d9488} #fPOD{--g:#ea580c} #fPK{--g:#16a34a} #iT{--g:#7c3aed}'
-      + ' #content-alloc #fSTF,#content-alloc #fPOL,#content-alloc #fPOD,#content-alloc #fPK,#content-alloc #iT{margin:0!important;padding:3px 0;gap:4px;align-items:center;border-top:1px solid var(--border)}'
+      + ' #content-alloc #fSTF,#content-alloc #fPOL,#content-alloc #fPOD,#content-alloc #fPK,#content-alloc #iT{margin:0!important;padding:3px 0;align-items:center;border-top:1px solid var(--border)}'
       + ' #content-alloc #fSTF{border-top:0} #content-alloc #iT{margin-bottom:8px!important;border-bottom:1px solid var(--border);padding-bottom:4px}'
       + ' #content-alloc .flt-label,#content-alloc #iT::before{display:inline-block;min-width:74px;font-size:11px;font-weight:800;color:color-mix(in srgb,var(--g) 85%,var(--text));white-space:nowrap}'
-      + ' #content-alloc #iT::before{content:"📦 品目";margin-right:2px}'
-      + ' #content-alloc .fchip,#content-alloc .itab{box-sizing:border-box;height:22px;line-height:20px;padding:0 9px;border-radius:11px;font-weight:600;border:1px solid color-mix(in srgb,var(--g) 40%,var(--border));background:color-mix(in srgb,var(--g) 8%,transparent);color:color-mix(in srgb,var(--g) 65%,var(--text2));opacity:.85;white-space:nowrap}'
-      + ' #content-alloc .fchip:hover,#content-alloc .itab:hover{opacity:1;border-color:var(--g);color:var(--text)}'
-      + ' #content-alloc .fchip.on,#content-alloc .itab.on{background:var(--g);border-color:var(--g);color:#fff;font-weight:800;opacity:1;box-shadow:0 1px 3px color-mix(in srgb,var(--g) 45%,transparent)}'
-      + ' #content-alloc .fchip.on i{box-shadow:0 0 0 1.5px #fff}'
-      + ' #content-alloc .itab.on span{background:#fff;border-radius:8px;padding:0 4px;margin-left:4px}'
-      + ' #content-alloc .fchip.all-chip,#content-alloc .itab[onclick*="ALL"]{--g:#6b7280!important;border-style:dashed}'
-      + ' #content-alloc .fchip.all-chip.on,#content-alloc .itab[onclick*="ALL"].on{border-style:solid}';
+      + ' #content-alloc #iT::before{content:"📦 品目";margin-right:2px}';
     d.head.appendChild(s);
   }
   allocFilterMemo(w);
@@ -2447,7 +2440,7 @@ function allocFilterMemo(w){
       const sl=window._b6stf(pol0)||[];
       let sh='';
       if(sl.length){sh='<span class="flt-label">👤 担当</span><div class="fchip all-chip '+(sl.some(x=>same(SF_POL,x.ps))?'':'on')+'" data-stf="">全</div>';
-        sl.forEach(x=>{sh+='<div class="fchip '+(same(SF_POL,x.ps)?'on':'')+'" data-stf="'+e(x.c)+'" style="--g:'+e(x.col||'#64748b')+'" title="'+e(x.ps.join(' ・ '))+'"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:'+e(x.col||'#999')+'"></i>'+e(x.n)+'</div>';});}
+        sl.forEach(x=>{sh+='<div class="fchip '+(same(SF_POL,x.ps)?'on':'')+'" data-stf="'+e(x.c)+'" title="'+e(x.ps.join(' ・ '))+'"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:'+e(x.col||'#999')+'"></i>'+e(x.n)+'</div>';});}
       if($('fSTF'))$('fSTF').innerHTML=sh;
       let ph='<span class="flt-label">⚓ POL</span><div class="fchip all-chip '+(SF_POL.size===0?'on':'')+'" onclick="selPOL(&quot;ALL&quot;)">全</div>';
       pols.forEach(p=>{ph+='<div class="fchip '+(SF_POL.has(p)?'on':'')+'" onclick="selPOL(&quot;'+p+'&quot;)">'+p+'</div>';});
@@ -2558,7 +2551,7 @@ function allocOpen(){
   if(!p){
     p = document.createElement('div'); p.id = 'b6-alloc';
     p.innerHTML = '<div class="rz" title="ドラッグで幅を変える (ダブルクリックで元に戻す)"></div>'
-      + '<div class="ah"><b>割り当て</b><button data-ar="1" class="arf" title="更新（最新のデータを 読み直す）"><i>⟳</i> 更新</button><span class="art"></span><button data-az="-0.1" title="小さく">−</button><span class="zm"></span><button data-az="0.1" title="大きく">＋</button>'
+      + '<div class="ah"><b>割り当て</b><span class="art"></span><button data-ar="1" class="arf" title="更新（最新のデータを 読み直す）"><i>⟳</i> 更新</button><button data-az="-0.1" title="小さく">−</button><span class="zm"></span><button data-az="0.1" title="大きく">＋</button>'
       + '<button data-apop="1" title="別のウィンドウで開く — もう 1 つの画面 (ディスプレイ 2) へ。B-06 を閉じると 一緒に閉じます">🗗</button>'
       + '<button data-am="1" title="最小化（もう一度押すと 元の大きさ）">▁</button><button data-ad="1" title="右に戻す（固定）">⇥</button><button data-ax="1" title="閉じる">✕</button></div>'
       + '<iframe title="割り当て"></iframe>' + ['n','s','w','e','nw','ne','sw','se'].map(d => '<div class="ae" data-ed="'+d+'" title="ドラッグで大きさを変える"></div>').join('');
