@@ -1,5 +1,5 @@
 ﻿// =====================================================================
-//  B-06 PCウィジェット  v2.0  (2026-12-08) — インストール・アンインストール (exe が 自分で)
+//  B-06 PCウィジェット  v2.1  (2026-12-10) — インストール・アンインストール (exe が 自分で)
 //  ✦ Powered by LEENAI Automation System
 //  管理者権限は いらない (HKCU と 自分の タスクだけ)。
 //  レジストリは .NET の Registry API、タスク スケジューラは COM (Schedule.Service) を 直接 使う — ほかの プログラムは 起動しない
@@ -183,7 +183,7 @@ namespace Leenai.B06Widget
                         + "右下に B-06 アイコンが いつも 出ます (灰色 = 未接続・押すと B-06 が 開く)。\n"
                         + "起動: " + how + "\n\n"
                         + "初めての時 Edge が「開きますか?」と聞いたら「常に許可」に チェックして「開く」。\n"
-                        + "削除: B06Widget.exe --uninstall", CAP, MessageBoxButton.OK, MessageBoxImage.Information);
+                        + "削除: アイコンを右クリック →「アンインストール」", CAP, MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -192,9 +192,9 @@ namespace Leenai.B06Widget
             }
         }
 
-        public static void Uninstall()
+        public static void Uninstall(bool ask = true)
         {
-            if (MessageBox.Show("B-06 PCウィジェット を 削除しますか？", CAP, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (ask && MessageBox.Show("B-06 ウィジェットを削除しますか？", CAP, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             try
             {
                 Core.Log("uninstall: from " + Self);

@@ -1,5 +1,5 @@
 ﻿// =====================================================================
-//  B-06 PCウィジェット  v2.0  (2026-12-08) — 共通: 設定・ログ・B-06 の窓・開く/たたむ
+//  B-06 PCウィジェット  v2.1  (2026-12-10) — 共通: 設定・ログ・B-06 の窓・開く/たたむ
 //  ✦ Powered by LEENAI Automation System
 //  ※ B-06 の <title> (LEENAI B-06 …) で 窓を探す — B-06 側の title を変えないこと
 //  ※ ほかの プログラム (スクリプト の 実行環境・コマンド の 窓) は 一切 起動しない。起動するのは Edge / Chrome / 既定のブラウザ と 自分 (B06Widget.exe) だけ
@@ -17,7 +17,7 @@ namespace Leenai.B06Widget
 {
     static class Core
     {
-        public const string VER = "2.0";
+        public const string VER = "2.1";
         public const string TITLE = "LEENAI B-06";
         public const string URL = "https://mhlee205.github.io/BOOKING_SCHEDULE/?b6app=1";   // b6app=1 → B-06 が「専用の窓」と分かる
         public const string URLT = "mhlee205.github.io/BOOKING_SCHEDULE";                   // --app 窓の title (Edge は URL を 出す)

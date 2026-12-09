@@ -1,8 +1,8 @@
 ﻿// =====================================================================
-//  B-06 PCウィジェット  v2.0  (2026-12-08) — 常駐の アイコン (WPF)
+//  B-06 PCウィジェット  v2.1  (2026-12-10) — 常駐の アイコン (WPF)
 //  ✦ Powered by LEENAI Automation System
 //  60×60・いつも 一番上・タスクバーに 出ない・3 段階の 色 (2 秒ごと)・ドラッグで 移動 (位置を 覚える)・
-//  仮想デスクトップに ついて行く (0.5 秒ごと)・右クリック「開く / たたむ」「バージョン v2.0」「終了」。自動 更新は なし
+//  仮想デスクトップに ついて行く (0.5 秒ごと)・右クリック「開く / たたむ」「バージョン v2.1」「アンインストール」「終了」。自動 更新は なし
 // =====================================================================
 using System;
 using System.Collections.Generic;
@@ -72,9 +72,11 @@ namespace Leenai.B06Widget
             var miAct = new MenuItem { Header = "開く / たたむ" };
             miAct.Click += (s, e) => SafeAct();
             var miVer = new MenuItem { Header = "バージョン v" + Core.VER, IsEnabled = false };
+            var miUn = new MenuItem { Header = "アンインストール" };
+            miUn.Click += (s, e) => AskUninstall();
             var miQuit = new MenuItem { Header = "終了" };
             miQuit.Click += (s, e) => win.Close();
-            cm.Items.Add(miAct); cm.Items.Add(new Separator()); cm.Items.Add(miVer); cm.Items.Add(new Separator()); cm.Items.Add(miQuit);
+            cm.Items.Add(miAct); cm.Items.Add(new Separator()); cm.Items.Add(miVer); cm.Items.Add(new Separator()); cm.Items.Add(miUn); cm.Items.Add(miQuit);
             win.ContextMenu = cm;
 
             // 位置: 覚えた所、なければ 右下 (作業領域 = タスクバーの上。WPF は DPI を考えた 論理 px)
@@ -228,6 +230,25 @@ namespace Leenai.B06Widget
             var g = Native.DesktopOf(new WindowInteropHelper(pw).Handle);
             pw.Close();
             return g;
+        }
+
+        // 右クリック「アンインストール」(v2.1): 確かめて → 別の プロセスで --uninstall と 同じ 処理 (常駐 = 自分は その中で 止められる)
+        void AskUninstall()
+        {
+            if (MessageBox.Show("B-06 ウィジェットを削除しますか？", "B-06 PCウィジェット", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            try
+            {
+                var si = new System.Diagnostics.ProcessStartInfo(Setup.Self, "--uninstall --yes");
+                si.UseShellExecute = false;
+                si.WorkingDirectory = System.IO.Path.GetTempPath();
+                System.Diagnostics.Process.Start(si);
+                Core.Log("menu: uninstall");
+            }
+            catch (Exception ex)
+            {
+                Core.Log("menu: uninstall 失敗 " + ex.Message);
+                MessageBox.Show("削除 失敗: " + ex.Message, "B-06 PCウィジェット", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
     }
 }

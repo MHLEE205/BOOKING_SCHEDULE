@@ -1,12 +1,13 @@
 ﻿// =====================================================================
-//  B-06 PCウィジェット  v2.0  (2026-12-08) — B06Widget.exe (入口)
+//  B-06 PCウィジェット  v2.1  (2026-12-10) — B06Widget.exe (入口)
 //  ✦ Powered by LEENAI Automation System
+//   v2.1: 右クリックに「アンインストール」(確かめて → --uninstall --yes)
 //   v2.0: v1.9 (widget/ の スクリプト版) と 同じ 動きを 1 つの exe で。スクリプトの 実行環境・コマンドの 窓は 一切 使わない
 //         (v1.x は 起動の しかたが セキュリティ製品 (EDR) に 検知された — 2026-12-08)。自動 更新は なし
 //
 //  引数:
 //   --install                  … 自分を %LOCALAPPDATA%\LEENAI\B06Widget2\ に コピー → プロトコル leenai-b06 → ログオン時の 常駐 → 常駐 開始
-//   --uninstall                … 常駐 終了・タスク/Run・プロトコル・フォルダを 削除
+//   --uninstall [--yes]        … (--yes = 右クリック「アンインストール」で もう 確かめた) 常駐 終了・タスク/Run・プロトコル・フォルダを 削除
 //   (なし = ダブルクリック)     … 未インストール →「インストールしますか？」/ インストール先の exe → 常駐 / ほかの exe → 入れ直すか 聞く
 //   leenai-b06:resident        … 常駐だけ (ログオン時・インストールの後)
 //   leenai-b06:fold:<トークン> … B-06 から: その印の 窓 1 つを たたむ (常駐が 動いていれば たたむだけで 終わる)
@@ -31,7 +32,7 @@ namespace Leenai.B06Widget
             {
                 if (a0 == "--cleanup") { Setup.Cleanup(args.Length > 1 ? args[1] : "", args.Length > 2 ? args[2] : ""); return 0; }
                 if (a0 == "--install") { Setup.Install(false); return 0; }
-                if (a0 == "--uninstall") { Setup.Uninstall(); return 0; }
+                if (a0 == "--uninstall") { Setup.Uninstall(!(args.Length > 1 && args[1] == "--yes")); return 0; }
 
                 if (a0.StartsWith("leenai-b06:", StringComparison.OrdinalIgnoreCase)) return Resident(a0);
 

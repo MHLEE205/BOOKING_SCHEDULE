@@ -25,5 +25,5 @@ sample/
 node_modules/
 *.log
 
-# PCウィジェット v2.0 exe (시험 기간에는 GitHub 에 올리지 않음)
+# PCウィジェット exe 빌드 출력 (배포용 사본은 widget2/B06Widget.exe 만 커밋)
 widget2/bin/

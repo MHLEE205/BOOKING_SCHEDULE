@@ -1,5 +1,5 @@
 @echo off
-rem  B-06 PC widget v2.0 build - Windows built-in csc.exe (.NET Framework 4.8) only. Output: bin\B06Widget.exe (not committed)
+rem  B-06 PC widget v2.1 build - Windows built-in csc.exe (.NET Framework 4.8) only. Output: bin\B06Widget.exe (not committed)
 rem  Powered by LEENAI Automation System
 rem  Do NOT run the built exe in tests (EDR risk) - compile and static checks only.
 setlocal

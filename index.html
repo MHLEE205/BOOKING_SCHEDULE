@@ -1258,7 +1258,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.36', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.37', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -5681,6 +5681,7 @@ function wdgPaint(){
 }
 /* 方式: PCウィジェット (widget/ の小さなプログラム・要インストール — Edge を たたむ) か ブラウザ ウィジェット (PiP)。PC ごとに 覚える (Cowork 2026-12-07) */
 const WDG_PG = 'https://mhlee205.github.io/BOOKING_SCHEDULE/widget/';
+const WDG2_EXE = 'https://mhlee205.github.io/BOOKING_SCHEDULE/widget2/B06Widget.exe';   /* exe ウィジェット v2.x (INFO 3. から ダウンロード — Cowork 2026-12-10) */
 /* PCウィジェット 一時停止 (Cowork 2026-12-08): EDR が「WSCRIPT LAUNCHING POWERSHELL」で 検知 → セキュリティ確認まで 使わない。
    false の間: PC の 選択肢・インストール案内・install.cmd・案内の帯 を 出さない / 保存が 'pc' でも ブラウザ ウィジェット (PiP) 扱い /
    leenai-b06: は どこからも 呼ばない。確認後 true に 戻す (ここ 1 か所) */
@@ -11093,20 +11094,38 @@ async function openInfo(){
   const man = '<div id="info-man">読込中…</div>'
     + '<div style="margin-top:8px;font-size:12px">'
     + '<label class="b6-btn sm" style="cursor:pointer">⬆ 追加<input type="file" id="info-up" accept=".pdf,.html,.htm,.docx,.xlsx,.pptx" multiple style="display:none"></label></div>';
-  const wm = wdgMode();
-  const rd = (v, l, d) => '<label style="display:block;margin:3px 0;cursor:pointer"><input type="radio" name="info-wdg" value="'+v+'"'+(wm===v ? ' checked' : '')+'> <b>'+l+'</b> <span class="muted" style="font-size:11.5px">'+d+'</span></label>';
-  const wg = !wdgPcOn()
-    ? '<div style="font-size:13px">ウィジェットは 一時停止中です</div>'
-      + '<div class="muted" style="font-size:11.5px;margin-top:4px">インストール済みの方は 削除: <a href="'+WDG_PG+'uninstall.cmd" download style="color:var(--accent)">uninstall.cmd</a></div>'
-    : !WDG_PC_ENABLED
-    ? '<div style="font-size:13px">PCウィジェット v2.0 試験中（この PC だけ・解除は URL に ?wdgtrial=0）</div>'
-      + rd('pc', 'PCウィジェット', 'B06Widget.exe — デスクトップ右下の アイコン')
-      + rd('pip', 'ブラウザ ウィジェット', 'ページの 右下の B-06 アイコン → 小さな窓')
-    : '<div style="font-size:13px">この PC で 使う ウィジェット（PC ごとに 覚えます）</div>'
-    + rd('pc', 'PCウィジェット', '要インストール — デスクトップ右下の アイコン。B-06 の ページ内アイコンは 出しません')
-    + rd('pip', 'ブラウザ ウィジェット', 'ページの 右下の B-06 アイコン → 小さな窓')
-    + '<div class="muted" style="font-size:11.5px;margin-top:4px">PCウィジェットの インストール: <a href="#" id="info-wg" style="color:var(--accent)">インストール手順</a>・<a href="'+WDG_PG+'README.md" target="_blank" style="color:var(--accent)">説明</a></div>';
-  const md = modal('ℹ INFO', sec(1, '📦 自動バックアップ', bk) + sec(2, '📘 操作マニュアル', man) + sec(3, '🖥 ウィジェットの方式', wg), null, true);
+  /* 3. 🖥 B-06 ウィジェット (Cowork 2026-12-10 v3.37): exe (v2.x) を 誰でも ダウンロード・インストール。手順は 小さな 模式図 (実際の 画面・データは 使わない) */
+  const sv = (h, body) => '<svg viewBox="0 0 150 '+h+'" width="150" height="'+h+'" style="flex:none;display:block" font-family="sans-serif">'+body+'</svg>';
+  const stp = (n, t, g) => '<div style="display:flex;gap:10px;align-items:center;border:1px solid var(--border);border-radius:8px;padding:6px 8px;margin:5px 0;background:var(--surface2)">'
+    + g + '<div style="font-size:12.5px;line-height:1.55"><b style="color:var(--accent)">'+n+'</b> '+t+'</div></div>';
+  const g1 = sv(64, '<rect x="1" y="1" width="148" height="62" rx="6" fill="#fff" stroke="#c9cdd4"/><text x="8" y="15" font-size="8" fill="#555">ダウンロード</text>'
+    + '<rect x="8" y="21" width="134" height="34" rx="4" fill="#f3f4f6"/><rect x="13" y="26" width="10" height="12" rx="1.5" fill="#2563eb"/><text x="28" y="34" font-size="8" fill="#111">B06Widget.exe</text>'
+    + '<text x="28" y="48" font-size="7.5" fill="#2563eb" text-decoration="underline">ファイルを開く</text><text x="126" y="36" font-size="11" fill="#555">…</text>');
+  const g2 = sv(64, '<rect x="1" y="1" width="148" height="62" rx="4" fill="#0b5cad"/><text x="9" y="18" font-size="9" font-weight="700" fill="#fff">PC が保護されました</text>'
+    + '<text x="9" y="34" font-size="7.5" fill="#fff" text-decoration="underline">詳細情報</text><rect x="92" y="42" width="48" height="15" fill="none" stroke="#fff"/><text x="116" y="53" font-size="8" fill="#fff" text-anchor="middle">実行</text>');
+  const g3 = sv(64, '<rect x="1" y="1" width="148" height="62" rx="4" fill="#fff" stroke="#c9cdd4"/><text x="8" y="18" font-size="8" fill="#111">インストールしますか？</text>'
+    + '<rect x="38" y="28" width="34" height="14" rx="2" fill="#2563eb"/><text x="55" y="38" font-size="8" fill="#fff" text-anchor="middle">はい</text>'
+    + '<path d="M80 35 h28" stroke="#888" stroke-width="1.2" marker-end="url(#b6ar)"/><defs><marker id="b6ar" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6z" fill="#888"/></marker></defs>'
+    + '<rect x="114" y="24" width="26" height="26" rx="6" fill="#9ca3af"/><text x="127" y="40" font-size="7" font-weight="700" fill="#fff" text-anchor="middle">B-06</text>');
+  const ic = (x, c, l) => '<rect x="'+x+'" y="6" width="30" height="30" rx="7" fill="'+c+'"/><text x="'+(x+15)+'" y="24" font-size="7.5" font-weight="700" fill="#fff" text-anchor="middle">B-06</text><text x="'+(x+15)+'" y="50" font-size="7.5" fill="currentColor" text-anchor="middle">'+l+'</text>';
+  const g4 = sv(58, ic(4, '#9ca3af', '未接続') + ic(60, '#60a5fa', '表示中') + ic(116, '#1d4ed8', 'たたむ'));
+  let wg = '<div style="font-size:13px">右下に いつも出る B-06 アイコン。押すと B-06 を開く・たたむ。</div>'
+    + '<div style="margin:8px 0"><a class="b6-btn" href="'+WDG2_EXE+'" download="B06Widget.exe" style="display:inline-block;text-decoration:none;background:#16a34a;border-color:#16a34a;color:#fff;font-weight:700;border-radius:999px;padding:4px 14px">⬇ ダウンロード（B06Widget.exe）</a></div>'
+    + '<div style="font-size:12px;font-weight:700;margin-top:6px">インストール</div>'
+    + stp('①', 'ダウンロード一覧で「ファイルを開く」<br><span class="muted" style="font-size:11.5px">（「一般的にダウンロードされていません」→「…」→「保存」→「保存」）</span>', g1)
+    + stp('②', '青い画面「PC が保護されました」→「詳細情報」→「実行」<span class="muted" style="font-size:11.5px">（初回のみ）</span>', g2)
+    + stp('③', '「インストールしますか？」→「はい」→ 右下に 灰色の B-06 アイコン', g3)
+    + stp('④', 'これからは アイコンで B-06 を開く<br><span class="muted" style="font-size:11.5px">灰色＝未接続・薄い青＝表示中・濃い青＝たたんでいる</span>', g4)
+    + '<div style="font-size:12.5px;margin-top:8px;line-height:1.7">削除: アイコンを右クリック →「アンインストール」<br>更新: 新しい版を ダウンロードして もう一度 実行</div>'
+    + '<div class="muted" style="font-size:11px;margin-top:6px">古い版（PowerShell）が 入っている方は 先に 削除: <a href="'+WDG_PG+'uninstall.cmd" download style="color:var(--accent)">uninstall.cmd</a></div>';
+  if(wdgPcOn()){   /* 試験 PC (?wdgtrial=1) だけ: B-06 から 呼ぶ 方式の 選択 (前と同じ) */
+    const wm = wdgMode();
+    const rd = (v, l, d) => '<label style="display:block;margin:3px 0;cursor:pointer"><input type="radio" name="info-wdg" value="'+v+'"'+(wm===v ? ' checked' : '')+'> <b>'+l+'</b> <span class="muted" style="font-size:11.5px">'+d+'</span></label>';
+    wg += '<div style="margin-top:8px;border-top:1px dashed var(--border);padding-top:6px;font-size:12px">この PC の 方式</div>'
+      + rd('pc', 'PCウィジェット', 'B06Widget.exe — デスクトップ右下の アイコン') + rd('pip', 'ブラウザ ウィジェット', 'ページの 右下の B-06 アイコン → 小さな窓');
+  }
+  wg += '<div class="muted" style="font-size:10.5px;margin-top:8px;text-align:right">✦ Powered by LEENAI Automation System</div>';
+  const md = modal('ℹ INFO', sec(1, '📦 自動バックアップ', bk) + sec(2, '📘 操作マニュアル', man) + sec(3, '🖥 B-06 ウィジェット', wg), null, true);
   const box = md.el;
   const iwg = box.querySelector('#info-wg'); if(iwg) iwg.addEventListener('click', ev => { ev.preventDefault(); wdgGuide(true); });
   box.querySelectorAll('input[name="info-wdg"]').forEach(r => r.addEventListener('change', () => {
