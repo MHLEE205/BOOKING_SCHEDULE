@@ -109,10 +109,17 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 #b6-alloc .ae[data-ed=se]{right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 50%,var(--accent) 50%);opacity:.6}
 /* 最小化: 見出しだけ残す (閉じないので 中身は そのまま) */
 #b6-alloc.min{height:auto!important}
-#b6-alloc.min:not(.fl){top:auto!important}
-#b6-alloc.min iframe{flex:0 0 0;height:0;visibility:hidden}
+#b6-alloc.min iframe{flex:0 0 0;height:0;visibility:hidden;position:absolute;width:0!important}
 #b6-alloc.min .rz{display:none}
 #b6-alloc.min [data-az],#b6-alloc.min .zm,#b6-alloc.min [data-ar]{display:none}
+/* 最小化 = 小さい 丸い 札 (Cowork 2026-12-09 v3.34): 「📊 割り当て」+ □ 元に戻す・✕ 閉じる。札を 押す = 元に戻す・ドラッグ = 移動 (位置は 覚える) */
+#b6-alloc.min{width:auto!important;min-width:170px;height:32px!important;right:auto!important;bottom:auto!important;border:0!important;border-radius:16px!important;overflow:hidden;background:#1d4ed8;box-shadow:0 6px 18px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.15)!important}
+#b6-alloc.min .ah{height:32px;padding:0 5px 0 14px;gap:4px;background:#1d4ed8;border:0;color:#fff;cursor:pointer}
+#b6-alloc.min .ah:hover{background:#2557e6}
+#b6-alloc.min .ah b{color:#fff;margin-right:auto;padding-right:8px;white-space:nowrap;font-size:13px}
+#b6-alloc.min .ah button{width:22px;height:22px;padding:0;border:0;border-radius:11px;background:rgba(255,255,255,.2);color:#fff;line-height:22px;font-size:12px;text-align:center}
+#b6-alloc.min .ah button:hover{background:rgba(255,255,255,.4);color:#fff}
+#b6-alloc.min [data-apop],#b6-alloc.min [data-ad],#b6-alloc.min .ae{display:none!important}
 #b6-alloc [data-ad]{display:none}
 #b6-alloc.fl [data-ad]{display:inline-block}
 /* セル書式 (右クリック) — 色は明暗どちらのテーマでも読める濃さ */
@@ -1244,7 +1251,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.33', date:'2026-12-09', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.34', date:'2026-12-09', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2272,12 +2279,23 @@ function allocSaveRect(p){ const b = p.getBoundingClientRect(); let h = Math.rou
 function allocMin(on){
   const p = $('#b6-alloc'); if(!p) return;
   p.classList.toggle('min', on);
-  const bt = p.querySelector('[data-am]'); if(bt){ bt.textContent = on ? '▢' : '▁'; bt.title = on ? '元の大きさに戻す' : '最小化（もう一度押すと 元の大きさ）'; }
-  if(!on) allocLayout();
+  const bt = p.querySelector('[data-am]'); if(bt){ bt.textContent = on ? '□' : '▁'; bt.title = on ? '元に戻す' : '最小化（もう一度押すと 元の大きさ）'; }
+  const hd = p.querySelector('.ah b'); if(hd) hd.textContent = on ? '📊 割り当て' : '割り当て';
+  p.querySelector('.ah').title = on ? 'クリック = 元に戻す・ドラッグ = 移動' : '';
+  allocLayout();
   allocLinkPlace();
+}
+/* 最小化の 札の 位置 (人ごとに 記憶)。初めは 右下 (トーストに かからないよう 少し上) */
+function allocMinPlace(p){
+  p.style.width = ''; p.style.height = '';
+  let r = null; try{ r = JSON.parse(allocPref('minpos') || 'null'); }catch(e){}
+  const w = p.offsetWidth || 180, h = p.offsetHeight || 32;
+  if(!r || !(r.x >= 0)) r = {x:innerWidth - w - 24, y:innerHeight - h - 84};
+  p.style.left = Math.round(Math.min(Math.max(r.x, 0), innerWidth - w))+'px'; p.style.top = Math.round(Math.min(Math.max(r.y, 0), innerHeight - h))+'px';
 }
 function allocLayout(){
   const p = $('#b6-alloc'); if(!p) return;
+  if(p.classList.contains('min')){ allocMinPlace(p); return; }
   const fl = allocPref('float')==='1'; p.classList.toggle('fl', fl);
   if(fl){ allocApplyRect(p, allocFloatRect()); return; }
   p.style.left = ''; p.style.height = '';
@@ -2530,16 +2548,24 @@ function allocOpen(){
     });
     /* 見出しをドラッグ → 自由に移動 (右に固定の時は その場で浮かぶ窓に)。ダブルクリック = 浮かぶ ⇔ 右に固定 */
     const ah = p.querySelector('.ah');
-    const drag = (el, ev, mv) => {
+    const drag = (el, ev, mv, end) => {
       ev.preventDefault(); el.setPointerCapture(ev.pointerId); p.classList.add('drag');
       const move = e => mv(e), up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
-        p.classList.remove('drag'); if(p.classList.contains('fl')) allocSaveRect(p); };
+        p.classList.remove('drag'); if(end) end(); else if(p.classList.contains('fl')) allocSaveRect(p); };
       el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     };
     const toFloat = () => { if(p.classList.contains('fl')) return; const b = p.getBoundingClientRect();
       allocPref('float', '1'); p.classList.add('fl'); allocApplyRect(p, {x:b.left, y:b.top, w:b.width, h:b.height}); };
     ah.addEventListener('pointerdown', ev => {
       if(ev.button!==0 || ev.target.closest('button')) return;
+      if(p.classList.contains('min')){   /* 札: 押す = 元に戻す・ドラッグ = 移動 */
+        const sx = ev.clientX, sy = ev.clientY, b0 = p.getBoundingClientRect(); let mv = false;
+        drag(ah, ev, e => { if(!mv && Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) < 4) return; mv = true;
+          p.style.left = Math.round(Math.min(Math.max(b0.left + e.clientX - sx, 0), innerWidth - b0.width))+'px';
+          p.style.top = Math.round(Math.min(Math.max(b0.top + e.clientY - sy, 0), innerHeight - b0.height))+'px'; },
+          () => { if(mv) allocPref('minpos', JSON.stringify({x:parseInt(p.style.left), y:parseInt(p.style.top)})); else allocMin(false); });
+        return;
+      }
       const sx = ev.clientX, sy = ev.clientY; let b0 = null;
       drag(ah, ev, e => {
         if(!b0){ if(Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) < 4) return; toFloat(); b0 = p.getBoundingClientRect(); }
@@ -2547,7 +2573,7 @@ function allocOpen(){
         p.style.left = Math.round(x)+'px'; p.style.top = Math.round(y)+'px';
       });
     });
-    ah.addEventListener('dblclick', ev => { if(ev.target.closest('button')) return; allocPref('float', p.classList.contains('fl') ? '0' : '1'); allocLayout(); });
+    ah.addEventListener('dblclick', ev => { if(ev.target.closest('button') || p.classList.contains('min')) return; allocPref('float', p.classList.contains('fl') ? '0' : '1'); allocLayout(); });
     /* 浮かぶ窓: 上下左右の端・4 つの角で 大きさ */
     p.querySelectorAll('.ae').forEach(el => el.addEventListener('pointerdown', ev => {
       if(ev.button!==0) return;
