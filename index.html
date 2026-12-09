@@ -630,6 +630,18 @@ tr.cp-need td{background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .inv-help .gap:hover{border-style:solid;color:var(--accent);border-color:var(--accent)}
 .inv-help .imiss{color:#c2410c;font-weight:600;font-size:9.5px;margin-top:1px}
 .inv-help .dup{color:var(--danger);font-weight:700;margin-top:4px}
+/* INTEROFFICE その他連絡事項の 書式 (Cowork 2026-12-09 v3.31) — 入力欄は 紙と 同じ 白地・黒字・太字 */
+.io-nbar{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin-bottom:3px}
+.io-nbar button{min-width:24px;height:22px;padding:0 5px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);font:inherit;font-size:11.5px;cursor:pointer;line-height:1}
+.io-nbar button:hover{border-color:var(--accent)}
+.io-nbar button.sw{min-width:18px;width:18px;padding:0}
+.io-nbar button.sw.no{color:#888;font-size:11px}
+.io-nbar button.sw.fg{background:#fff;font-weight:700}
+.io-nbar .sep{width:1px;height:16px;background:var(--border);margin:0 3px}
+.io-nbar .lb{font-size:10.5px;color:var(--text3);margin-right:1px}
+.io-note{min-height:58px;max-height:180px;overflow:auto;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:#fff;color:#000;font-weight:700;font-size:13px;line-height:1.45;white-space:pre-wrap;outline:none}
+.io-note:focus{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent)}
+.io-tanka{font-size:11px;color:#c2410c;margin-top:3px}
 /* Invoice の次の番号 (Cowork 2026-12-09 v3.30): 切らずに 全部 見せる — 窓は 内容に合わせて 画面幅 90% まで、あふれたら 品目の列だけ 折り返す (横スクロールなし)。
    中身 (.inz) だけ zoom (Ctrl + ホイール = この窓だけ 50〜200%) — 外の箱は 拡大しないので 位置・はみ出しの 計算は そのまま */
 .inv-help.inv-next{max-width:90vw;overflow-x:hidden;overflow-y:auto;max-height:340px}
@@ -1230,7 +1242,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.30', date:'2026-12-09', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.31', date:'2026-12-09', desc:'ブッキング承認・Packer日程配分の管理'};
 const CFG = {
   DV_URL: 'https://orgde512c6f.crm7.dynamics.com',
   API:    '/api/data/v9.2/',
@@ -2015,7 +2027,7 @@ function cpContracts(b){
     const inc = Array.from(new Set([].concat.apply([], rs.map(r => { const ci = r.ci || [], mine = ci.filter(c => pkA && cpNorm(c.plant)===pkA);
       const v = (mine.length ? mine : ci).map(c => c.inc).filter(Boolean); if(v.length) return v;
       const x = r.p && I.purch.get(String(r.p).toLowerCase()); return x ? [str(x.inc).trim()] : []; })).filter(Boolean)));
-    purch.set(k, {txt:txt, bad:bad, inc:inc, tip:'COMPASS の購買契約'+(inc.length ? '（渡し条件: '+inc.join('・')+'）' : '')+(cT != null ? ' — COMPASS '+cT+' 本 / B-06 '+bT+' 本'+(bad ? '（違います）' : '') : '')}); });
+    purch.set(k, {txt:txt, cos:cs.map(([c]) => c), bad:bad, inc:inc, tip:'COMPASS の購買契約'+(inc.length ? '（渡し条件: '+inc.join('・')+'）' : '')+(cT != null ? ' — COMPASS '+cT+' 本 / B-06 '+bT+' 本'+(bad ? '（違います）' : '') : '')}); });
   const v = {sale:sale, purch:purch};
   b._co = {d:d, I:I, sig:sig, v:v};
   return v;
@@ -9046,7 +9058,7 @@ const IO_FIELDS = [
   ['otsu', '乙仲'], ['cntr', 'CONTAINERS']];
 /* 変更の時の 黄色の印 (ユーザー 2026-11-30): 前回 B-06 で印刷した内容 (hist/io/<bookkey>.json) と違う所に 自動で印・手でも付け外し */
 const IO_HL_KEYS = ['bkgno', 'inv', 'imp', 'cn', 'dep', 'des', 'carrier', 'vessel', 'cyopen', 'cycut', 'etd', 'eta', 'otsu', 'cntr', 'lc', 'agent', 'vo', 'cot', 'pk', 'note'];
-const ioCmpV = (V, k) => k==='imp' ? str(V.imp).trim()+'|'+str(V.impF).trim() : k==='pk' ? JSON.stringify((V.pk || []).map(x => [x.g, x.p, x.n, str(x.d), str(x.m), !!x.cot])) : k==='cot' ? String(!!V.cot) : str(V[k]).trim();
+const ioCmpV = (V, k) => k==='imp' ? str(V.imp).trim()+'|'+str(V.impF).trim() : k==='pk' ? JSON.stringify((V.pk || []).map(x => [x.g, x.p, x.n, str(x.d), str(x.m), !!x.cot])) : k==='cot' ? String(!!V.cot) : k==='note' ? ioNoteTxt(V.note) : str(V[k]).trim();
 const ioSnapPath = b => 'hist/io/'+String(b.bookkey).replace(/[^\w.-]/g, '_')+'.json';
 /* INTEROFFICE の Packer 表に 印刷する項目 (人ごと — この PC のブラウザに 覚える)。既定は 契約番号なし (ユーザー 2026-12-03) */
 const IO_PKCOLS = [['p', 'Packer'], ['g', 'Grade'], ['co', '契約番号'], ['n', '本数'], ['d', 'QTY']], IO_PKDEF = ['p', 'g', 'n', 'd'];
@@ -9054,6 +9066,44 @@ const ioPkKey = () => 'b6_io_pkcols_'+str(userEmail()).toLowerCase();
 const ioPkCols = () => { try{ const v = JSON.parse(localStorage.getItem(ioPkKey()) || 'null'); if(Array.isArray(v) && v.length) return IO_PKCOLS.map(x => x[0]).filter(k => v.includes(k)); }catch(e){} return IO_PKDEF.slice(); };
 const IO_HL_COLORS = [['y', '#fff176', '黄色'], ['b', '#b3e5fc', '水色'], ['p', '#f8bbd0', '桃色']];
 const ioHlBg = c => (IO_HL_COLORS.find(x => x[0]===c) || IO_HL_COLORS[0])[1];
+/* その他連絡事項 の 書式 (Cowork 2026-12-09 v3.31): 太字・斜体・下線・大きさ 4 段・網掛け・文字色。保存・印刷は 消毒した HTML (メモと同じ MEMO_TAGS / MEMO_CSS)。
+   前の 記録 (文字だけ) も そのまま 読める。大きさは em (印刷の 11pt が 基準) */
+const IO_NOTE_SIZES = [['2', '小', '.85em'], ['3', '中', '1em'], ['4', '大', '1.25em'], ['5', '特大', '1.5em']];
+const IO_NOTE_KW = {'x-small':'.85em', small:'.85em', medium:'1em', large:'1.25em', 'x-large':'1.5em', 'xx-large':'1.5em', 'xxx-large':'1.5em'};
+const IO_NOTE_FG = [['#e03131', '赤'], ['#1d4ed8', '青'], ['#2b8a3e', '緑'], ['#e8590c', '橙'], ['#000000', '既定（黒）']];
+const IO_NOTE_BG = [['#fff176', '黄'], ['#b3e5fc', '水色'], ['#f8bbd0', '桃'], ['#c8e6c9', '薄緑'], ['transparent', 'なし']];
+const IO_TANKA = '単価注意！';
+const ioNoteIsHtml = v => /<[a-z][^>]*>/i.test(str(v));
+/* 大きさの 言葉 (large など)・<font size> を em に */
+function ioNoteFix(root){
+  root.querySelectorAll('font[size]').forEach(f => { const m = {1:'.85em', 2:'.85em', 3:'1em', 4:'1.25em'}[f.getAttribute('size')] || '1.5em', sp = document.createElement('span');
+    sp.style.fontSize = m; if(f.getAttribute('color')) sp.style.color = f.getAttribute('color'); sp.append(...Array.from(f.childNodes)); f.replaceWith(sp); });
+  root.querySelectorAll('[style]').forEach(el => { const k = el.style.fontSize; if(k && IO_NOTE_KW[k]) el.style.fontSize = IO_NOTE_KW[k]; });
+}
+function ioNoteClean(html){
+  if(!ioNoteIsHtml(html)) return esc(str(html)).replace(/\r?\n/g, '<br>');
+  const d = document.createElement('div'); d.innerHTML = memoSanitize(str(html).replace(/text-decoration-line\s*:/gi, 'text-decoration:'));   /* 下線 (Chrome は text-decoration-line で 書く) */
+  d.querySelectorAll('img,table,hr').forEach(x => x.remove()); ioNoteFix(d);
+  return d.innerHTML;
+}
+/* 1 行ずつ (印刷は 行ごとに 右の列へ)。行の中の 書式は そのまま (行を またぐ 太字などは 行ごとに 付け直す) */
+function ioNoteLines(v){
+  if(!ioNoteIsHtml(v)) return str(v).split('\n').map(x => x.trim()).filter(Boolean).map(x => ({h:esc(x), t:x}));
+  const d = document.createElement('div'); d.innerHTML = ioNoteClean(v);
+  const out = [], cur = {h:'', t:''}, BLK = /^(DIV|P|LI|UL|OL|H[1-4]|BLOCKQUOTE|PRE|TR|TABLE)$/;
+  const nl = () => { if(cur.t.trim()) out.push({h:cur.h, t:cur.t.trim()}); cur.h = ''; cur.t = ''; };
+  const wrap = (txt, n) => { let h = esc(txt); for(let p = n.parentNode; p && p!==d; p = p.parentNode){ if(BLK.test(p.tagName)) continue; const c = p.cloneNode(false); c.innerHTML = h; h = c.outerHTML; } return h; };
+  const walk = el => Array.from(el.childNodes).forEach(n => {
+    if(n.nodeType===3){ if(n.nodeValue){ cur.h += wrap(n.nodeValue, n); cur.t += n.nodeValue; } return; }
+    if(n.nodeType!==1) return;
+    if(n.tagName==='BR'){ nl(); return; }
+    const blk = BLK.test(n.tagName); if(blk) nl(); walk(n); if(blk) nl(); });
+  walk(d); nl();
+  return out;
+}
+const ioNoteTxt = v => ioNoteLines(v).map(x => x.t).join('\n');
+/* 契約番号を 印刷で 全部 (「LR-2612CB1 1本・LR-2611CB1 1本」 — 契約ごとに 折り返せる — Cowork 2026-12-09) */
+const ioCoHtml = v => str(v).split('・').map(x => '<span class="cop">'+esc(x.trim())+'</span>').join('・<wbr>');
 const IO_STEPS = ['D/Rチェック', 'DEPOSIT / RR', '振込 / FREIGHT MEMO', 'B/L 発行', '銀行買い取り', 'L/S申請', '輸入者へ連絡'];
 /* 書類引継ぎ担当者名 = doc_staff マスター (Invoice no. の頭の英字 = IV コード — ユーザー 2026-12-03) */
 /* IMPORTER (略称・長い名前) → 書類担当マスターの「輸入者」で探す。なければ Invoice no. の頭の英字 (IV コード) で (ユーザー 2026-12-03) */
@@ -9178,6 +9228,10 @@ async function interofficeOpen(b){
   /* 作業日 = QTY のセルに書いたもの 全部・メモ (memo 列) は 下に 小さく 別の色で — ユーザー 2026-12-03 */
   const cellTxt = v => str(v).split(/\r?\n/).map(x => x.trim()).filter(Boolean).join('\n');
   V.pk = live.map(a => ({g:str(a.grade).trim(), p:pkName(a), co:coOfRow(a), n:honOf(a), d:cellTxt(a.qty_raw), m:cellTxt(a.memo)}));
+  /* 同じ Packer・同じ Grade に 購買契約が 2 つ以上 (✂ 分割の 行も 合わせて — このブッキングの中で) → その他連絡事項の 頭に「単価注意！」(Cowork 2026-12-09) */
+  const cosOfRow = a => { const lr = lrOf(); if(lr && lr.ids && lr.ids.includes(a.id)) return []; const co = cpContracts(b), pc = co && co.purch.get(a.id); return pc ? (pc.cos || []) : []; };
+  const tanka = (() => { const g = new Map(); live.forEach(a => { const k = cpNorm(pkName(a))+'|'+cpNorm(gradeCore(str(a.grade).trim()) || a.grade); const s = g.get(k) || new Set(); cosOfRow(a).forEach(c => s.add(c)); g.set(k, s); });
+    return Array.from(g.values()).some(s => s.size >= 2); })();
   V.pkc = ioPkCols();
   let indo = IO_INDO.test(V.des) || IO_INDO.test(str(b.pod));
   let kInfo = '', ref = [];
@@ -9254,6 +9308,7 @@ async function interofficeOpen(b){
   let prev = null, prevAt = '';
   try{ const g = await memoStore().get(ioSnapPath(b)); if(g.doc && g.doc.v){ prev = g.doc.v; prevAt = g.doc.at || ''; } }catch(e){}
   if(prev) V.title = '変更';
+  if(tanka && !ioNoteTxt(V.note).includes(IO_TANKA)) V.note = '<div><b style="color:#e03131">'+IO_TANKA+'</b></div>'+(str(V.note).trim() ? ioNoteClean(V.note) : '<div><br></div>');
   const inp = (k, w) => '<input class="b6-in io-f" data-k="'+k+'" value="'+esc(V[k] || '')+'" style="width:'+(w || '100%')+'">';
   /* 項目名の右の □ = 黄色の印 (変更の時だけ 印刷に出る) */
   /* 強調の色 3 つ (黄・水色・桃) — 小さい ■ を押す・もう一度で 消す (ユーザー 2026-12-03) */
@@ -9273,7 +9328,13 @@ async function interofficeOpen(b){
     /* 検査 ✓ の購買元 などの説明は 出さない (ユーザー 2026-12-03) — 調べる時は コンソール */
     +'</td></tr>'
     + '<tr><th style="text-align:left;white-space:nowrap">書類引継ぎ担当者名</th><td>'+inp('doc')+'</td></tr>'
-    + '<tr>'+th('その他連絡事項', 'note')+'<td><textarea class="b6-in io-f" data-k="note" rows="3" style="width:100%">'+esc(V.note)+'</textarea></td></tr>'
+    + '<tr>'+th('その他連絡事項', 'note')+'<td><div class="io-nbar">'
+      + '<button type="button" data-c="bold" title="太字 (Ctrl+B)"><b>B</b></button><button type="button" data-c="italic" title="斜体 (Ctrl+I)"><i>I</i></button><button type="button" data-c="underline" title="下線 (Ctrl+U)"><u>U</u></button><span class="sep"></span>'
+      + IO_NOTE_SIZES.map(([v, l]) => '<button type="button" data-c="fontSize" data-v="'+v+'" title="文字の大きさ: '+l+'">'+l+'</button>').join('')+'<span class="sep"></span>'
+      + '<span class="lb">網掛け</span>'+IO_NOTE_BG.map(([c, l]) => '<button type="button" class="sw'+(c==='transparent' ? ' no' : '')+'" data-c="hiliteColor" data-v="'+c+'" title="網掛け: '+l+'" style="background:'+(c==='transparent' ? '#fff' : c)+'">'+(c==='transparent' ? '×' : '')+'</button>').join('')+'<span class="sep"></span>'
+      + '<span class="lb">文字色</span>'+IO_NOTE_FG.map(([c, l]) => '<button type="button" class="sw fg" data-c="foreColor" data-v="'+c+'" title="文字色: '+l+'" style="color:'+c+'">A</button>').join('')
+      + '</div><div class="io-note" contenteditable="true" spellcheck="false">'+(str(V.note).trim() ? ioNoteClean(V.note) : '')+'</div>'
+      + (tanka ? '<div class="io-tanka">⚠ 同じ Packer・品目で 購買契約が 2 つ以上 — '+IO_TANKA+' を入れました</div>' : '')+'</td></tr>'
     /* Packer: 変更・追加 の時は セルを押して 黄色 (その文字だけ 印刷で黄色 — ユーザー 2026-12-03) */
     + '<tr><th style="text-align:left;white-space:nowrap">Packer<div class="muted io-pkhint" style="font-weight:400;font-size:10.5px">セルを押すと 黄色</div></th><td>'
     + '<div style="font-size:11.5px;margin-bottom:4px"><span class="muted">印刷する項目（人ごとに 覚えます）:</span> '+IO_PKCOLS.map(([k, l]) => '<label style="margin-right:8px;white-space:nowrap"><input type="checkbox" class="io-pkcol" data-c="'+k+'"'+(V.pkc.includes(k) ? ' checked' : '')+'> '+l+'</label>').join('')+'</div>'
@@ -9296,7 +9357,8 @@ async function interofficeOpen(b){
   const SC = 0.6;
   h += '</div><div style="position:sticky;top:0;flex:0 0 auto;width:'+Math.round(794*SC)+'px;height:'+Math.round(1123*SC)+'px;overflow:hidden;border:1px solid var(--border);box-shadow:0 2px 10px rgba(0,0,0,.18);background:#fff">'
     + '<iframe class="io-pv" title="印刷の見本" style="width:794px;height:1123px;border:0;transform:scale('+SC+');transform-origin:0 0;background:#fff;pointer-events:none"></iframe></div></div>';
-  const read = () => { $$('.io-f', m.el).forEach(x => { V[x.dataset.k] = x.value; }); $$('.io-c', m.el).forEach(x => { V[x.dataset.k] = x.checked; }); };
+  const read = () => { $$('.io-f', m.el).forEach(x => { V[x.dataset.k] = x.value; }); $$('.io-c', m.el).forEach(x => { V[x.dataset.k] = x.checked; });
+    const ne = m.el.querySelector('.io-note'); if(ne) V.note = ioNoteTxt(ne.innerHTML) ? ioNoteClean(ne.innerHTML) : ''; };
   /* 「黄」は 変更・追加 の時だけ出す (新規では出さない — ユーザー 2026-11-30) */
   const showHl = () => { const on = V.title==='変更' || V.title==='追加';
     $$('.io-sw', m.el).forEach(x => { const sel = on && V.hl.get(x.dataset.k)===x.dataset.c; x.style.opacity = sel ? '1' : '.45'; x.style.outline = sel ? '1.5px solid #333' : ''; });
@@ -9330,6 +9392,16 @@ async function interofficeOpen(b){
   const draw = () => { read(); pv.srcdoc = ioHtml(V, true); };
   let t = 0; const soon = () => { clearTimeout(t); t = setTimeout(draw, 150); };
   m.el.addEventListener('input', soon); m.el.addEventListener('change', soon);
+  /* その他連絡事項: 選んだ 文字に 書式 (Ctrl+B/I/U も)。貼り付けは 文字だけ */
+  { const ne = m.el.querySelector('.io-note'), bar = m.el.querySelector('.io-nbar');
+    if(ne && bar){
+      bar.addEventListener('mousedown', ev => { if(ev.target.closest('button')) ev.preventDefault(); });
+      bar.addEventListener('click', ev => { const bt = ev.target.closest('button[data-c]'); if(!bt) return;
+        ne.focus(); document.execCommand('styleWithCSS', false, true); document.execCommand(bt.dataset.c, false, bt.dataset.v || null);
+        if(bt.dataset.c==='fontSize') ioNoteFix(ne);
+        soon(); });
+      ne.addEventListener('paste', ev => { const cd = ev.clipboardData; if(!cd) return; ev.preventDefault(); const t = cd.getData('text/plain'); if(t) document.execCommand('insertText', false, t); });
+      ne.addEventListener('drop', ev => ev.preventDefault()); } }
   draw();
 }
 /* 印刷の HTML。pv = 画面の見本 (紙の余白を 付けて A4 の大きさに) */
@@ -9357,7 +9429,7 @@ function ioHtml(V, pv){
  /* その他連絡事項 (あれば) は CARRIER の行から・Packer の明細は ETA の行から (連絡事項が長ければ その下) — ユーザー 2026-11-30 */
   let at = Math.max(L.findIndex(x => x.k==='carrier'), 0);
   const put = h => { while(at < L.length && (L[at].gap || R[at])) at++; if(at >= L.length) L.push({h:'<td></td><td></td>'}); R[at++] = h; };
-  str(V.note).split('\n').map(x => x.trim()).filter(Boolean).forEach(x => put('<td colspan="2" class="nt"><span class="'+hc('note')+'">'+e(x)+'</span></td>'));
+  ioNoteLines(V.note).forEach(x => put('<td colspan="2" class="nt"><span class="'+hc('note')+'">'+x.h+'</span></td>'));
   /* COTECNA は Packer の 真上 (ユーザー 2026-12-03) */
   at = Math.max(at, L.findIndex(x => x.k==='eta') - (V.cot ? 1 : 0));
   /* 一部の Packer だけ COTECNA の時は その行を 赤字に・見出しに 一言 (ユーザー 2026-12-03) */
@@ -9377,7 +9449,7 @@ function ioHtml(V, pv){
     /* COTECNA の Packer は 前に 赤い 丸の C だけ (行に色は付けない — ユーザー 2026-12-03) */
     const cmk = x => V.cot && x.cot ? '<span class="cm">C</span>' : '';
     const cell = (x, i) => (on('p') ? '<td class="pp">'+cmk(x)+'<div class="ppn">'+ph(i, 'p', e(x.p))+'</div></td>' : '')+(on('g') ? '<td class="pg">'+ph(i, 'g', e(x.g))+'</td>' : '')
-      +(on('co') ? '<td class="pc'+(x.co==='COMPASS未入力' ? ' nin' : '')+'">'+ph(i, 'co', e(x.co))+'</td>' : '')+(on('n') ? '<td class="pn">'+ph(i, 'n', e(x.n)+'本')+'</td>' : '')
+      +(on('co') ? '<td class="pc'+(x.co==='COMPASS未入力' ? ' nin' : '')+(str(x.co).includes('・') ? ' mco' : '')+'">'+ph(i, 'co', ioCoHtml(x.co))+'</td>' : '')+(on('n') ? '<td class="pn">'+ph(i, 'n', e(x.n)+'本')+'</td>' : '')
       +(on('d') ? '<td class="pd">'+ph(i, 'd', ioQty(x.d))+(str(x.m).trim() ? '<div class="pm">'+e(x.m)+'</div>' : '')+'</td>' : '');
     R[at] = '<td colspan="2" rowspan="'+n+'" class="pkr"><table class="pkt'+(on('co') ? ' wco' : '')+'">'+pk.map((x, i) => '<tr>'+(on('p') ? '' : '<td class="pk0">'+cmk(x)+'</td>')+cell(x, i)+'</tr>').join('')+'</table></td>';
     for(let q = at+1; q < L.length; q++) R[q] = 'SKIP';
@@ -9393,7 +9465,7 @@ function ioHtml(V, pv){
     + '.cols{display:flex;gap:6mm;align-items:flex-start}.cols table{border-collapse:collapse}.cols td{padding:.6mm 0;vertical-align:top}.lb{width:42mm;white-space:nowrap}.v{white-space:pre-wrap}.b{font-weight:700}.gap{height:4mm}'
     + '.fd{border-collapse:collapse;width:100%;table-layout:fixed}.fd td{padding:.6mm 0;vertical-align:top}.fd .lb{width:38mm}.fd .v{width:54mm;padding-right:4mm;white-space:nowrap}.rl{width:18mm;white-space:nowrap}.rv{word-break:break-word}.cot{color:#e03131;font-weight:700;white-space:nowrap}.nt{font-weight:700;white-space:pre-wrap}.imf{font-size:70%}'
     + '.hl{background:#fff176;-webkit-print-color-adjust:exact;print-color-adjust:exact;padding:0 1mm}'+IO_HL_COLORS.map(([c, bg]) => '.hl-'+c+'{background:'+bg+'}').join('')
-    + '.fd td.pkr{padding:0}.cot{text-align:right}.fd td.pkr{vertical-align:top}.pkt{border-collapse:collapse;table-layout:fixed;width:100%;font-size:8pt}.fd .pkt td{border:1px solid rgba(153,153,153,.2);padding:.5mm .7mm;text-align:left;vertical-align:top;overflow:hidden}.pkt .pg{width:10mm}.pkt .pp{width:18mm}.pkt .pn{width:8mm;white-space:nowrap}.pkt .pc{width:19mm;white-space:nowrap}.wco .pd{white-space:normal}.cm{display:inline-block;width:3mm;height:3mm;line-height:2.7mm;border:.25mm solid #e03131;border-radius:50%;color:#e03131;font-size:6.5pt;font-weight:700;text-align:center;vertical-align:.1mm}.pkt td{position:relative}.pkt .cm{position:absolute;left:-4mm;top:.7mm}.fd .pkt td.pp{overflow:visible}.ppn{overflow:hidden;white-space:nowrap}.pkt .pk0{width:0;padding:0!important;border:0!important}.cotp .cm{margin:0 .5mm}.cotp{font-size:8.5pt}.wco .pd span{font-size:7pt}.pkt .pd{white-space:nowrap;overflow:hidden}.pkt .qn{display:inline-block;width:7.5mm}.pkt .hl{padding:0}.pkt .sm{font-size:7pt;letter-spacing:-.1px}.pkt .pm{font-size:7.5pt;color:#b45309;white-space:pre-wrap}.nin{color:#e03131;font-weight:700}'
+    + '.fd td.pkr{padding:0}.cot{text-align:right}.fd td.pkr{vertical-align:top}.pkt{border-collapse:collapse;table-layout:fixed;width:100%;font-size:8pt}.fd .pkt td{border:1px solid rgba(153,153,153,.2);padding:.5mm .7mm;text-align:left;vertical-align:top;overflow:hidden}.pkt .pg{width:10mm}.pkt .pp{width:18mm}.pkt .pn{width:8mm;white-space:nowrap}.pkt .pc{width:19mm;white-space:normal}.pkt .cop{white-space:nowrap}.pkt .mco{font-size:6pt;letter-spacing:-.1px}.wco .pd{white-space:normal}.cm{display:inline-block;width:3mm;height:3mm;line-height:2.7mm;border:.25mm solid #e03131;border-radius:50%;color:#e03131;font-size:6.5pt;font-weight:700;text-align:center;vertical-align:.1mm}.pkt td{position:relative}.pkt .cm{position:absolute;left:-4mm;top:.7mm}.fd .pkt td.pp{overflow:visible}.ppn{overflow:hidden;white-space:nowrap}.pkt .pk0{width:0;padding:0!important;border:0!important}.cotp .cm{margin:0 .5mm}.cotp{font-size:8.5pt}.wco .pd span{font-size:7pt}.pkt .pd{white-space:nowrap;overflow:hidden}.pkt .qn{display:inline-block;width:7.5mm}.pkt .hl{padding:0}.pkt .sm{font-size:7pt;letter-spacing:-.1px}.pkt .pm{font-size:7.5pt;color:#b45309;white-space:pre-wrap}.nin{color:#e03131;font-weight:700}'
     + '.dt{border-collapse:collapse;width:100%;table-layout:fixed;font-size:10.5pt}.dt td,.dt th{border:1px solid #000;height:10mm;padding:0 2.5mm;text-align:left;font-weight:700}'
     + '.dt th.hd{text-align:center;color:#1d4ed8;background:#f1f3f5;-webkit-print-color-adjust:exact;print-color-adjust:exact}.dt .dk{width:32%}.dt td.dn{font-weight:400}'
     + '</style></head><body>'
