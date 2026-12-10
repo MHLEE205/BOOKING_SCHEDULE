@@ -565,6 +565,11 @@ tr.hist-new td{background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .pkc .pkt{flex:1 1 auto;min-width:0}
 tr.cp-sec td{background:var(--surface2);font-weight:700;font-size:12px;color:var(--text2)}
 tr.cp-need td{background:color-mix(in srgb,var(--warn) 10%,transparent)}
+/* 必須の 未入力 (v3.38): 赤い枠 */
+tr.cp-miss .cp-pick{border-color:var(--danger)!important;box-shadow:0 0 0 1px var(--danger)}
+tr.cp-miss:not(:has(.cp-pick)) td:last-child{outline:1.5px solid var(--danger);outline-offset:-2px}
+.cp-kv tr.cp-miss06 td{outline:1.5px solid var(--danger);outline-offset:-2px;color:var(--danger)}
+.cp-kv .cp-red{color:var(--danger);font-weight:700}
 .cp-note{font-size:12px}
 /* COMPASS 入力の画面 (シンプル版 — ユーザー 2026-11-16「もっとシンプルに」) */
 .cp-msg{font-size:12px;margin:0 0 6px;display:flex;flex-direction:column;gap:2px}
@@ -1258,7 +1263,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.37', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.38', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -6878,7 +6883,8 @@ const COMPASS = {
     {k:'pod',     col:'cr49f_region_id',       label:'POD',       key:b=>firstLine(b.pod).split(/→|->/).pop().trim()},
     {k:'carrier', col:['crcf9_carrier_id','cr49f_carrier_id'], label:'船社', key:b=>carrierKey(b.carrier)},   /* 実際の COMPASS は crcf9_carrier_id (船会社ID) — 2026-11-13 調査 */
   ],
-  NEED: ['bkgno','vessel','cyopen','cycut','etd'],   /* B-06 側で必須 */
+  NEED: ['bkgno','invoiceno','vessel','cyopen','cycut','etd','eta'],   /* B-06 側で必須 (Invoice no.・ETA も — Invoice no. なしで 入った件があった: Cowork 2026-12-10 v3.38) */
+  NEED_PICK: ['port','pod','carrier','buyer','saleco','otsu','freight'],   /* 「COMPASS で選ぶもの」で 必須 (AM は 必須でない) */
   AUTO_COLS: ['ownerid','owneridtype','statecode','statuscode','overriddencreatedon','importsequencenumber','timezoneruleversionnumber','utcconversiontimezonecode','transactioncurrencyid'],
 };
 /* 船社の原文 → 船社名だけ: 「ONE(6→7)」→ ONE・「HA→SK(2)」→ SK・「ONE4〆」「ONE 8'6」→ ONE */
@@ -7647,13 +7653,22 @@ function compassWarm(){
   })().catch(() => {}).finally(() => { S._warmP = null; });
   return S._warmP;
 }
+/* COMPASS 入力 (新規) の 必須 (Cowork 2026-12-10 v3.38): 日付として 読めるか・日付の 順番 */
+function cpDateOk(v){ const m = str(v).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/); if(!m) return false; const d = new Date(+m[1], +m[2]-1, +m[3]); return d.getMonth()===+m[2]-1 && d.getDate()===+m[3]; }
+function cpDateOrder(b){
+  const ks = [['cyopen','CY Open'],['cycut','CY Cut'],['etd','ETD'],['eta','ETA']].filter(([k]) => cpDateOk(b[k])), out = [];
+  for(let i = 1; i < ks.length; i++){ const [k0, l0] = ks[i-1], [k1, l1] = ks[i]; if(str(b[k0]) > str(b[k1])) out.push(l0+' '+b[k0]+' ＞ '+l1+' '+b[k1]); }
+  return out;
+}
 async function compassCheck(b){
   const C = S.store.compass;
   compassWarm();   /* 一覧・明細を並べて読み始める (下の順番の読み込みはキャッシュに当たる) */
   const R = {blocks:[], warns:[], infos:[], fields:[], lookups:[], allowed:new Set(), meta:null};
   if(b.deleted) R.blocks.push('削除済みのブッキングです');
   if(b.compass_status==='SENT') R.blocks.push('COMPASS 入力済みです（ID '+str(b.compass_id)+'）');
-  COMPASS.NEED.forEach(k => { if(blank(b[k])) R.blocks.push(COL_LABEL[k]+' が空です'); });
+  const nLab = k => (COMPASS.FIELDS.find(f => f.k===k) || {}).label || COL_LABEL[k];
+  COMPASS.NEED.forEach(k => { if(blank(b[k])) R.blocks.push(nLab(k)+' が空です');
+    else if(DATE_FIELDS.has(k) && !cpDateOk(b[k])) R.blocks.push(nLab(k)+' が日付ではありません（'+str(b[k])+'）'); });
   if(/\n/.test(str(b.bkgno))) R.warns.push('Booking no. に複数行あり → 1 行目「'+firstLine(b.bkgno)+'」だけ送ります');
   const M = R.meta = await C.meta();
   /* 重複: COMPASS に同じ Booking no. */
@@ -8285,6 +8300,7 @@ async function openCompass(b){
 }
 /* 入力画面 (確認画面の「← 戻る」でも これを開き直す — 選んだもの・明細は R に残っている) */
 function openCompassUI(b, R){
+  R.miss06 = COMPASS.NEED.filter(k => blank(b[k])).map(k => (COMPASS.FIELDS.find(f => f.k===k) || {}).label || COL_LABEL[k]);
   const li = (arr, cls) => arr.map(x=>'<div style="margin:2px 0"><span class="bdg '+cls+'">'+(cls==='d'?'✕':cls==='w'?'⚠':'i')+'</span> '+esc(x)+'</div>').join('');
   let h = (CFG.COMPASS_WRITE || S.store.compass.demo) ? '' : '<div class="b6-demo" style="border-radius:6px;margin-bottom:8px">試験モード: 最後の「反映する」まで進めますが、COMPASS には書き込みません</div>';
   if(S.store.compass.demo) h += '<div class="b6-demo" style="border-radius:6px;margin-bottom:8px">🧪 デモ: COMPASS もメモリ上の仮のものです（実際の COMPASS には触れません）</div>';
@@ -8293,7 +8309,7 @@ function openCompassUI(b, R){
   /* 3 回目のシンプル化 (ユーザー 2026-11-16「너무 번잡해」「병렬→직렬」): 左 = 送る値を縦 1 列 ｜ 右 = 選ぶもの (項目｜選択 ✓)。
      B-06 の元の値は項目名のツールチップ・説明は「選んでください」の時だけ小さく */
   h += '<div class="cp-top"><div class="cp-card"><div class="cp-h">B-06 から送る値</div><table class="cp-kv">'
-    + R.fields.map(f => '<tr title="'+esc(f.note || '')+'"><th>'+esc(f.label)+'</th>'
+    + R.fields.map(f => '<tr title="'+esc(f.note || '')+'"'+(R.miss06.includes(f.label) ? ' class="cp-miss06"' : '')+'><th>'+esc(f.label)+(R.miss06.includes(f.label) ? '<span class="cp-red"> *</span>' : '')+'</th>'
       + (f.send!=null ? '<td>'+esc(f.b06 || f.send)+'</td>' : '<td class="no">—</td>')+'</tr>').join('')
     + '</table></div><div class="cp-card"><div class="cp-h">COMPASS で選ぶもの</div><table class="cp-form">';
   R.lookups.forEach((L, i) => {
@@ -8317,11 +8333,11 @@ function openCompassUI(b, R){
     const b6v = L.extra ? L.show : L.key;
     /* 海上運賃区分: 船社・POL・POD・見積期限が合う運賃だけ。無ければ 赤で「COMPASS に入力」— 選ばないと 入力できない (ユーザー 2026-12-03) */
     if(freightNeed(L)){
-      h += '<tr class="cp-frt'+(L.sel ? '' : ' cp-need')+'"><td class="cp-lab" title="'+esc(b6v ? 'B-06: '+b6v : '')+'">'+esc(L.label)+' <span class="cp-red">*</span></td><td>'
+      h += '<tr data-li="'+i+'" class="cp-frt'+(L.sel ? '' : ' cp-need')+'"><td class="cp-lab" title="'+esc(b6v ? 'B-06: '+b6v : '')+'">'+esc(L.label)+' <span class="cp-red">*</span></td><td>'
         + freightCell(L, i) + '</td></tr>';
       return;
     }
-    h += '<tr'+(need ? ' class="cp-need"' : '')+'><td class="cp-lab" title="'+esc(b6v ? 'B-06: '+b6v : '')+'">'+esc(L.label)+'</td><td>'+sel+'</td></tr>';
+    h += '<tr data-li="'+i+'"'+(need ? ' class="cp-need"' : '')+'><td class="cp-lab" title="'+esc(b6v ? 'B-06: '+b6v : '')+'">'+esc(L.label)+(COMPASS.NEED_PICK.includes(L.kind) ? '<span class="cp-red cp-req"> *</span>' : '')+'</td><td>'+sel+'</td></tr>';
   });
   if(R.am && R.am.col) h += '<tr><td class="cp-lab">AM</td><td><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="cp-am"'+(R.am.val?' checked':'')+'> 午前カット</label></td></tr>';
   h += '</table></div></div>';
@@ -8340,9 +8356,14 @@ function openCompassUI(b, R){
     + '</table><div style="margin-top:6px">POL・POD・船社・販売先・乙仲・海上運賃区分を手で選ぶと、その対応を覚えて次から自動で選びます（チームで共有）。販売CO は選んだ販売先と Invoice の年月で絞り込みます。</div>'
     + (R.allCols ? '<div style="margin-top:4px">COMPASS ブッキングの列（'+R.allCols.length+'）: '+esc(R.allCols.join('、'))+'</div>' : '')
     + '</details>';
+  let ordOk = false;   /* 日付の 順番の 確認で「このまま 進む」を 押した */
   const m = modal('🚢 COMPASS に入力 — '+esc(bkLabel(b)), h, [
     {label:'キャンセル', fn:c=>c()},
     {label:'送信内容を確認 →', pri:true, fn:c=>{
+      { const ms = reqMiss(); if(ms.length || R.blocks.some(x => !/ が空です$/.test(x))){ reqPaint(); toast(ms.length ? '未入力: '+ms.join('・') : '進めません', 'danger'); return; } }
+      if(!ordOk){ const od = cpDateOrder(b);
+        if(od.length){ modal('⚠ 日付の 順番', '<div>日付の 順番が 合いません（CY Open ≤ CY Cut ≤ ETD ≤ ETA）:</div><div style="margin:6px 0;color:var(--danger);font-weight:700">'+od.map(esc).join('<br>')+'</div><div class="muted" style="font-size:12px">このまま 進めますか？（B-06 の 日付を 直す時は キャンセル）</div>',
+          [{label:'キャンセル', fn:x => x()}, {label:'このまま 進む', pri:true, fn:x => { x(); ordOk = true; m.el.querySelector('.ft .pri').click(); }}]); return; } }
       { const Dd = R.dtl, u = Dd && !Dd.err && Dd.rows ? dtlUnconf(dtlNow(Dd)) : [];
         if(u.length){ toast('明細 '+u.length+' 行の 販売・購買 が未確認です — 行をクリック → 下の表で「確認 → 選ぶ」を押してください（'+u.map(r => r.packer || '追加の行').join('・')+'）', 'warn'); return; }
         { const gb = Dd && !Dd.err && Dd.rows ? dtlGroupBad(Dd).filter(x => !(Dd.later && Dd.later.has(x.g.k))) : []; if(gb.length){ toast(dtlGroupMsg(gb), 'danger'); return; } }
@@ -8416,19 +8437,44 @@ function openCompassUI(b, R){
       m.el.addEventListener('change', ev => { const s = ev.target.closest('.cp-pick'); if(!s) return;
         const kd = (R.lookups[+s.dataset.i] || {}).kind; if(kd==='port' || kd==='pod' || kd==='carrier') fx(); });
     } }
-  /* 進めない理由を ボタンの横に出す (上の ✕ は スクロールすると見えない — ユーザー 2026-11-24) */
-  if(R.blocks.length){
-    const bt = m.el.querySelector('.ft .pri'); bt.disabled = true;
-    const emp = R.blocks.filter(x => / が空です$/.test(x)).map(x => x.replace(/ が空です$/, ''));
-    const msg = (emp.length ? [emp.join('・')+' が空です（B-06 の表で入れてから 開き直してください）'] : []).concat(R.blocks.filter(x => !/ が空です$/.test(x))).join(' ／ ');
-    bt.title = '進めません: '+msg;
-    const why = document.createElement('div');
-    why.style.cssText = 'margin-right:auto;align-self:center;color:var(--danger);font-weight:700;font-size:12.5px;cursor:pointer;max-width:70%';
-    why.title = 'クリックで 上の ✕ の項目へ';
-    why.textContent = '✕ 進めません: '+msg;
-    why.addEventListener('click', () => { const bd = m.el.querySelector('.bd'); if(bd) bd.scrollTop = 0; });
-    bt.parentNode.insertBefore(why, bt.parentNode.firstChild);
+  /* 進めない理由を ボタンの横に出す (上の ✕ は スクロールすると見えない — ユーザー 2026-11-24)。
+     必須 (Cowork 2026-12-10 v3.38): B-06 の値 (Booking no.・Invoice no.・本船名・CY Open・CY Cut・ETD・ETA) と「COMPASS で選ぶもの」(POL・POD・船社・販売先・販売CO・乙仲・海上運賃区分) が
+     1 つでも 空なら「送信内容を確認」は 押せない。空の 項目に 赤い * と 赤い枠、ボタンの 横に「未入力: …」(選ぶと すぐ 消える) */
+  const bt = m.el.querySelector('.ft .pri');
+  const why = document.createElement('div');
+  why.className = 'cp-whyft';
+  why.style.cssText = 'margin-right:auto;align-self:center;color:var(--danger);font-weight:700;font-size:12.5px;max-width:70%;line-height:1.5';
+  bt.parentNode.insertBefore(why, bt.parentNode.firstChild);
+  function reqMiss(){
+    const out = R.miss06.slice();
+    R.lookups.forEach((L, i) => { if(!COMPASS.NEED_PICK.includes(L.kind)) return;
+      const sl = m.el.querySelector('.cp-pick[data-i="'+i+'"]'); if(!sl || !sl.value) out.push(L.label.replace(/\s*\(港\)$/, '')); });
+    return out;
   }
+  function reqPaint(){
+    R.lookups.forEach((L, i) => { if(!COMPASS.NEED_PICK.includes(L.kind)) return;
+      const tr = m.el.querySelector('tr[data-li="'+i+'"]'); if(!tr) return;
+      const sl = tr.querySelector('.cp-pick'), miss = !sl || !sl.value;
+      tr.classList.toggle('cp-miss', miss); const st = tr.querySelector('.cp-req'); if(st) st.style.visibility = miss ? '' : 'hidden'; });
+    const ms = reqMiss(), oth = R.blocks.filter(x => !/ が空です$/.test(x));
+    bt.disabled = !!(ms.length || oth.length);
+    const parts = [];
+    if(ms.length) parts.push('<div>✕ 未入力: '+esc(ms.join('・'))+'</div>');
+    if(R.miss06.length) parts.push('<div style="font-weight:400;font-size:12px">'
+      + (R.miss06.includes('Invoice no.') ? 'Invoice no. を入れてください <button class="b6-btn sm cp-invgo" title="この ブッキングの Invoice のセルを 開く（Invoice の次の番号の 候補が 出ます）">Invoice の次の番号 →</button> ' : '')
+      + (R.miss06.some(x => x!=='Invoice no.') ? 'B-06 の表で 入力してから もう一度（'+esc(R.miss06.filter(x => x!=='Invoice no.').join('・'))+'）' : '')+'</div>');
+    if(oth.length) parts.push('<div style="cursor:pointer" class="cp-whytop" title="クリックで 上の ✕ の項目へ">✕ 進めません: '+esc(oth.join(' ／ '))+'</div>');
+    why.innerHTML = parts.join('');
+    bt.title = bt.disabled ? '進めません: '+[ms.length ? '未入力: '+ms.join('・') : ''].concat(oth).filter(Boolean).join(' ／ ') : '';
+  }
+  why.addEventListener('click', ev => {
+    if(ev.target.closest('.cp-whytop')){ const bd = m.el.querySelector('.bd'); if(bd) bd.scrollTop = 0; return; }
+    if(ev.target.closest('.cp-invgo')){ m.close();
+      const td = document.querySelector('#b6-board tr[data-k="'+CSS.escape(b.bookkey)+'"] td[data-f="invoiceno"]');
+      if(td){ td.scrollIntoView({block:'center'}); startEdit(td); } else toast('表に この ブッキングの Invoice のセルが 見つかりません（絞り込みを 外してください）', 'warn'); }
+  });
+  m.el.addEventListener('change', ev => { if(ev.target.closest('.cp-pick')) setTimeout(reqPaint, 0); });
+  reqPaint();
 }
 /* 明細の画面 (dtlHtml) の操作 — COMPASS 入力 と 明細の変更入力 で共通。coId() = 今の 販売CO・paint() = 描き直し */
 function dtlWire(m, D, coId, paint){
@@ -9935,6 +9981,8 @@ async function compassDiff(b){
   catch(e){ if(e.status===404) throw new Error('COMPASS にこのブッキング（ID '+id+'）がありません — COMPASS で削除された場合は「✔ COMPASS 入力済み（詳細）」の「もう一度入力」で入力し直してください'); throw e; }
   const rows = cpHeaderRows(b, rec, X);
   for(const r of rows){
+    /* Invoice no. を 空で 送らない (Cowork 2026-12-10 v3.38) */
+    if(r.k==='invoiceno' && blank(r.b06)){ r.ok = false; r.def = false; r.note = 'B-06 の Invoice no. が空です — 空では 送れません（B-06 に 入れてから）'; continue; }
     if(r.k==='bkgno' && !blank(r.b06) && r.ok){
       const dup = (await C.findByBookingNo(r.b06).catch(() => [])).filter(d => String(d.id).toLowerCase()!==String(id).toLowerCase());
       const P = cpPairSplit(dup, b);
