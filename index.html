@@ -1263,7 +1263,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.40', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.41', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -7603,11 +7603,20 @@ function cpAliases(kind, key){
   }
   return Array.from(new Set(out.map(cpNorm).filter(Boolean)));
 }
+/* 実際の 船社・港 では ない 特別な 項目 (Cowork 2026-12-10 v3.41 — CNC が「国内転売」に 学習されて COMPASS差 が出た)。
+   自動の 対応・学習の 結果には 使わない (B-06 が その名前 そのものの時・人が 一覧から 選ぶ時 だけ)。ここ 1 か所 */
+const CP_SPECIAL = ['国内転売'];
+const cpSpecial = name => { const n = cpNorm(name); return !!n && CP_SPECIAL.some(x => n.includes(cpNorm(x))); };
+/* B-06 の 書き方と 名前が そのまま 同じ 項目 (大文字・空白は 無視) が 1 つだけ → それが 一番 先 (学習・似た名前より 上) */
+const cpExact = (c, key) => { const k = cpNorm(key), x = k ? c.filter(y => y.s===100 && y.via===k) : []; return x.length===1 ? x[0] : null; };
+/* 学習の 記録を 使うか: 特別な 項目 (国内転売) への 記録は 使わない (B-06 も 同じ 名前の時だけ) */
+const cpLearnOk = (e, key) => !!e && !(cpSpecial(e.name) && cpNorm(e.name)!==cpNorm(key));
 /* 一覧の各項目に点数: 一致 100 / 前方一致 80 / 含む 60 / 頭 3 文字 40 */
 function cpMatch(list, aliases){
   const res = [];
   list.forEach(o => {
     const ns = [o.name].concat(o.alt||[]).map(cpNorm).filter(Boolean); if(!ns.length) return;
+    if(cpSpecial(o.name) && !ns.some(n => aliases.includes(n))) return;   /* 特別な 項目は 名前が そのまま 同じ 時だけ */
     let s = 0, via = '';
     ns.forEach(n => aliases.forEach(a => {
       let t = 0;
@@ -7635,7 +7644,8 @@ async function cpMapLearn(items){
     const r = await memoStore().get(CP_MAP).catch(e => ({err:e}));
     if(r.err){ toast('選択の記憶に失敗（読めません）: '+r.err.message, 'warn'); return; }
     const map = (r.doc && r.doc.map) || {};
-    items.forEach(x => { (map[x.kind] = map[x.kind] || {})[x.key] = {id:x.id, name:x.name, by:(LEENAI.user && LEENAI.user.name) || userEmail(), at:new Date().toISOString()}; });
+    items.forEach(x => { if(!cpLearnOk(x, x.key)) return;   /* 国内転売 などは 覚えない */
+      (map[x.kind] = map[x.kind] || {})[x.key] = {id:x.id, name:x.name, by:(LEENAI.user && LEENAI.user.name) || userEmail(), at:new Date().toISOString()}; });
     try{ await memoStore().put(CP_MAP, {map:map, updated_at:new Date().toISOString()}, r.etag); S.cpMap = map; return; }
     catch(e){ if(e.status!==412){ toast('選択の記憶に失敗: '+e.message, 'warn'); return; } }
   }
@@ -7648,8 +7658,8 @@ const bkStaff = b => (portStaff(b && b.port)[0]) || '';
 function cpLearnedOf(learned, kind, b, key){
   const k = cpNorm(key); if(!k || !learned) return null;
   if(kind==='pod' && POD_CP[k]) return null;   /* 決めた規則が先 */
-  const st = bkStaff(b);
-  return (st && (learned[kind+'@'+st] || {})[k]) || (learned[kind] || {})[k] || null;
+  const st = bkStaff(b), e1 = st && (learned[kind+'@'+st] || {})[k], e2 = (learned[kind] || {})[k];
+  return (cpLearnOk(e1, key) && e1) || (cpLearnOk(e2, key) && e2) || null;
 }
 /* ══════════ Grade (B-06) → COMPASS の品目名 を覚える (ユーザー 2026-11-19 — 例: 紙管 → PAPER CORE)
    覚える時: COMPASS 入力で 品目の違う販売アイテムを選んで送った時・「品目」の違いを ✔ 確認した時。担当ごと + 全員 ══════════ */
@@ -7782,8 +7792,10 @@ async function compassCheck(b){
       const c = blank(key) ? [] : cpMatch(o.list, cpAliases(f.k, key));
       let lr = !blank(key) && cpLearnedOf(learned, f.k, b, key);
       if(lr && lr.src==='hist' && c[0] && c[0].s>=80 && !(c[1] && c[1].s===c[0].s)) lr = null;
+      const ex = cpExact(c, key);
       L.cands = c.slice(0, 6);
-      if(lr && o.list.some(x => x.id===lr.id)){ L.sel = lr.id; L.how = 'learn'; L.note = lr.src==='hist' ? '学習（'+staffName(bkStaff(b))+' の '+str(lr.by)+'）' : '前回の選択（'+str(lr.by)+' '+fmtDT(lr.at)+'）'; }
+      if(ex){ L.sel = ex.id; L.how = 'auto'; L.note = '自動で選択（同じ名前）'; }
+      else if(lr && o.list.some(x => x.id===lr.id)){ L.sel = lr.id; L.how = 'learn'; L.note = lr.src==='hist' ? '学習（'+staffName(bkStaff(b))+' の '+str(lr.by)+'）' : '前回の選択（'+str(lr.by)+' '+fmtDT(lr.at)+'）'; }
       else if(c[0] && c[0].s>=80 && !(c[1] && c[1].s===c[0].s)){ L.sel = c[0].id; L.how = 'auto'; L.note = c[0].s>=100 ? '自動で選択' : '自動で選択（似た名前）'; }
       else L.note = blank(key) ? 'B-06 が空 — 必要なら選んでください' : c.length ? '候補から選んでください' : '「'+key+'」が一覧にない — 選んでください';
       L.auto = L.sel;
@@ -9878,11 +9890,14 @@ function cpHeaderRows(b, rec, X){
     const key = x.f.key(b), cur = rec['_'+x.col+'_value'] || '', o = x.o;
     if(blank(key)) return;   /* B-06 が空の一覧の項目は 比べない・COMPASS を空にしない */
     const curName = (o.list.find(y => y.id===cur) || {}).name || str(rec['_'+x.col+'_value'+FVK]);
+    if(cur && cpNorm(curName) && cpNorm(curName)===cpNorm(key)) return;   /* COMPASS の 今の 値が B-06 と 同じ 名前 → 同じ (学習で 別の 値を 作らない — v3.41) */
     const c = cpMatch(o.list, cpAliases(x.f.k, key));
     let lr = cpLearnedOf(X.learned, x.f.k, b, key);
     if(lr && lr.src==='hist' && c[0] && c[0].s>=80 && !(c[1] && c[1].s===c[0].s)) lr = null;
+    const ex = cpExact(c, key);
     let to = '';
-    if(lr && o.list.some(y => y.id===lr.id)) to = lr.id;
+    if(ex) to = ex.id;
+    else if(lr && o.list.some(y => y.id===lr.id)) to = lr.id;
     else if(c[0] && c[0].s>=80 && !(c[1] && c[1].s===c[0].s)) to = c[0].id;
     if(to && to===cur) return;
     if(!to && cur && c.some(y => y.id===cur && y.s>=80)) return;   /* 候補が決まらなくても 今の COMPASS の値が B-06 に合っていれば同じ */
@@ -11249,7 +11264,7 @@ async function openInfo(){
       + rd('pc', 'PCウィジェット', 'B06Widget.exe — デスクトップ右下の アイコン') + rd('pip', 'ブラウザ ウィジェット', 'ページの 右下の B-06 アイコン → 小さな窓');
   }
   wg += '<div class="muted" style="font-size:10.5px;margin-top:8px;text-align:right">✦ Powered by LEENAI Automation System</div>';
-  const md = modal('ℹ INFO', sec(1, '📦 自動バックアップ', bk) + sec(2, '📘 操作マニュアル', man) + sec(3, '🖥 B-06 ウィジェット', wg), null, true);
+  const md = modal('ℹ INFO', sec(1, '📦 自動バックアップ', bk) + sec(2, '📘 操作マニュアル', man) + sec(3, '🖥 B-06 ウィジェット', wg) + sec(4, '🧠 学習した 書き方（COMPASS の 一覧との 対応）', '<div id="info-learn">読込中…</div>'), null, true);
   const box = md.el;
   const iwg = box.querySelector('#info-wg'); if(iwg) iwg.addEventListener('click', ev => { ev.preventDefault(); wdgGuide(true); });
   box.querySelectorAll('input[name="info-wdg"]').forEach(r => r.addEventListener('change', () => {
@@ -11265,6 +11280,7 @@ async function openInfo(){
     try{ const r = await SpMemo._f(SpMemo._item('backup')); if(r.ok){ const m = await r.json(); const a = box.querySelector('#info-open'); if(a && m.webUrl){ a.href = m.webUrl; a.style.display = ''; } } }catch(e){}
   }
   infoManList(box);
+  infoLearnList(box);
   const up = box.querySelector('#info-up');
   if(up) up.addEventListener('change', async () => {
     const fs = Array.from(up.files||[]); if(!fs.length) return;
@@ -11276,6 +11292,42 @@ async function openInfo(){
   });
 }
 const INFO_MIME = {pdf:'application/pdf', html:'text/html', htm:'text/html'};
+/* INFO 4. 学習した 書き方 (Cowork 2026-12-10 v3.41): B-06 の 書き方 → COMPASS の 項目 (cfg/compass_map.json — 全員 共有)。
+   自分が 選んで 覚えた ものだけ 削除できる (ほかの 人・COMPASS 入力実績 の 学習は 見るだけ)。国内転売 などへの 記録は 使わない (印) */
+const CP_KIND_LB = {carrier:'船社', pod:'POD', port:'POL', customs:'乙仲', grade:'品目', buyer:'販売先', otsu:'乙仲', freight:'海上運賃区分', saleco:'販売CO'};
+async function cpMapForget(kind, key){
+  for(let i=0;i<2;i++){
+    const r = await memoStore().get(CP_MAP).catch(e => ({err:e})); if(r.err) throw r.err;
+    const map = (r.doc && r.doc.map) || {}; if(!map[kind] || !map[kind][key]){ S.cpMap = map; return; }
+    delete map[kind][key]; if(!Object.keys(map[kind]).length) delete map[kind];
+    try{ await memoStore().put(CP_MAP, {map:map, updated_at:new Date().toISOString()}, r.etag); S.cpMap = map; return; }
+    catch(e){ if(e.status!==412) throw e; }
+  }
+  throw new Error('同時に 更新が 重なりました');
+}
+async function infoLearnList(box){
+  const el = box.querySelector('#info-learn'); if(!el) return;
+  let map; try{ map = await cpMapLoad(); }catch(e){ el.textContent = '読めません'; return; }
+  const me = (LEENAI.user && LEENAI.user.name) || userEmail(), rows = [];
+  Object.keys(map || {}).filter(kd => !/^(invco)$/.test(kd)).sort().forEach(kd => Object.keys(map[kd] || {}).sort().forEach(k => {
+    const e = map[kd][k]; if(!e || typeof e!=='object') return;
+    const [kind, st] = kd.split('@'); rows.push({kd:kd, k:k, e:e, kind:kind, st:st || ''}); }));
+  if(!rows.length){ el.innerHTML = '<div class="muted" style="font-size:12.5px">まだ ありません</div>'; return; }
+  el.innerHTML = '<div class="muted" style="font-size:11.5px;margin-bottom:4px">COMPASS に入力・比べる時に 使います（名前が そのまま 同じ 項目が あれば そちらが 先）。削除できるのは 自分が 選んで 覚えた ものだけ</div>'
+    + '<div style="max-height:260px;overflow:auto"><table class="b6-s" style="font-size:12px"><tr><th>項目</th><th>担当</th><th>B-06 の 書き方</th><th>COMPASS</th><th>覚えた人・日時</th><th></th></tr>'
+    + rows.map((x, i) => { const ng = !cpLearnOk(x.e, x.k), mine = !x.e.src && str(x.e.by)===str(me);
+      return '<tr'+(ng ? ' style="opacity:.6"' : '')+'><td>'+esc(CP_KIND_LB[x.kind] || x.kind)+'</td><td>'+esc(x.st ? staffName(x.st) : '全員')+'</td><td>'+esc(x.k)+'</td>'
+        + '<td>'+esc(str(x.e.name))+(ng ? ' <span class="bdg w" title="実際の 船社・港 では ない 項目 — 自動では 使いません">使わない</span>' : '')+'</td>'
+        + '<td class="muted" style="font-size:11px">'+esc(x.e.src==='hist' ? str(x.e.by) : str(x.e.by)+' '+fmtDT(x.e.at))+'</td>'
+        + '<td>'+(mine ? '<button class="b6-btn sm" data-lfg="'+i+'" title="この 対応を 忘れる">削除</button>' : '<span class="muted" style="font-size:10.5px">見るだけ</span>')+'</td></tr>'; }).join('')
+    + '</table></div>';
+  el.onclick = async ev => { const bt = ev.target.closest('[data-lfg]'); if(!bt) return; const x = rows[+bt.dataset.lfg]; if(!x) return;
+    if(!confirm('「'+x.k+'」→「'+str(x.e.name)+'」の 学習を 削除しますか？（全員の 記録から 消えます）')) return;
+    bt.disabled = true;
+    try{ await cpMapForget(x.kd, x.k); toast('学習を 削除しました（'+x.k+' → '+str(x.e.name)+'）', 'ok'); }
+    catch(e){ toast('削除できません: '+String(e.message || e).slice(0, 120), 'danger'); }
+    infoLearnList(box); };
+}
 async function infoManList(box){
   const el = box.querySelector('#info-man'); if(!el) return;
   if(CFG.DEMO){ el.innerHTML = '<span class="muted">デモモードでは SharePoint を読めません。</span>'; return; }
