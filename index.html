@@ -755,6 +755,10 @@ table.b6-t{font-family:"BIZ UDPGothic","BIZ UDゴシック","Meiryo UI","Yu Goth
 .b6-t td .bk-memo.add{position:absolute;right:2px;top:1px;float:none;margin:0;background:var(--read);border-radius:3px;padding:0 2px}
 .b6-t td .amtg:not(.on){position:absolute;right:2px;bottom:1px;margin:0;background:var(--read)}
 .b6-t td .bq.add{position:absolute;right:2px;bottom:1px;margin:0;background:var(--read)}
+.b6-t th .crz{position:absolute;top:0;right:-3px;width:7px;height:100%;cursor:col-resize;z-index:3;touch-action:none}
+.b6-t th .crz:hover{background:color-mix(in srgb,var(--accent) 45%,transparent)}
+.b6-crzl{position:fixed;width:0;border-left:2px dashed var(--accent);z-index:9999;pointer-events:none}
+body.b6-crzing,body.b6-crzing *{cursor:col-resize!important;user-select:none!important}
 .b6-t th{position:sticky;top:0;z-index:2;background:var(--surface2);color:var(--text2);font-weight:700;padding:5px 6px;border-bottom:1px solid var(--border);border-right:1px solid var(--border);white-space:nowrap;text-align:left}
 .b6-t td{padding:3px 6px;border-bottom:1px solid var(--border);border-right:1px solid var(--border);vertical-align:top;white-space:pre-wrap;color:var(--text);max-width:260px}
 .b6-t tr.bk-first td{border-top:2px solid var(--border)}
@@ -1263,7 +1267,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.41', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.42', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2190,12 +2194,52 @@ function setHidBk(b, on){
   toast(on ? 'ブッキング「'+firstLine(b.bkgno || '（番号なし）')+'」を非表示にしました（見出しの「🙈 非表示」で表示）' : '再表示しました', 'ok');
 }
 /* 港ごとの表で 同じ列の幅を そろえる (いちばん広い表に合わせる — ユーザー 2026-12-01) */
+/* 列の幅 (Cowork 2026-12-10 v3.42): 見出しの 右の 端を ドラッグ = 幅・ダブルクリック = 内容に 合わせる。自分の 画面だけ (localStorage・人ごと)。
+   全部の 港の 表に 同じ 幅 (CSS の 規則 1 つ)。幅は 表の 倍率 (zoom) の 前の px — 倍率を 変えても 割合は 同じ。
+   幅を 決めた 列は 中の 文字を 折り返す (Invoice no. などの 折り返さない 文字も — 狭くしても 切れて 見えなく ならないように) */
+const colWKey = () => 'b6_colw_'+str(userEmail()).toLowerCase();
+const colWPref = () => { try{ const v = JSON.parse(localStorage.getItem(colWKey()) || '{}'); return v && typeof v==='object' ? v : {}; }catch(e){ return {}; } };
+function colWSave(P){ try{ if(Object.keys(P).length) localStorage.setItem(colWKey(), JSON.stringify(P)); else localStorage.removeItem(colWKey()); }catch(e){} colWCss(); }
+function colWCss(){
+  let st = document.getElementById('b6-colw-css'); if(!st){ st = document.createElement('style'); st.id = 'b6-colw-css'; document.head.appendChild(st); }
+  const P = colWPref();
+  st.textContent = Object.keys(P).filter(k => /^[a-z0-9_]+$/i.test(k) && +P[k] > 0).map(k => { const w = Math.round(+P[k]), q = '[data-f="'+k+'"]';
+    return '.b6-t th'+q+',.b6-t td'+q+'{box-sizing:border-box!important;width:'+w+'px!important;min-width:'+w+'px!important;max-width:'+w+'px!important}'
+      + '.b6-t th'+q+',.b6-t td'+q+',.b6-t th'+q+' *,.b6-t td'+q+' *{white-space:normal!important;overflow-wrap:anywhere}'; }).join('\n');
+}
+function colWStart(ev, h){
+  const k = h.dataset.crz, th = h.closest('th'); if(!th) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const z = S.boardZoom || 1, r0 = th.getBoundingClientRect(), w0 = r0.width / z, x0 = ev.clientX;
+  const bd = $('#b6-board').getBoundingClientRect();
+  const ln = document.createElement('div'); ln.className = 'b6-crzl'; Object.assign(ln.style, {left:r0.right+'px', top:bd.top+'px', height:bd.height+'px'}); document.body.appendChild(ln);
+  h.setPointerCapture(ev.pointerId); document.body.classList.add('b6-crzing');
+  let w = w0;
+  const mv = e => { w = Math.max(30, w0 + (e.clientX - x0) / z); ln.style.left = (r0.left + w * z)+'px'; };
+  const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+    ln.parentNode && ln.parentNode.removeChild(ln); document.body.classList.remove('b6-crzing');
+    if(Math.abs(w - w0) < 1) return;
+    const P = colWPref(); P[k] = Math.round(w); colWSave(P); syncColW($('#b6-board')); };
+  h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+}
+/* ダブルクリック: 内容に 合わせる (決めた 幅を 外して 自然な 幅を 測り、その幅に 決める) */
+function colWFit(k){
+  const P = colWPref(); delete P[k]; colWSave(P);
+  const wrap = $('#b6-board'); $$('table.b6-t > thead > tr:first-child > th[data-f="'+k+'"]', wrap).forEach(th => { th.style.width = ''; th.style.minWidth = ''; });
+  const z = S.boardZoom || 1; let mx = 0;
+  $$('.b6-t th[data-f="'+k+'"]', wrap).forEach(th => { mx = Math.max(mx, th.getBoundingClientRect().width / z); });
+  if(mx){ const P2 = colWPref(); P2[k] = Math.round(Math.max(30, mx)); colWSave(P2); }
+  syncColW(wrap);
+}
+function colWReset(k){ const P = colWPref(); if(k) delete P[k]; colWSave(k ? P : {}); renderBoard(); }
 function syncColW(wrap){
   const ths = Array.from(wrap.querySelectorAll('table.b6-t > thead > tr:first-child > th'));
   if(wrap.querySelectorAll('table.b6-t').length < 2) return;
-  const key = th => th.dataset.f || ('#'+th.cellIndex), mx = {};
-  ths.forEach(th => { const w = th.offsetWidth; if(w) mx[key(th)] = Math.max(mx[key(th)] || 0, w); });
-  ths.forEach(th => { const w = mx[key(th)]; if(w){ th.style.boxSizing = 'border-box'; th.style.width = w+'px'; th.style.minWidth = w+'px'; } });
+  const key = th => th.dataset.f || ('#'+th.cellIndex), mx = {}, P = colWPref();
+  const own = th => th.dataset.f && P[th.dataset.f] > 0;   /* 自分で 幅を 決めた 列は CSS の 規則で (ここでは さわらない) */
+  ths.forEach(th => { if(own(th)){ th.style.width = ''; th.style.minWidth = ''; } });
+  ths.forEach(th => { if(own(th)) return; const w = th.offsetWidth; if(w) mx[key(th)] = Math.max(mx[key(th)] || 0, w); });
+  ths.forEach(th => { if(own(th)) return; const w = mx[key(th)]; if(w){ th.style.boxSizing = 'border-box'; th.style.width = w+'px'; th.style.minWidth = w+'px'; } });
 }
 function renderBoard(){
   S._dupRev = (S._dupRev || 0) + 1;   /* 重複 Booking no. の索引を 描くたびに 1 回だけ作り直す */
@@ -2745,7 +2789,7 @@ function cpNewSched(){
 }
 function boardTable(region, list, F){
   const cols = boardCols(region, true), span = spanColsOf(region);
-  let h = '<table class="b6-t"><thead><tr><th class="no" title="表示順の番号（並び・フィルターで変わります）">No.</th><th title="ブッキング操作"></th><th title="行操作"></th>'+cols.map(c=>'<th class="'+(c.dt?'dt':'')+(c.st?' stc':'')+'" data-f="'+c.k+'">'+esc(c.l)+cpColMark(c.k)+'</th>').join('')+'</tr></thead><tbody>';
+  let h = '<table class="b6-t"><thead><tr><th class="no" title="表示順の番号（並び・フィルターで変わります）">No.</th><th title="ブッキング操作"></th><th title="行操作"></th>'+cols.map(c=>'<th class="'+(c.dt?'dt':'')+(c.st?' stc':'')+'" data-f="'+c.k+'">'+esc(c.l)+cpColMark(c.k)+'<span class="crz" data-crz="'+c.k+'" title="ドラッグで 列の幅・ダブルクリックで 内容に 合わせる"></span></th>').join('')+'</tr></thead><tbody>';
   let no = 0;   /* 表示順の番号 (削除済みは数えない) */
   list.forEach(b => {
     const rows = visRows(b, F.del); if(!rows.length) return;
@@ -3331,6 +3375,7 @@ function openColPick(){
     + fixKs.map(k => '<span>'+esc(COL_LABEL[k])+(k==='customs' ? ' <span title="1 ブッキング 1 業者 — 結合・入力方式 固定">（結合 固定）</span>' : '')+'</span>').join('')+'</div></details>';
   const m = modal('☰ 表示する列', h, [
     {label:'全部表示', fn:c => { colHiddenSave(new Set()); c(); renderBoard(); }},
+    {label:'列の幅を 元に戻す', fn:c => { c(); colWReset(''); toast('列の幅を 元に 戻しました（自動）', 'info'); }},
     {label:'既定に戻す', fn:c => { try{ localStorage.removeItem(colSpanKey()); localStorage.removeItem(colInKey()); }catch(e){} c(); renderBoard(); toast('まとめ方・入力を 既定に 戻しました', 'info'); }},
     {label:'閉じる', pri:true, fn:c => c()}]);
   const box = m.el.querySelector('.b6-modal'); if(box) box.style.width = 'auto';
@@ -11960,7 +12005,20 @@ function initUI(){
     }
   });
   /* 右クリック → 書式 */
+  /* 列の幅 (v3.42): 見出しの 右の 端 */
+  colWCss();
+  $('#b6-board').addEventListener('pointerdown', ev => { const h = ev.target.closest('.crz'); if(h && ev.button===0) colWStart(ev, h); }, true);
+  $('#b6-board').addEventListener('click', ev => { if(ev.target.closest('.crz')){ ev.stopPropagation(); ev.preventDefault(); } }, true);
+  $('#b6-board').addEventListener('dblclick', ev => { const h = ev.target.closest('.crz'); if(!h) return; ev.stopPropagation(); ev.preventDefault(); colWFit(h.dataset.crz); }, true);
   $('#b6-board').addEventListener('contextmenu', ev => {
+    /* 見出しを 右クリック: この列の幅を 元に戻す (幅を 決めた 列だけ) */
+    { const th = ev.target.closest('.b6-t th[data-f]'); if(th){ const k = th.dataset.f; if(!(colWPref()[k] > 0)) return;
+        ev.preventDefault(); closeMenu();
+        const m = document.createElement('div'); m.className = 'b6-menu'; m.id = 'b6-menu';
+        m.innerHTML = '<button data-cwr="1">この列の幅を 元に戻す</button>';
+        Object.assign(m.style, {position:'fixed', left:ev.clientX+'px', top:ev.clientY+'px'});
+        m.addEventListener('click', e => { e.stopPropagation(); if(e.target.closest('[data-cwr]')){ closeMenu(); colWReset(k); toast((COL_LABEL[k] || k)+' の 幅を 元に 戻しました', 'info'); } });
+        document.body.appendChild(m); setTimeout(() => document.addEventListener('click', closeMenu, {once:true}), 0); return; } }
     /* No. を右クリック = その行を選んで 行全体の書式 (ユーザー 2026-12-02) */
     const no = ev.target.closest('td.no'), trn = no && no.closest('tr[data-k]');
     if(trn){ const t0 = $$('#b6-board tr[data-k="'+CSS.escape(trn.dataset.k)+'"] td.ed')[0]; if(!t0) return;
