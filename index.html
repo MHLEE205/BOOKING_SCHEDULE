@@ -1263,7 +1263,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.39', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.40', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -3713,7 +3713,7 @@ async function on412(kind, obj){
 const UNDO_MAX = 50;
 let UNDO_KEYS = null;
 function undoKeys(){
-  if(!UNDO_KEYS){ UNDO_KEYS = new Set(['port','approval','bkgno','invoiceno','pod','carrier','vessel','grade','packer','qty_raw','cyopen','cycut','etd','eta','delivery']);
+  if(!UNDO_KEYS){ UNDO_KEYS = new Set(['port','approval','bkgno','invoiceno','pod','carrier','vessel','grade','packer','qty_raw','cyopen','cycut','etd','eta','delivery','fmt']);   /* fmt = 書式・枠線 (v3.40) */
     Object.values(REGION_COLUMNS).forEach(l => l.forEach(k => UNDO_KEYS.add(k))); }
   return UNDO_KEYS;
 }
@@ -3724,7 +3724,7 @@ function undoRec(lv, b, a, prev, patch){
   const next = {}; ks.forEach(k => next[k] = patch[k]);
   const pv = {}; ks.forEach(k => pv[k] = prev[k]==null ? '' : prev[k]);
   if(ks.every(k => str(pv[k])===str(next[k]))) return;
-  S.undo = S.undo || []; S.undo.push({lv:lv, bookkey:b.bookkey, aid:a ? a.id : null, prev:pv, next:next, f:ks.find(k => undoKeys().has(k))});
+  S.undo = S.undo || []; S.undo.push({lv:lv, bookkey:b.bookkey, aid:a ? a.id : null, prev:pv, next:next, f:ks.find(k => k!=='fmt' && undoKeys().has(k)) || 'fmt', fc:S._fmtCell || null});
   if(S.undo.length > UNDO_MAX) S.undo.shift();
   S.redo = [];
 }
@@ -3737,15 +3737,16 @@ async function undoStep(redo){
   const obj = e.aid ? a : b, want = redo ? e.prev : e.next, put = redo ? e.next : e.prev;
   /* その後 ほかの人 (または自動更新) が変えていたら 上書きしない */
   if(Object.keys(want).some(k => str(obj[k])!==str(want[k]))){ toast('このセルは その後 変わっています（'+(COL_LABEL[e.f] || e.f)+'）— 戻しません', 'warn'); return; }
-  const lbl = (COL_LABEL[e.f] || e.f)+'：'+(str(want[e.f]) || '（空）')+' → '+(str(put[e.f]) || '（空）');
+  const lbl = e.f==='fmt' ? '書式・枠線' : (COL_LABEL[e.f] || e.f)+'：'+(str(want[e.f]) || '（空）')+' → '+(str(put[e.f]) || '（空）');
+  const ck = e.f==='fmt' ? (e.fc || (e.aid ? 'packer' : 'bkgno')) : e.f;
   S._undoBusy = true;
-  try{ if(e.aid) await saveAsg(b, a, Object.assign({}, put), e.f); else await saveBooking(b, Object.assign({}, put), e.f); }
+  try{ if(e.aid) await saveAsg(b, a, Object.assign({}, put), ck); else await saveBooking(b, Object.assign({}, put), ck); }
   finally{ S._undoBusy = false; }
   if(Object.keys(put).every(k => str(obj[k])===str(put[k]))){ to.push(e); toast((redo ? 'やり直しました' : '元に戻しました')+' — '+lbl, 'ok'); }
   /* 戻したセルを選ぶ */
   const tr = document.querySelector('#b6-board tr[data-k="'+CSS.escape(e.bookkey)+'"]');
-  const td = e.aid ? document.querySelector('#b6-board td[data-lv="A"][data-aid="'+CSS.escape(e.aid)+'"][data-f="'+e.f+'"]')
-                   : tr && tr.querySelector('td[data-lv="B"][data-f="'+e.f+'"]');
+  const td = e.aid ? document.querySelector('#b6-board td[data-lv="A"][data-aid="'+CSS.escape(e.aid)+'"][data-f="'+ck+'"]')
+                   : tr && tr.querySelector('td[data-lv="B"][data-f="'+ck+'"]');
   if(td){ setCellSel(td); td.scrollIntoView({block:'nearest', inline:'nearest'}); }
 }
 async function saveBooking(b, patch, cellKey){
@@ -4425,7 +4426,19 @@ const FMT = {
   COLORS: [['red','赤'],['blue','青'],['navy','紺'],['green','緑'],['orange','橙'],['purple','紫'],['pink','桃'],['teal','青緑'],['brown','茶'],['gray','灰']],
   BGS:    [['yellow','黄'],['red','赤'],['green','緑'],['blue','青'],['orange','橙'],['gray','灰'],['pink','ピンク'],['purple','紫'],['cyan','水色'],['lime','黄緑']],
   SIZES:  [['S','小'],['','標準'],['L','大'],['XL','特大']],
+  /* 枠線 (Cowork 2026-12-10 v3.40): bd = {t,r,b,l: "太さ|色"} — 太さ 1 = 細 (1px)・2 = 太 (2.5px)、色 k = 黒 (黒い画面では 明るい灰) */
+  BDW: [['1','細'],['2','太']],
+  BDC: [['k','黒','var(--bdk)'],['red','赤','#e03131'],['blue','青','#1c7ed6'],['green','緑','#2f9e44'],['orange','橙','#f08c00']],
 };
+/* 枠線の CSS (セル自体の 線: 選択の 青・他の人の 紫・COMPASS 差の 橙 は outline / 内側の影 なので その上に 見える) */
+(function(){
+  const side = {t:'top', r:'right', b:'bottom', l:'left'}, css = ['.b6-t{--bdk:#111} [data-theme=dark] .b6-t,[data-theme=focus] .b6-t{--bdk:#ced4da}',
+    '.b6-t td.fbd{position:relative}', ".b6-t td.fbd::before{content:'';position:absolute;top:0;left:0;right:-1px;bottom:-1px;pointer-events:none;z-index:1}"];
+  Object.keys(side).forEach(sd => FMT.BDW.forEach(([w]) => FMT.BDC.forEach(([c, , col]) =>
+    css.push('.b6-t td.bd'+sd+w+'-'+c+'::before{border-'+side[sd]+':'+(w==='2' ? '2.5px' : '1px')+' solid '+col+'}'))));
+  const st = document.createElement('style'); st.id = 'b6-bd-css'; st.textContent = css.join('\n'); document.head.appendChild(st);
+})();
+const bdOk = v => { const m = /^([12])\|([a-z]+)$/.exec(str(v)); return m && FMT.BDC.some(x => x[0]===m[2]) ? m[1]+'-'+m[2] : ''; };
 function fmtOf(o){
   if(!o) return {};
   if(o._fmtSrc!==o.fmt){ o._fmtSrc = o.fmt; try{ o._fmt = o.fmt ? JSON.parse(o.fmt) : {}; }catch(e){ o._fmt = {}; } }
@@ -4442,6 +4455,7 @@ function fmtCls(o, k, b){
   if(f.x) c += ' fst';
   if(f.i) c += ' fit';   /* 斜体 (ユーザー 2026-12-03) */
   if(Array.isArray(f.r) && f.r.length) c += ' hpf';
+  if(f.bd && typeof f.bd==='object'){ let n = 0; ['t','r','b','l'].forEach(sd => { const v = bdOk(f.bd[sd]); if(v){ c += ' bd'+sd+v; n++; } }); if(n) c += ' fbd'; }
   const bg = f.bg || row.bg;
   if(bg && ok(bg)) c += ' bg-'+bg;
   return c;
@@ -4486,7 +4500,7 @@ function cellMultiClick(td, range){
   cellMultiPaint();
 }
 /* 書式を まとめて付ける。targets = [{bk, lv, id, f}]。replace = その組み合わせに置き換え (よく使う・貼り付け) */
-const FMT_KEYS = ['c', 's', 'b', 'u', 'x', 'i', 'bg'];
+const FMT_KEYS = ['c', 's', 'b', 'u', 'x', 'i', 'bg', 'bd'];
 async function applyFmt(targets, change, replace){
   if(!S.hasFmt){ toast('書式の列 (leenai_fmt) がまだ使えません。⚙ 診断 →「書式の列を作成・公開」を押してから再読み込みしてください', 'warn'); return; }
   const groups = new Map();
@@ -4494,16 +4508,18 @@ async function applyFmt(targets, change, replace){
     const a = t.lv==='A' && t.f!=='_row' ? b.rows.find(x => x.id===t.id) : null; if(t.lv==='A' && t.f!=='_row' && !a) return;
     const o = a || b, gk = (a ? 'A:' : 'B:')+o.id;
     if(!groups.has(gk)) groups.set(gk, {b:b, a:a, ks:[]});
-    const g = groups.get(gk); if(!g.ks.includes(t.f)) g.ks.push(t.f); });
+    const g = groups.get(gk); if(!g.ks.includes(t.f)){ g.ks.push(t.f); (g.ts = g.ts || {})[t.f] = t; } });
   for(const g of groups.values()){
     const o = g.a || g.b, all = JSON.parse(JSON.stringify(fmtOf(o)));
-    g.ks.forEach(k => { const old = all[k] || {}, cur = replace ? Object.assign({}, change, old.r ? {r:old.r, h:old.h} : {}) : Object.assign({}, old, change);
+    g.ks.forEach(k => { const old = all[k] || {}, ch = typeof change==='function' ? change(old, g.ts[k]) : change;   /* 関数 = セルごとに 違う 変更 (枠線) */
+      const cur = replace ? Object.assign({}, ch, old.r ? {r:old.r, h:old.h} : {}) : Object.assign({}, old, ch);
       Object.keys(cur).forEach(x => { if(!cur[x]) delete cur[x]; });
       if(Object.keys(cur).length) all[k] = cur; else delete all[k]; });
     const json = Object.keys(all).length ? JSON.stringify(all) : null;
     if(json===(o.fmt||null)) continue;
     const ck = g.ks[0]==='_row' ? 'bkgno' : g.ks[0];
-    if(g.a) await saveAsg(g.b, g.a, {fmt:json}, ck); else await saveBooking(g.b, {fmt:json}, ck);
+    S._fmtCell = ck;
+    try{ if(g.a) await saveAsg(g.b, g.a, {fmt:json}, ck); else await saveBooking(g.b, {fmt:json}, ck); }finally{ S._fmtCell = null; }
   }
   cellMultiPaint();
 }
@@ -4517,7 +4533,25 @@ function fmtRecentAdd(f){
 const fmtOkV = v => /^[a-z0-9_-]{1,20}$/i.test(str(v));
 const fmtPreCls = f => (f.c && fmtOkV(f.c) ? ' fc-'+f.c : '')+(f.bg && fmtOkV(f.bg) ? ' bg-'+f.bg : '')+(f.b ? ' fb' : '')+(f.u ? ' ful' : '')+(f.x ? ' fst' : '')+(f.i ? ' fit' : '');
 const fmtNm = (L, v) => (L.find(x => x[0]===v) || [])[1] || v;
-const fmtPreTip = f => [f.c && '文字 '+fmtNm(FMT.COLORS, f.c), f.s && 'サイズ '+fmtNm(FMT.SIZES, f.s), f.b && '太字', f.u && '下線', f.x && '取消線', f.i && '斜体', f.bg && 'セル '+fmtNm(FMT.BGS, f.bg)].filter(Boolean).join('・');
+const fmtPreTip = f => [f.c && '文字 '+fmtNm(FMT.COLORS, f.c), f.s && 'サイズ '+fmtNm(FMT.SIZES, f.s), f.b && '太字', f.u && '下線', f.x && '取消線', f.i && '斜体', f.bg && 'セル '+fmtNm(FMT.BGS, f.bg), f.bd && typeof f.bd==='object' && Object.keys(f.bd).length && '枠線'].filter(Boolean).join('・');
+/* 枠線を 付ける (Cowork 2026-12-10 v3.40)。pos: o = 外枠・t/b/l/r = その辺・n = 枠なし。複数セルの 外枠 = 選んだ 範囲の 外側の 辺だけ (隣も 選ばれている 辺は 付けない) */
+async function bdApply(T, pos, w, c){
+  if(pos==='n'){ await applyFmt(T, {bd:''}, false); return; }
+  const v = w+'|'+c, sides = pos==='o' ? ['t','r','b','l'] : [pos];
+  let edge = null;
+  if(pos==='o' && T.length > 1){
+    const rs = T.map(t => { const td = cpTdOf(t); return td ? td.getBoundingClientRect() : null; });
+    const near = (a, b) => Math.abs(a - b) < 3, ovH = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2, ovV = (a, b) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+    edge = new Map();
+    T.forEach((t, i) => { const r = rs[i]; if(!r){ edge.set(t, sides); return; }
+      const has = f => rs.some((q, j) => j!==i && q && f(q));
+      edge.set(t, sides.filter(sd => !(sd==='t' ? has(q => near(q.bottom, r.top) && ovH(q, r)) : sd==='b' ? has(q => near(q.top, r.bottom) && ovH(q, r))
+        : sd==='l' ? has(q => near(q.right, r.left) && ovV(q, r)) : has(q => near(q.left, r.right) && ovV(q, r))))); });
+  }
+  await applyFmt(T, (old, t) => { const bd = Object.assign({}, old.bd && typeof old.bd==='object' ? old.bd : {});
+    (edge ? edge.get(t) || [] : sides).forEach(sd => { bd[sd] = v; });
+    return {bd:Object.keys(bd).length ? bd : ''}; }, false);
+}
 /* 書式を付けるセル: 複数選んでいて その中を右クリックした時は 全部 */
 function fmtTargets(td){
   const k = tdKey(td); if(!k) return [];
@@ -4568,7 +4602,7 @@ function cellClipCopy(keys){
   const R = Math.max.apply(null, its.map(x => x.dr)) + 1, C = Math.max.apply(null, its.map(x => x.dc)) + 1;
   const g = Array.from({length:R}, () => new Array(C).fill(''));
   its.forEach(x => { g[x.dr][x.dc] = str(x.v).replace(/\t/g, ' ').replace(/\r?\n/g, ' / '); });
-  try{ navigator.clipboard.writeText(g.map(r => r.join('\t')).join('\n')); }catch(e){}
+  try{ navigator.clipboard.writeText(g.map(r => r.join('\t')).join('\n')).catch(() => {}); }catch(e){}
   toast(its.length+' セルを コピーしました（文字＋書式）— 貼り付け先のセルを選んで Ctrl+V', 'info');
 }
 async function cellClipPaste(td){
@@ -4614,6 +4648,9 @@ function rowTargets(bk){
   $$('#b6-board tr[data-k="'+CSS.escape(bk)+'"] td.ed').forEach(x => { const kk = tdKey(x); if(kk && !out.some(y => sameKey(y, kk))) out.push(kk); });
   return out;
 }
+/* 枠線の 太さ・色 (このパソコンで 覚える) */
+const bdW = () => { let v = ''; try{ v = localStorage.getItem('b6.bdW') || ''; }catch(e){} return FMT.BDW.some(x => x[0]===v) ? v : '1'; };
+const bdC = () => { let v = ''; try{ v = localStorage.getItem('b6.bdC') || ''; }catch(e){} return FMT.BDC.some(x => x[0]===v) ? v : 'k'; };
 function openFmt(ev, td, opt){
   const tr = td.closest('tr'), b = S.bk.get(tr.dataset.k); if(!b) return;
   if(b.deleted){ toast('削除済みのブッキングです', 'warn'); return; }
@@ -4651,6 +4688,11 @@ function openFmt(ev, td, opt){
       + '<div class="sec">背景（塗りつぶし）<button class="sz dz scl" data-clr="bg" title="'+esc(where)+'の 背景と このブッキング全体の 背景を消す">背景だけ消す</button></div>'
       + '<div class="fr"><span title="'+esc(where)+'">'+(rowMode || multi ? '選んだセル' : 'このセル')+'</span>'+sw('bg', FMT.BGS, f.bg, 'bg')+'</div>'
       + '<div class="fr"><span title="このブッキングの 全部の行（Packer 行も）">ブッキング全体</span>'+sw('_row', FMT.BGS, row.bg, 'bg')+'</div>'
+      + '<div class="sec">枠線<button class="sz dz scl" data-bd="n" title="'+esc(where)+'の 枠線を消す">枠なし</button></div>'
+      + '<div class="fr"><span title="'+esc(multi || rowMode ? '外枠 = 選んだ範囲の 外側だけ・上下左右 = 各セル' : 'このセル')+'">位置</span>'
+      + [['o','□ 外枠'],['t','上'],['b','下'],['l','左'],['r','右'],['n','枠なし']].map(([v, l]) => '<button class="sz" data-bd="'+v+'"'+(!multi && f.bd && f.bd[v] ? ' style="font-weight:800"' : '')+'>'+l+'</button>').join('')+'</div>'
+      + '<div class="fr"><span>太さ・色</span>'+FMT.BDW.map(([v, l]) => '<button class="sz'+(bdW()===v ? ' on' : '')+'" data-bdw="'+v+'">'+l+'</button>').join('')
+      + '<span style="width:8px;flex:none"></span>'+FMT.BDC.map(([v, l, col]) => '<button class="sw'+(bdC()===v ? ' on' : '')+'" data-bdc="'+v+'" title="'+l+'" style="background:transparent;border:2.5px solid '+col+'"></button>').join('')+'</div>'
       + '<div class="sec">コピー・貼り付け</div>'
       + '<div class="fr"><span title="文字と書式を そのまま">文字＋書式</span><button class="sz" data-ccopy="1" title="'+esc(where)+'の 文字と書式をコピー (Ctrl+C)">📋 コピー</button>'
       + '<button class="sz" data-cpaste="1"'+(S.cellClip ? ' title="このセルを 左上にして 貼り付け (Ctrl+V)"' : ' disabled title="先に セルをコピー"')+'>📌 貼り付け'+(S.cellClip ? ' <span class="muted" style="font-size:10.5px">'+S.cellClip.length+' セル</span>' : '')+'</button></div>'
@@ -4678,7 +4720,10 @@ function openFmt(ev, td, opt){
     if(bt.dataset.cpaste){ closeMenu(); await cellClipPaste(td); return; }
     if(bt.dataset.paste){ closeMenu(); await fmtPaste(td); return; }
     if(bt.dataset.pre!=null){ const p = fmtRecent()[+bt.dataset.pre]; if(p){ await applyFmt(T, p, true); fmtRecentAdd(p); } draw(); return; }
-    if(bt.dataset.clear){ await applyFmt(T, {c:'', s:'', b:'', u:'', x:'', i:'', bg:'', r:'', h:''}, false); draw(); return; }
+    if(bt.dataset.clear){ await applyFmt(T, {c:'', s:'', b:'', u:'', x:'', i:'', bg:'', bd:'', r:'', h:''}, false); draw(); return; }
+    if(bt.dataset.bdw){ try{ localStorage.setItem('b6.bdW', bt.dataset.bdw); }catch(err){} draw(); return; }
+    if(bt.dataset.bdc){ try{ localStorage.setItem('b6.bdC', bt.dataset.bdc); }catch(err){} draw(); return; }
+    if(bt.dataset.bd){ await bdApply(T, bt.dataset.bd, bdW(), bdC()); draw(); return; }
     if(bt.dataset.clr==='t'){ await applyFmt(T, {c:'', s:'', b:'', u:'', x:'', i:'', r:'', h:''}, false); draw(); return; }
     if(bt.dataset.clr==='bg'){ await applyFmt(T, {bg:''}, false);
       await applyFmt(Array.from(new Set(T.map(t => t.bk))).map(bk => ({bk:bk, lv:'B', id:'', f:'_row'})), {bg:''}, false); draw(); return; }
