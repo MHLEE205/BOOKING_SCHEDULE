@@ -31,6 +31,19 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 #b6-fab .s{font-size:7.8px}
 #b6-fab .n{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#e03131;color:#fff;font:700 11px/18px Arial,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff}
 @media print{#b6-fab{display:none!important}}
+/* 窓の 幅に 合わせて 上の 部分 (見出し・タブ・絞り込み・地図・ログイン画面) を 段階的に 小さく (v3.44 Cowork 2026-12-11)
+   1600px 以上 = 今の まま。表 (Ctrl+ホイールの 倍率) は 別 — ここでは 変えない。zoom なので 文字・余白・アイコン・チップが 一緒に 小さく なる */
+:root{--b6ui:1}
+@media(max-width:1599px){:root{--b6ui:.95}}
+@media(max-width:1439px){:root{--b6ui:.9}}
+@media(max-width:1199px){:root{--b6ui:.85}}
+@media(max-width:1049px){:root{--b6ui:.8}}
+@media(max-width:899px){:root{--b6ui:.75}}
+@media(max-width:800px){:root{--b6ui:.7}}
+.ln-header,.b6-demo,.b6-tabs,.b6-top,.ln-footer,.ln-splash-card{zoom:var(--b6ui)}
+/* 狭い 時: 絞り込みの 1 行が 2 行に 崩れないように 間を 詰める (検索・選択を 少し 細く) */
+@media(max-width:1599px){.b6-fbar .fg{padding:2px 5px}.b6-fbar .fq{min-width:90px}.b6-fbar select.b6-sel{max-width:118px!important}}
+@media(max-width:1199px){.b6-fbar .fg{padding:2px 3px}.b6-fbar .fq{min-width:60px;margin-left:2px}.b6-fbar select.b6-sel{max-width:96px!important}.b6-fbar input[type=date]{width:118px}}
 .b6-rb.b6-rp{width:auto;border-radius:15px;padding:0 11px;gap:4px;font-size:12.5px;font-weight:700}
 .b6-info-btn.b6-rb:hover{border-color:var(--text3);background:var(--surface2);color:var(--text)}
 .b6-tab{background:none;border:1px solid transparent;border-bottom:none;color:var(--text2);padding:7px 14px;font:inherit;font-weight:600;cursor:pointer;border-radius:8px 8px 0 0}
@@ -1267,7 +1280,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.43', date:'2026-12-11', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.44', date:'2026-12-11', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
