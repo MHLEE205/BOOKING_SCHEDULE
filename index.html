@@ -1263,7 +1263,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.38', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.39', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2291,6 +2291,7 @@ function allocSaveRect(p){ const b = p.getBoundingClientRect(); let h = Math.rou
 function allocMin(on){
   const p = $('#b6-alloc'); if(!p) return;
   p.classList.toggle('min', on);
+  if(!on) allocRefEnsure();
   const bt = p.querySelector('[data-am]'); if(bt){ bt.textContent = on ? '□' : '▁'; bt.title = on ? '元に戻す' : '最小化（もう一度押すと 元の大きさ）'; }
   const hd = p.querySelector('.ah b'); if(hd) hd.textContent = on ? '📊 割り当て' : '割り当て';
   p.querySelector('.ah').title = on ? 'クリック = 元に戻す・ドラッグ = 移動' : '';
@@ -2370,16 +2371,23 @@ function allocBoot(zoomOnly, w0){
       + ' #content-alloc #fSTF,#content-alloc #fPOL,#content-alloc #fPOD,#content-alloc #fPK,#content-alloc #iT{margin:0!important;padding:3px 0;align-items:center;border-top:1px solid var(--border)}'
       + ' #content-alloc #fSTF{border-top:0} #content-alloc #iT{margin-bottom:8px!important;border-bottom:1px solid var(--border);padding-bottom:4px}'
       + ' #content-alloc .flt-label,#content-alloc #iT::before{display:inline-block;min-width:74px;font-size:11px;font-weight:800;color:color-mix(in srgb,var(--g) 85%,var(--text));white-space:nowrap}'
-      + ' #content-alloc #iT::before{content:"📦 品目";margin-right:2px}';
+      + ' #content-alloc #iT::before{content:"📦 品目";margin-right:2px}'
+      /* 別ウィンドウの 更新 行 (上に 固定・右寄せ) */
+      + ' #b6-refbar{position:sticky;top:0;z-index:60;display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:3px 10px;background:var(--surface2);border-bottom:1px solid var(--border)}'
+      + ' #b6-art{color:var(--text3);font-size:11px;white-space:nowrap}'
+      + ' #b6-arf{background:#16a34a;border:1px solid #16a34a;color:#fff;font-weight:700;border-radius:999px;font-size:12px;line-height:18px;padding:0 10px;cursor:pointer;box-shadow:0 1px 4px color-mix(in srgb,#16a34a 40%,transparent)}'
+      + ' #b6-arf:hover{background:#15803d;border-color:#15803d} #b6-arf i{display:inline-block;font-style:normal} #b6-arf.busy i{animation:b6spin 1s linear infinite} @keyframes b6spin{to{transform:rotate(360deg)}}';
     d.head.appendChild(s);
   }
   allocFilterMemo(w);
-  if(!w0 && !w._b6refw){ w._b6refw = true;   /* データを 読み終わったら 更新 ボタンを 止める */
+  /* 更新 ボタン: 右の パネルは 見出し (.ah)・別ウィンドウは 中の 上に 固定の 小さな 行 (Cowork 2026-12-10 v3.39)。読み込みごとに 有るか 確かめる (1 つだけ) */
+  allocRefEnsure(w0);
+  if(!w._b6refw){ w._b6refw = true;   /* データを 読み終わったら 更新 ボタンを 止める */
     const f = w.AL_loadAll;
-    if(typeof f==='function') w.AL_loadAll = async function(){ try{ return await f.apply(this, arguments); }finally{ allocRefBusy(false); } };
-    else allocRefBusy(false); }
-  if(!w._allocLoaded) w.switchTab('alloc');
-  else if(!w0) allocRefBusy(false);
+    if(typeof f==='function') w.AL_loadAll = async function(){ try{ return await f.apply(this, arguments); }finally{ allocRefBusy(false, w0); } };
+    else allocRefBusy(false, w0); }
+  if(!w._allocLoaded){ allocRefBusy(true, w0); w.switchTab('alloc'); }
+  else allocRefBusy(false, w0);
   allocSide(d);
   allocRemainHon(w0);
   if(w0) d.title = '割り当て — B-06';
@@ -2545,11 +2553,34 @@ async function allocRemainHon(w0){
   });
   console.info('割り当て 残本数: 行 '+nRow+' / 表示 '+nHit+' (購買明細 '+BD.length+'・本数あり '+rh.size+'・ブッキング明細 '+BK.length+')');
 }
-/* 割り当ての 更新 ボタン: 読み込み中 = 回る・終わったら「更新 07:41」 */
-function allocRefBusy(on){
-  const p = $('#b6-alloc'), b = p && p.querySelector('.arf'); if(!b) return;
-  b.classList.toggle('busy', on); b.disabled = false;
-  if(!on){ const t = p.querySelector('.art'), d = new Date(); if(t) t.textContent = '更新 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+/* 割り当ての 更新 ボタン: 読み込み中 = 回る・終わったら「更新 07:41」。w0 = 別ウィンドウ (無ければ 右の パネル) */
+function allocRefEls(w0){
+  try{ if(w0){ const d = w0.document; return {b:d.getElementById('b6-arf'), t:d.getElementById('b6-art')}; } }catch(e){ return {}; }
+  const p = $('#b6-alloc'); return {b:p && p.querySelector('.arf'), t:p && p.querySelector('.art')};
+}
+function allocRefBusy(on, w0){
+  const x = allocRefEls(w0); if(!x.b) return;
+  x.b.classList.toggle('busy', on); x.b.disabled = false;
+  if(!on){ const d = new Date(); if(x.t) x.t.textContent = '更新 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+}
+/* ボタンが 無ければ 作る (1 つだけ)。パネル: 見出しの ⟳ 更新 (無くなっていたら 戻す)・別ウィンドウ: 文書の 一番 上に 固定の 行 */
+function allocRefEnsure(w0){
+  if(!w0){
+    const p = $('#b6-alloc'), ah = p && p.querySelector('.ah'); if(!ah) return;
+    const bs = ah.querySelectorAll('.arf'); for(let i = 1; i < bs.length; i++) bs[i].remove();
+    if(!bs.length){ const t = document.createElement('span'); t.className = 'art';
+      const b = document.createElement('button'); b.className = 'arf'; b.dataset.ar = '1'; b.title = '更新（最新のデータを 読み直す）'; b.innerHTML = '<i>⟳</i> 更新';
+      const z = ah.querySelector('[data-az]'); ah.insertBefore(t, z); ah.insertBefore(b, z); }
+    return;
+  }
+  let d; try{ d = w0.document; }catch(e){ return; } if(!d || !d.body) return;
+  d.querySelectorAll('#b6-refbar').forEach((x, i) => { if(i) x.remove(); });
+  if(d.getElementById('b6-refbar')) return;
+  const bar = d.createElement('div'); bar.id = 'b6-refbar';
+  bar.innerHTML = '<span id="b6-art"></span><button id="b6-arf" title="更新（最新のデータを 読み直す）"><i>⟳</i> 更新</button>';
+  d.body.insertBefore(bar, d.body.firstChild);
+  bar.querySelector('#b6-arf').addEventListener('click', ev => { const b = ev.currentTarget; if(b.classList.contains('busy')) return;
+    allocRefBusy(true, w0); try{ w0.location.reload(); }catch(e){} });
 }
 function allocOpen(){
   let p = $('#b6-alloc');
@@ -2563,7 +2594,7 @@ function allocOpen(){
     document.body.appendChild(p);
     const fr = p.querySelector('iframe');
     let tries = 0;
-    const kick = () => { tries = 0; const t = setInterval(() => { if(allocBoot() || ++tries > 100) clearInterval(t); }, 200); };
+    const kick = () => { tries = 0; const t = setInterval(() => { if(allocBoot()) clearInterval(t); else if(++tries > 100){ clearInterval(t); allocRefBusy(false); } }, 200); };
     fr.addEventListener('load', kick);
     allocRefBusy(true); fr.src = ALLOC_URL;
     p.addEventListener('wheel', ev => { if(!ev.ctrlKey) return; ev.preventDefault(); allocZoom(ev.deltaY < 0 ? 0.05 : -0.05); }, {passive:false});
@@ -2631,7 +2662,7 @@ function allocOpen(){
     rz.addEventListener('dblclick', () => { try{ localStorage.removeItem(p.classList.contains('fl') ? 'b6_alloc_rect' : 'b6_alloc_w'); }catch(e){} allocLayout(); });
     window.addEventListener('resize', () => { if(p.classList.contains('on')) allocLayout(); });
   }
-  p.classList.add('on'); if(p.classList.contains('min')) allocMin(false); allocLayout(); allocZoom(0); allocLinkPlace();
+  p.classList.add('on'); if(p.classList.contains('min')) allocMin(false); allocRefEnsure(); allocLayout(); allocZoom(0); allocLinkPlace();
 }
 function allocClose(){ const p = $('#b6-alloc'); if(p) p.classList.remove('on'); allocLinkPlace(); }
 /* 割り当てを 別ウィンドウで (もう 1 つの画面へ — ユーザー 2026-12-03)。
