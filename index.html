@@ -1267,7 +1267,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.42', date:'2026-12-10', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.43', date:'2026-12-11', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -6333,8 +6333,12 @@ function memoFloatSet(p, g){
   p.classList.add('float');
   const w = Math.max(260, Math.min(innerWidth - 16, g.w)), h = Math.max(200, Math.min(innerHeight - 16, g.h));
   p.style.width = w+'px'; p.style.height = h+'px';
-  p.style.left = Math.max(0, Math.min(innerWidth - 80, g.x))+'px'; p.style.top = Math.max(0, Math.min(innerHeight - 40, g.y))+'px';
+  /* 窓 全体が 画面の 中に 入るように (画面が 小さく なった 時も 引き戻す — v3.43) */
+  p.style.left = Math.max(0, Math.min(innerWidth - w - 4, g.x))+'px'; p.style.top = Math.max(0, Math.min(innerHeight - h - 4, g.y))+'px';
 }
+/* 何も 決めていない 人の 初め = 右下の 小さな 浮かぶ窓 (右 150px — 画面の 小物・スクロールバーと 重ならない、下 70px、320×420 — v3.43) */
+const MEMO_DEF = {w:320, h:420, r:150, b:70};
+function memoDefGeo(){ return {w:MEMO_DEF.w, h:MEMO_DEF.h, x:innerWidth - MEMO_DEF.r - MEMO_DEF.w, y:innerHeight - MEMO_DEF.b - MEMO_DEF.h}; }
 function memoDock(p){
   p.classList.remove('float'); p.style.left = p.style.top = p.style.height = '';
   IDB.get('memoW').then(w => { p.style.width = (w || 440)+'px'; });
@@ -6369,7 +6373,18 @@ function memoFloatInit(p){
   /* 大きさを変えた後 */
   let tm = null;
   new ResizeObserver(() => { if(!p.classList.contains('float')) return; clearTimeout(tm); tm = setTimeout(() => memoGeoSave(p), 400); }).observe(p);
-  IDB.get('memoGeo').then(g => { if(g && g.w) memoFloatSet(p, g); });
+  /* memoGeo: 位置・大きさ = 浮かぶ窓 / null = ⇥ で 右に 固定を 選んだ / undefined = まだ 何も 決めていない → 右下の 小さな窓 */
+  p.style.visibility = 'hidden';
+  IDB.get('memoGeo').then(g => {
+    if(g && g.w) memoFloatSet(p, g);
+    else if(g!==null) memoFloatSet(p, memoDefGeo());
+  }).finally(() => { p.style.visibility = ''; });
+  /* 画面が 小さく なったら 窓を 画面の 中に 引き戻す */
+  let rt = null;
+  addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => {
+    if(!p.classList.contains('float')) return;
+    const r = p.getBoundingClientRect(); memoFloatSet(p, {x:r.left, y:r.top, w:r.width, h:r.height});
+  }, 150); });
 }
 /* 担当・港を選び直したらメモもそれに合わせる (手で選んだ時はそのまま) */
 function memoFollow(){ if(S.memoOpen && S.memoEd){ S.memoPin = false; memoShow(); } }
