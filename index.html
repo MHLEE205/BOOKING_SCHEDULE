@@ -358,6 +358,59 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 .b6-mcm .b6-mc .mbub::after{content:'';position:absolute;right:36.5px;bottom:-8.5px;border-style:solid;border-width:10px 12.5px 0 0;border-color:color-mix(in srgb,color-mix(in srgb,var(--mc) 22%,#fff) 35%,var(--surface)) transparent transparent transparent}
 .b6-mcm .b6-mc .mbub .mtx{display:block}
 .b6-modal.b6-mcm.b6-mcl{max-width:660px}
+/* ✉ の 窓 — 3 段 (v3.47) */
+.b6-modal.b6-mcm.b6-mcl.b6-mbw{max-width:none;display:flex;flex-direction:column;resize:both;overflow:hidden;min-width:520px;min-height:360px}
+.b6-mbw>.bd{flex:1;min-height:0;max-height:none!important;overflow:hidden;padding:0!important;container-type:inline-size}
+.b6-mbw>.ft{display:none!important}
+.b6-mbx{display:grid;grid-template-columns:150px minmax(220px,300px) 1fr;height:100%;min-height:0}
+.b6-mbx .mfo{display:flex;flex-direction:column;gap:2px;padding:10px 8px;border-right:1px solid var(--border);background:var(--surface2);overflow:auto}
+.b6-mbx .mnew{margin-bottom:8px;justify-content:center}
+.b6-mbx .mfb{display:flex;align-items:center;gap:6px;border:0;background:none;color:var(--text);padding:6px 8px;border-radius:7px;cursor:pointer;font:inherit;font-size:12.5px;text-align:left}
+.b6-mbx .mfb:hover{background:var(--surface3)}
+.b6-mbx .mfb.on{background:color-mix(in srgb,var(--mc) 18%,var(--surface));color:var(--text);font-weight:700}
+.b6-mbx .mfb .lb{flex:1}.b6-mbx .mfb .ic{width:18px;text-align:center}
+.b6-mbx .mfb .n{min-width:16px;padding:0 5px;border-radius:8px;background:var(--danger);color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center}
+.b6-mbx .mfb .c{font-size:10.5px;color:var(--text3)}
+.b6-mbx .mls{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--border)}
+.b6-mbx .mlq{display:none;padding:8px;border-bottom:1px solid var(--border)}.b6-mbx.find .mlq{display:block}.b6-mbx .mlq input{width:100%;box-sizing:border-box}
+.b6-mbx .mlr{flex:1;overflow:auto;min-height:0}
+.b6-mbx.setm .mls{display:none}.b6-mbx.setm{grid-template-columns:150px 1fr}
+.b6-mbx .mlt{padding:8px 10px 8px 12px;border-bottom:1px solid var(--border);cursor:pointer;position:relative}
+.b6-mbx .mlt:hover{background:var(--surface2)}
+.b6-mbx .mlt.on{background:color-mix(in srgb,var(--mc) 14%,var(--surface));box-shadow:inset 3px 0 0 var(--mc)}
+.b6-mbx .mlt .r1{display:flex;align-items:center;gap:5px;font-size:12.5px}
+.b6-mbx .mlt .who{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.b6-mbx .mlt.un .who,.b6-mbx .mlt.un .ti{font-weight:800}
+.b6-mbx .mlt .dot{color:var(--mc);font-size:10px}
+.b6-mbx .mlt .tm{font-size:10.5px;color:var(--text3);white-space:nowrap}
+.b6-mbx .mlt .r2{display:flex;align-items:center;gap:4px;font-size:12px;margin-top:1px}
+.b6-mbx .mlt .ti{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b6-mbx .mlt .nn{font-size:10px;color:var(--text3);border:1px solid var(--border);border-radius:8px;padding:0 5px}
+.b6-mbx .mlt .r3{font-size:11px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
+.b6-mbx .mst2{border:0;background:none;cursor:pointer;color:var(--text3);font-size:14px;padding:0 2px;line-height:1}
+.b6-mbx .mst2.on{color:#f59f00}
+.b6-mbx .mcv{display:flex;flex-direction:column;min-height:0;min-width:0}
+.b6-mbx .mch{padding:8px 14px;border-bottom:1px solid var(--border)}
+.b6-mbx .mch .ct{display:flex;align-items:center;gap:6px;font-size:14px}.b6-mbx .mch .ct b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b6-mbx .mch .cp{font-size:12px;color:var(--text2);display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:3px}
+.b6-mbx .mcm{flex:1;overflow:auto;min-height:0;padding:8px 14px}
+.b6-mbx .mcm>.mm{max-width:82%;margin:6px 0}
+.b6-mbx .mcm>.mm.me{margin-left:auto}
+.b6-mbx .mcm>.mm .mmh{display:flex;align-items:center;gap:6px;font-size:11.5px;flex-wrap:wrap}
+.b6-mbx .mcm>.mm.me .mmh{justify-content:flex-end}
+.b6-mbx .mcm>.mm .bub{margin:6px 0 4px 6px;font-size:13px}
+.b6-mbx .mcm>.mm.me .bub{margin:6px 6px 4px 0}
+.b6-mbx .mcm>.mm.un .bub{box-shadow:0 0 0 2px color-mix(in srgb,var(--mc) 45%,transparent)}
+.b6-mbx .mss{display:inline-flex;gap:4px}
+.b6-mbx .mpre{border-bottom:1px dashed var(--border);margin-bottom:8px;padding-bottom:6px}
+.b6-mbx .mcr{border-top:1px solid var(--border);padding:8px 12px;background:var(--surface2)}
+.b6-mbx .mrto{font-size:11.5px;color:var(--text2);display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:4px}
+.b6-mbx .mrw{display:flex;gap:6px;align-items:flex-end}
+.b6-mbx .mrw textarea{flex:1;resize:vertical;min-height:38px;font:inherit;font-size:13px}
+.b6-mbx .mcr .mimgs:empty,.b6-mbx .mcr .mbka:empty{display:none}
+.b6-mbx .mcr .mbkh,.b6-mbx .mcr .mbk{font-size:11px;margin-top:4px}
+.b6-mbx .mset{padding:4px 2px}
+@container (max-width:760px){.b6-mbx{grid-template-columns:46px minmax(160px,210px) 1fr}.b6-mbx.setm{grid-template-columns:46px 1fr}.b6-mbx .mfb .lb,.b6-mbx .mfb .c{display:none}.b6-mbx .mfb{justify-content:center;position:relative;padding:6px 2px}.b6-mbx .mfb .n{position:absolute;top:0;right:0}.b6-mbx .mnew .lb{display:none}.b6-mbx .mnew{padding:4px 0}}
 .b6-mcl .b6-ml{min-width:0}
 .b6-mcl .b6-ml .mtabs{border-bottom:0;gap:6px;margin-bottom:10px}
 .b6-mcl .b6-ml .mtabs button{border:1.5px solid var(--border);border-radius:999px;padding:5px 16px;background:var(--surface);color:var(--text2)}
@@ -1290,7 +1343,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.46', date:'2026-12-11', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.47', date:'2026-12-11', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -5473,8 +5526,10 @@ function presStart(){
    画像は msg/img/<id>_<n>.<ext> (送った人の s_ が 1 週間で消える時に 一緒に消す)
    受け取る側は 5 秒ごと (画面を見ていない時は 30 秒) に 自分のフォルダを見る。
    75 秒たっても 届かない (相手が B-06 を閉じた) → 相手のフォルダから消して (捨てる) 送った人に「届きませんでした」。
-   受け取った人は 画面の真ん中の 吹き出しの カードで「受信確認」を押すまで 消えない。1 週間で 消える (受信も送信も) */
-const MSG_KEEP = 7*864e5, MSG_WAIT = 75e3, MSG_STALE = 120e3, MSG_IMG_MAX = 4;
+   受け取った人は 画面の真ん中の 吹き出しの カードで「受信確認」を押すまで 消えない。1 週間で 消える (受信も送信も)
+   v3.47 (Cowork 2026-12-11): 30 日に。案件 (スレッド th) の 最後の メッセージから 30 日で 案件ごと 消す。
+   ✉ の 窓は アウトルック 風 — 左 フォルダ / 中 案件の 一覧 / 右 やりとり と 返信。⭐ は msg/<自分>/x_state.json (自分だけ) */
+const MSG_KEEP = 30*864e5, MSG_WAIT = 75e3, MSG_STALE = 120e3, MSG_IMG_MAX = 4;
 const msgKey = e => str(e).toLowerCase().replace(/[^a-z0-9._-]/g, '_');
 const msgDir = e => 'msg/'+msgKey(e);
 const msgT = iso => { const d = new Date(iso); return isNaN(d) ? '' : (d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2, '0')+':'+String(d.getMinutes()).padStart(2, '0'); };
@@ -5495,16 +5550,14 @@ async function msgPoll(){
     const dir = msgDir(me), now = Date.now();
     let files; try{ files = await msgFiles(dir); }catch(e){ return; }
     for(const f of files){
-      const nm = f.name; if(M.seen.get(nm)===f.lastModifiedDateTime || !/\.json$/.test(nm)) continue;
+      const nm = f.name; if(M.seen.get(nm)===f.lastModifiedDateTime || !/\.json$/.test(nm) || /^x_/.test(nm)) continue;   /* x_ = 自分の 設定 (⭐) */
       let doc = null; try{ doc = (await SpMemo.get(dir+'/'+nm)).doc; }catch(e){ continue; }
       M.seen.set(nm, f.lastModifiedDateTime);
       if(!doc) continue;
       const p = dir+'/'+nm, age = now - Date.parse(doc.at);
       if(doc.type==='rcpt'){ await msgRcpt(doc); SpMemo.del(p).catch(() => {}); continue; }
-      if(!(age <= MSG_KEEP)){
-        if(doc.type==='sent') (doc.imgs || []).forEach(x => SpMemo.del(x).catch(() => {}));
-        SpMemo.del(p).catch(() => {}); M.box.delete(doc.id); M.sent.delete(doc.id); continue; }
-      if(doc.type==='sent'){ M.sent.set(doc.id, doc); continue; }
+      if(!(age >= -864e5)){ SpMemo.del(p).catch(() => {}); continue; }   /* 日付が 読めない — 捨てる */
+      if(doc.type==='sent'){ M.sent.set(doc.id, doc); continue; }   /* 古いかは 案件ごとに msgPrune で (最後の メッセージから 30 日) */
       if(doc.type!=='msg') continue;
       if(!doc.dlv){
         if(age > MSG_STALE){ SpMemo.del(p).catch(() => {}); continue; }   /* 届かなかった = 捨てる (送った人には 知らせ済み) */
@@ -5516,6 +5569,7 @@ async function msgPoll(){
       if(!doc.read) msgCard(doc);
     }
     await msgWaitCheck();
+    msgPrune(now);
     msgBadge(); msgListPaint();
   }finally{ M.busy = false; }
 }
@@ -5568,8 +5622,12 @@ async function msgShrink(file){
 }
 async function msgSend(tos, text, bk, all, files, prev){
   const me = userEmail();
-  if(CFG.DEMO){ toast('デモ — メッセージは送りません', 'info'); return; }
   const id = Date.now().toString(36)+Math.random().toString(36).slice(2, 6), at = new Date().toISOString();
+  const th = prev ? (prev.th || prev.id) : id;   /* 案件: 返信は 前の 案件に 続ける (v3.47) */
+  if(CFG.DEMO){   /* デモ: 送らない — 自分の 送信済みに だけ 入れる (画面の 確認用) */
+    const sd = {type:'sent', id:id, th:th, all:!!all, text:text, imgs:[], bk:bk ? msgBkInfo(bk) : null, at:at, hist:prev ? msgHistOf(prev) : undefined, to:tos.map(u => ({email:u.email, name:u.name, st:'dlv', dlv:at}))};
+    msgS().sent.set(id, sd); toast('デモ — 実際には 送りません（送信済みに 入れました）', 'info'); msgBadge(); msgListPaint(); return id;
+  }
   const imgs = [];
   if(files && files.length){
     LEENAI.loading.show('画像を保存中…');
@@ -5578,13 +5636,14 @@ async function msgSend(tos, text, bk, all, files, prev){
     catch(e){ toast('画像を保存できません: '+String(e.message || e).slice(0, 100), 'danger'); return; }
     finally{ LEENAI.loading.hide(); }
   }
-  const doc = {type:'msg', id:id, from:me.toLowerCase(), fromName:myName() || me, to:tos.map(u => u.email), all:!!all, text:text, imgs:imgs, bk:bk ? msgBkInfo(bk) : null, at:at, hist:prev ? msgHistOf(prev) : undefined};
+  const doc = {type:'msg', id:id, th:th, from:me.toLowerCase(), fromName:myName() || me, to:tos.map(u => u.email), all:!!all, text:text, imgs:imgs, bk:bk ? msgBkInfo(bk) : null, at:at, hist:prev ? msgHistOf(prev) : undefined};
   const res = await Promise.allSettled(tos.map(u => SpMemo.put(msgDir(u.email)+'/'+id+'.json', doc)));
-  const sd = {type:'sent', id:id, all:!!all, text:text, imgs:imgs, bk:doc.bk, at:at, hist:doc.hist, to:tos.map((u, i) => ({email:u.email, name:u.name, st:res[i].status==='fulfilled' ? 'wait' : 'gone'}))};
+  const sd = {type:'sent', id:id, th:th, all:!!all, text:text, imgs:imgs, bk:doc.bk, at:at, hist:doc.hist, to:tos.map((u, i) => ({email:u.email, name:u.name, st:res[i].status==='fulfilled' ? 'wait' : 'gone'}))};
   await msgSentSave(sd);
   const bad = sd.to.filter(t => t.st==='gone');
-  toast(bad.length ? '送れなかった人: '+bad.map(t => t.name).join('・') : '✉ 送りました（'+tos.length+' 人）— 確認したかは ✉ の「送信」で', bad.length ? 'danger' : 'ok');
+  toast(bad.length ? '送れなかった人: '+bad.map(t => t.name).join('・') : '✉ 送りました（'+tos.length+' 人）— 確認したかは ✉ の「送信済み」で', bad.length ? 'danger' : 'ok');
   msgListPaint();
+  return id;
 }
 function msgCompose(toEmail, prev){
   const live = msgLive();
@@ -5614,7 +5673,8 @@ function msgCompose(toEmail, prev){
     if(!tos.length){ toast('選んだ人は もう B-06 を閉じています — 送れません', 'danger'); return; }
     if(off.length) toast('B-06 を閉じた人には 送りません: '+off.join('・'), 'warn');
     const all = !!(bg.querySelector('input[data-all]') || {}).checked, bc = bg.querySelector('#msg-bk');
-    close(); await msgSend(tos, tx, bc && bc.checked ? bk : null, all, files, prev);
+    close(); const nid = await msgSend(tos, tx, bc && bc.checked ? bk : null, all, files, prev);
+    if(nid && S.msgListEl && S.msgListEl.isConnected){ S.msgSel = prev ? (prev.th || prev.id) : nid; const g = msgThreads().find(x => x.th===S.msgSel); if(!g || !msgFoldOf(g, S.msgTab, str(S.msgQ).trim())) S.msgTab = 'out'; msgListPaint(); }
   };
   modal(prev ? '↩ 返信' : '💬 メッセージを送る', h, [{label:'キャンセル', fn:c => c()}, {label:'🕊 送る', pri:true, fn:() => send()}], false, true);
   bg = Array.from(document.querySelectorAll('.b6-modal-bg')).pop();
@@ -5696,10 +5756,12 @@ function msgCard(doc){
     + '<div class="bub">'+esc(doc.text).replace(/\n/g, '<br>')+msgImgHtml(doc)+'</div>'
     + (doc.bk ? msgBkHtml(doc.bk) : '')
     + '<div class="mf">'+(doc.bk ? '<button class="b6-btn" data-go="1">📦 '+esc(doc.bk.l)+' へ（受信確認）</button>' : '')
+    + '<button class="b6-btn" data-hi="1" title="✉ の 窓で この 案件の やりとりを 開く（受信確認は しない）">🗂 履歴を見る</button>'
     + '<button class="b6-btn" data-rp="1">↩ 返信（受信確認）</button><button class="b6-btn pri" data-ok="1">✔ 受信確認</button></div>';
   c.addEventListener('click', async ev => {
     if(msgImgBig(ev)) return;
     const bt = ev.target.closest('button'); if(!bt) return;
+    if(bt.dataset.hi){ msgList(doc.th || doc.id); return; }   /* 履歴を見る — カードは そのまま */
     await msgRead(doc); msgCardDrop(doc.id);
     if(bt.dataset.go) msgGoBk(doc.bk.k);
     if(bt.dataset.rp) msgCompose(doc.from, doc);
@@ -6070,59 +6132,222 @@ function msgBadge(){
   wdgPaint();
   const host = document.querySelector('.ln-header .ln-hdr-right'); if(!host) return;
   let bt = document.getElementById('b6-msgb');
-  if(!bt){ bt = document.createElement('button'); bt.id = 'b6-msgb'; bt.className = 'b6-msgb'; bt.title = 'メッセージ（受信・送信 — 1 週間）';
+  if(!bt){ bt = document.createElement('button'); bt.id = 'b6-msgb'; bt.className = 'b6-msgb'; bt.title = 'メッセージ（受信・送信済み・未確認・⭐ — 30 日）';
     const pr = document.getElementById('b6-pres'); host.insertBefore(bt, pr ? pr.nextSibling : host.firstChild);
     bt.addEventListener('click', () => msgList()); }
   const n = Array.from(msgS().box.values()).filter(d => !d.read).length;
   bt.innerHTML = '✉'+(n ? '<span class="n">'+n+'</span>' : '');
 }
-function msgList(){
+/* ✉ の 窓 (v3.47 Cowork 2026-12-11 — アウトルック 風): 左 フォルダ / 中 案件 (スレッド) 一覧 / 右 やりとり + 返信。
+   案件 = th (返信は 前の th を 引き継ぐ)。th の ない 古い メッセージは 1 通 = 1 案件。並びは 最後の メッセージの 新しい順 */
+const MSG_FOLD = [['in', '📥', '受信'], ['out', '📤', '送信済み'], ['pend', '⏳', '未確認'], ['star', '⭐', '重要'], ['find', '🔍', '検索'], ['set', '⚙', '設定']];
+function msgStarSet(){ const M = msgS(); return M.star || (M.star = new Set()); }
+async function msgStateLoad(){
+  if(CFG.DEMO) return;
+  try{ const d = (await SpMemo.get(msgDir(userEmail())+'/x_state.json')).doc; if(d && Array.isArray(d.star)) msgS().star = new Set(d.star); }catch(e){}
+}
+function msgStarToggle(th){
+  const st = msgStarSet(); if(st.has(th)) st.delete(th); else st.add(th);
+  if(!CFG.DEMO) SpMemo.put(msgDir(userEmail())+'/x_state.json', {type:'state', star:Array.from(st), at:new Date().toISOString()}).catch(() => {});
+  msgListPaint();
+}
+/* 受け取った・送った メッセージを 1 つの 形に (送った 側にも from を 付ける — 返信の やりとり用) */
+function msgItems(){
+  const M = msgS(), me = userEmail().toLowerCase();
+  const a = Array.from(M.box.values()).map(d => Object.assign({}, d, {mine:false, th:d.th || d.id}));
+  const b = Array.from(M.sent.values()).map(d => Object.assign({}, d, {mine:true, th:d.th || d.id, from:me, fromName:myName() || me}));
+  return a.concat(b);
+}
+function msgNameOf(em){ const u = (S.presList || []).find(x => x.email===em); return u ? u.name : em; }
+function msgThreads(){
+  const me = userEmail().toLowerCase(), star = msgStarSet(), G = new Map();
+  msgItems().forEach(x => { const g = G.get(x.th) || {th:x.th, items:[]}; g.items.push(x); G.set(x.th, g); });
+  const out = Array.from(G.values()).map(g => {
+    g.items.sort((p, q) => str(p.at).localeCompare(str(q.at)));
+    const ppl = new Map();
+    g.items.forEach(x => {
+      if(x.mine) (x.to || []).forEach(t => { if(t.email!==me) ppl.set(t.email, t.name || msgNameOf(t.email)); });
+      else { if(x.from!==me) ppl.set(x.from, x.fromName); (x.to || []).forEach(e => { e = str(e).toLowerCase(); if(e && e!==me && !ppl.has(e)) ppl.set(e, msgNameOf(e)); }); }
+    });
+    const first = g.items[0], last = g.items[g.items.length-1];
+    const line = x => str(x.text).split('\n').map(t => t.trim()).find(Boolean) || '';
+    g.ppl = ppl; g.last = last; g.at = last.at;
+    g.title = line(first) || (first.bk ? '📦 '+(first.bk.bkg || first.bk.l) : (first.imgs || []).length ? '（画像）' : '（本文なし）');
+    g.snip = (last.mine ? '自分: ' : '')+(line(last) || (last.bk ? '📦 '+(last.bk.bkg || last.bk.l) : '（画像）'));
+    g.un = g.items.filter(x => !x.mine && !x.read).length;
+    g.inN = g.items.filter(x => !x.mine).length; g.outN = g.items.filter(x => x.mine).length;
+    g.pend = g.items.some(x => x.mine && (x.to || []).some(t => t.st==='wait' || t.st==='dlv'));
+    g.star = star.has(g.th);
+    g.bk = g.items.some(x => x.bk); g.img = g.items.some(x => (x.imgs || []).length);
+    return g;
+  });
+  return out.sort((p, q) => str(q.at).localeCompare(str(p.at)));
+}
+/* 古い 案件 (最後の メッセージから 30 日) を 消す — 受信 <id>.json・送信 s_<id>.json・送った 画像 */
+const msgOld = (g, now) => !(now - Date.parse(g.at) <= MSG_KEEP);
+function msgPrune(now){
+  const M = msgS(), dir = msgDir(userEmail());
+  msgThreads().filter(g => msgOld(g, now)).forEach(g => g.items.forEach(x => {
+    if(x.mine){ M.sent.delete(x.id); if(!CFG.DEMO){ (x.imgs || []).forEach(p => SpMemo.del(p).catch(() => {})); SpMemo.del(dir+'/s_'+x.id+'.json').catch(() => {}); } }
+    else { M.box.delete(x.id); if(!CFG.DEMO) SpMemo.del(dir+'/'+x.id+'.json').catch(() => {}); }
+    msgStarSet().delete(g.th);
+  }));
+}
+function msgFoldOf(g, f, q){
+  if(f==='in') return g.inN > 0;
+  if(f==='out') return g.outN > 0;
+  if(f==='pend') return g.pend;
+  if(f==='star') return g.star;
+  if(f==='find'){ if(!q) return true; const k = q.toLowerCase();
+    return g.items.some(x => [x.text, x.fromName, x.bk && x.bk.bkg, x.bk && x.bk.inv, x.bk && x.bk.l, x.bk && x.bk.ves].some(v => str(v).toLowerCase().includes(k)))
+      || Array.from(g.ppl.values()).some(n => str(n).toLowerCase().includes(k)) || Array.from(g.ppl.keys()).some(e => e.includes(k)); }
+  return true;
+}
+function msgWinSize(box, save){
+  if(save){ try{ localStorage.setItem('b6.msgWin', JSON.stringify({w:Math.round(box.offsetWidth), h:Math.round(box.offsetHeight)})); }catch(e){} return; }
+  let v = null; try{ v = JSON.parse(localStorage.getItem('b6.msgWin') || 'null'); }catch(e){}
+  const w = v && v.w ? v.w : 1040, h = v && v.h ? v.h : 640;
+  box.style.width = Math.max(520, Math.min(innerWidth - 24, w))+'px'; box.style.height = Math.max(360, Math.min(innerHeight - 50, h))+'px';
+}
+function msgList(th){
   S.msgTab = S.msgTab || 'in';
-  modal('💬 メッセージ（1 週間）', '<div class="b6-ml"></div>', [{label:'閉じる', fn:c => c()}, {label:'🕊 新しいメッセージ', pri:true, fn:c => { c(); msgCompose(''); }}], true);
-  const el = S.msgListEl = Array.from(document.querySelectorAll('.b6-ml')).pop();
-  el.closest('.b6-modal').classList.add('b6-mcm', 'b6-mcl');   /* 送る窓と 同じ 吹き出しの見た目 (ユーザー 2026-12-03) */
-  const shut = () => { const bg = el.closest('.b6-modal-bg'); if(bg) bg.remove(); };
+  if(th){ S.msgSel = th; if(S.msgTab==='set' || S.msgTab==='find') S.msgTab = 'in'; }
+  if(S.msgListEl && S.msgListEl.isConnected){ msgListPaint(); return; }
+  const m = modal('💬 メッセージ <small class="muted" style="font-weight:400">（30 日）</small>', '<div class="b6-ml b6-mbx"><div class="mfo"></div><div class="mls"><div class="mlq"><input class="b6-in" type="search" placeholder="🔍 本文・人・Booking no."></div><div class="mlr"></div></div><div class="mcv"><div class="mch"></div><div class="mcm"></div><div class="mcr"></div></div></div>', [], true, true);
+  const el = S.msgListEl = m.body.querySelector('.b6-mbx');
+  const box = el.closest('.b6-modal'); box.classList.add('b6-mcm', 'b6-mcl', 'b6-mbw');
+  /* 後ろの 表の No. を 押すと 返信に ブッキングを 付けられる (送る窓と 同じ) */
+  m.el.classList.add('b6-mcbg');
+  msgWinSize(box);
+  let rt = null; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { if(box.isConnected) msgWinSize(box, true); }, 300); }).observe(box);
+  const q = el.querySelector('.mlq input');
+  q.value = S.msgQ || '';
+  q.addEventListener('input', () => { S.msgQ = q.value; msgListPaint(); });
   el.addEventListener('input', ev => { if(ev.target.matches('.mset input[type=color]')) msgColor(ev.target.value); });
   el.addEventListener('change', ev => { if(ev.target.matches('.mset input[type=color]')) msgListPaint(); });
   el.addEventListener('click', ev => {
     if(msgImgBig(ev)) return;
-    const t = ev.target.closest('[data-tab]'); if(t){ S.msgTab = t.dataset.tab; msgListPaint(); return; }
+    const t = ev.target.closest('[data-tab]'); if(t){ S.msgTab = t.dataset.tab; msgListPaint(); if(t.dataset.tab==='find') q.focus(); return; }
+    if(ev.target.closest('[data-new]')){ msgCompose(''); return; }
+    const sv = ev.target.closest('[data-star]'); if(sv){ ev.stopPropagation(); msgStarToggle(sv.dataset.star); return; }
+    const row = ev.target.closest('[data-th]'); if(row){ S.msgSel = row.dataset.th; msgListPaint(); return; }
     const mc = ev.target.closest('[data-mc]'); if(mc){ msgColor(mc.dataset.mc); msgListPaint(); return; }
     const md = ev.target.closest('[data-md]'); if(md){ msgDesign(md.dataset.md); msgListPaint(); return; }
-    const g = ev.target.closest('[data-go]'); if(g){ shut(); msgGoBk(g.dataset.go); return; }
-    const r = ev.target.closest('[data-rp]'); if(r){ shut(); msgCompose(r.dataset.rp, msgS().box.get(r.dataset.rid)); return; }
-    const o = ev.target.closest('[data-ok]'); if(o){ const d = msgS().box.get(o.dataset.ok); if(d){ msgRead(d); msgCardDrop(d.id); } }
+    const g = ev.target.closest('[data-go]'); if(g){ msgGoBk(g.dataset.go); return; }
+    const o = ev.target.closest('[data-ok]'); if(o){ const d = msgS().box.get(o.dataset.ok); if(d){ msgRead(d); msgCardDrop(d.id); } return; }
+    const oa = ev.target.closest('[data-okall]'); if(oa){ msgThreads().filter(x => x.th===oa.dataset.okall).forEach(x => x.items.forEach(i => { const d = !i.mine && !i.read && msgS().box.get(i.id); if(d){ msgRead(d); msgCardDrop(d.id); } })); return; }
   });
   msgListPaint();
 }
+/* 返信の 入力 (選んだ 案件ごとに 1 回 作る — 5 秒ごとの 更新で 書きかけが 消えないように) */
+function msgReplyBox(host, g){
+  const live = msgLive(), to = live.filter(u => g.ppl.has(u.email)), files = []; let bk = null;
+  const lb = g.last && g.last.bk && S.bk.get(g.last.bk.k); if(lb) bk = lb;
+  host.innerHTML = '<div class="mrto">'+(to.length ? '→ '+to.map(u => '<span class="pv" style="--pc:'+presColor(u.email)+'">'+esc(presInit(u.name))+'</span>'+esc(u.name)).join(' ')
+      : '<span class="muted">この 案件の 相手は 今 B-06 を 開いていません — 開いている 人にだけ 送れます</span>')+'</div>'
+    + '<div class="mrw"><textarea class="b6-in mtx" rows="2" placeholder="返信（Ctrl+Enter で 送信・画像は Ctrl+V）"'+(to.length ? '' : ' disabled')+'></textarea>'
+    + '<button class="b6-btn pri msnd"'+(to.length ? '' : ' disabled')+'>🕊 送信</button></div><div class="mimgs"></div><div class="mbka"></div>';
+  const ta = host.querySelector('.mtx'), ib = host.querySelector('.mimgs'), ba = host.querySelector('.mbka');
+  const bkPaint = () => { ba.innerHTML = bk ? '<label class="mbk"><input type="checkbox" class="mrbk" checked> 📦 '+esc(bkLabel(bk))+' を付ける</label>' : '<div class="mbkh">📦 表の No. を押すと ブッキングを付けられます</div>'; };
+  const paint = () => { ib.innerHTML = files.map((f, i) => '<span class="mim"><img src="'+URL.createObjectURL(f)+'" alt=""><button data-rm="'+i+'" title="外す">✕</button></span>').join(''); };
+  const addF = list => { let n = 0; Array.from(list || []).forEach(f => { if(f && /^image\//.test(f.type) && files.length < MSG_IMG_MAX){ files.push(f); n++; } }); if(n) paint(); return n; };
+  bkPaint();
+  const send = async () => {
+    const tx = ta.value.trim(); if(!tx && !files.length){ toast('メッセージを 入れてください', 'warn'); return; }
+    const now = msgLive().filter(u => g.ppl.has(u.email)); if(!now.length){ toast('相手は もう B-06 を閉じています — 送れません', 'danger'); return; }
+    const cb = host.querySelector('.mrbk'), prev = Object.assign({}, g.last);
+    host._sending = true; host.querySelector('.msnd').disabled = true;
+    try{ await msgSend(now, tx, cb && cb.checked ? bk : null, false, files.slice(), prev); ta.value = ''; files.length = 0; paint(); }
+    finally{ host._sending = false; const b2 = host.querySelector('.msnd'); if(b2) b2.disabled = false; }
+  };
+  host.querySelector('.msnd').addEventListener('click', send);
+  ta.addEventListener('keydown', ev => { if(ev.key==='Enter' && (ev.ctrlKey || ev.metaKey)){ ev.preventDefault(); send(); } });
+  host.addEventListener('click', ev => { const r = ev.target.closest('[data-rm]'); if(r){ files.splice(+r.dataset.rm, 1); paint(); } });
+  host.addEventListener('paste', ev => { const fs = Array.from((ev.clipboardData && ev.clipboardData.files) || []); if(fs.length && addF(fs)) ev.preventDefault(); });
+  host.addEventListener('dragover', ev => ev.preventDefault());
+  host.addEventListener('drop', ev => { ev.preventDefault(); addF(ev.dataTransfer && ev.dataTransfer.files); });
+  const onNo = ev => { if(!host.isConnected){ document.removeEventListener('click', onNo, true); return; }
+    const no = ev.target.closest && ev.target.closest('#b6-board td.no'), tr = no && no.closest('tr[data-k]');
+    const nb = tr && S.bk.get(tr.dataset.k); if(nb){ bk = nb; bkPaint(); } };
+  document.addEventListener('click', onNo, true);
+}
 function msgListPaint(){
   const el = S.msgListEl; if(!el || !el.isConnected) return;
-  const M = msgS(), tab = S.msgTab || 'in';
-  const box = Array.from(M.box.values()).sort((a, b) => str(b.at).localeCompare(str(a.at)));
-  const sent = Array.from(M.sent.values()).sort((a, b) => str(b.at).localeCompare(str(a.at)));
-  const nUn = box.filter(d => !d.read).length;
-  let h = '<div class="mtabs"><button data-tab="in" class="'+(tab==='in' ? 'on' : '')+'">受信 '+box.length+(nUn ? ' <span class="n">'+nUn+'</span>' : '')+'</button><button data-tab="out" class="'+(tab==='out' ? 'on' : '')+'">送信 '+sent.length+'</button><button data-tab="set" class="'+(tab==='set' ? 'on' : '')+'">⚙ 設定</button></div>';
-  const bkB = x => x.bk ? '<button class="b6-btn sm" data-go="'+esc(x.bk.k)+'">📦 '+esc(x.bk.l)+'</button>' : '';
+  const tab = S.msgTab || 'in', q = str(S.msgQ).trim(), all = msgThreads();
+  /* 左: フォルダ */
+  const cnt = {in:all.reduce((t, g) => t + g.un, 0), out:all.filter(g => g.outN).length, pend:all.filter(g => g.pend).length, star:all.filter(g => g.star).length};
+  el.querySelector('.mfo').innerHTML = '<button class="b6-btn pri mnew" data-new="1" title="新しい 案件（今 B-06 を 開いている 人に）">＋ <span class="lb">新規</span></button>'
+    + MSG_FOLD.map(([k, ic, l]) => '<button data-tab="'+k+'" class="mfb'+(tab===k ? ' on' : '')+'" title="'+esc(l)+'"><span class="ic">'+ic+'</span><span class="lb">'+esc(l)+'</span>'
+      + (cnt[k] ? '<span class="'+(k==='in' ? 'n' : 'c')+'">'+cnt[k]+'</span>' : '')+'</button>').join('');
+  el.classList.toggle('find', tab==='find'); el.classList.toggle('setm', tab==='set');
   if(tab==='set'){
-    /* 設定 — 色・デザイン (自分だけ・このパソコン — ユーザー 2026-12-03) */
     const cc = msgColor(), dd = msgDesign();
-    h += '<div class="mset"><div class="sl">色</div><div class="mcol">'+MSG_COLORS.map(c => '<button data-mc="'+c+'" style="--c:'+c+'"'+(c===cc ? ' class="on"' : '')+'></button>').join('')
+    el.querySelector('.mlr').innerHTML = '';
+    el.querySelector('.mch').innerHTML = '<b>⚙ 設定</b>'; el.querySelector('.mcr').innerHTML = ''; el.querySelector('.mcr')._th = null;
+    el.querySelector('.mcm').innerHTML = '<div class="mset"><div class="sl">色</div><div class="mcol">'+MSG_COLORS.map(c => '<button data-mc="'+c+'" style="--c:'+c+'"'+(c===cc ? ' class="on"' : '')+'></button>').join('')
       + '<label class="mcc" title="好きな色"'+(MSG_COLORS.includes(cc) ? '' : ' style="background:'+cc+'"')+'>＋<input type="color" value="'+cc+'"></label></div>'
       + '<div class="sl">デザイン</div><div class="mds">'+MSG_DESIGNS.map(([k, l]) => '<button data-md="'+k+'" class="md-'+k+(k===dd ? ' on' : '')+'"><span class="pvw"><span class="pb">Hello!</span></span>'+esc(l)+'</button>').join('')+'</div>'
-      + '<div class="muted" style="font-size:11px;margin-top:10px">自分の画面だけ（送る窓・届いたカード・この一覧）</div></div>';
-  } else if(tab==='in'){
-    h += box.length ? box.map(d => '<div class="mi'+(d.read ? '' : ' un')+'"><div class="mih"><b>'+esc(d.fromName)+'</b>'+(d.all ? ' <span class="mall">全員へ</span>' : '')+' <span class="muted">'+esc(msgT(d.at))+'</span>'
-        + '<span class="mst">'+(d.read ? '✔ 確認 '+esc(msgT(d.read)) : '<button class="b6-btn sm pri" data-ok="'+esc(d.id)+'">✔ 受信確認</button>')+'</span></div>'
-        + msgHistHtml(d)+'<div class="bub">'+esc(d.text).replace(/\n/g, '<br>')+msgImgHtml(d)+'</div>'+(d.bk ? msgBkHtml(d.bk) : '')+'<div class="mia">'+bkB(d)+'<button class="b6-btn sm" data-rp="'+esc(d.from)+'" data-rid="'+esc(d.id)+'">↩ 返信</button></div></div>').join('')
-      : '<div class="muted" style="padding:12px">受け取った メッセージは ありません</div>';
-  } else {
-    h += sent.length ? sent.map(s => '<div class="mi"><div class="mih"><b>→ '+(s.all ? '全員' : esc((s.to || []).map(t => t.name).join('・')))+'</b> <span class="muted">'+esc(msgT(s.at))+'</span></div>'
-        + msgHistHtml(s)+'<div class="bub me">'+esc(s.text).replace(/\n/g, '<br>')+msgImgHtml(s)+'</div>'+(s.bk ? msgBkHtml(s.bk) : '')
-        + '<div class="mia">'+bkB(s)+'</div><div class="mto2">'+(s.to || []).map(t => { const z = MSG_ST[t.st] || ['', t.st];
-            return '<span class="mts '+esc(t.st)+'" title="'+esc(t.read ? '確認 '+msgT(t.read) : t.dlv ? '届いた '+msgT(t.dlv) : '')+'">'+z[0]+' '+esc(t.name)+' — '+z[1]+(t.st==='read' && t.read ? ' '+esc(msgT(t.read)) : '')+'</span>'; }).join('')+'</div></div>').join('')
-      : '<div class="muted" style="padding:12px">送った メッセージは ありません</div>';
+      + '<div class="muted" style="font-size:11px;margin-top:10px">自分の画面だけ（送る窓・届いたカード・この窓）</div></div>';
+    return;
   }
-  el.innerHTML = h; msgImgLoad(el); msgHistDown(el);
+  /* 中: 案件の 一覧 */
+  const L = all.filter(g => msgFoldOf(g, tab, q));
+  if(!S.msgSel || !all.some(g => g.th===S.msgSel)) S.msgSel = L.length ? L[0].th : null;
+  const ppl = g => Array.from(g.ppl.values()).join('・') || '（自分だけ）';
+  el.querySelector('.mlr').innerHTML = L.length ? L.map(g => '<div class="mlt'+(g.th===S.msgSel ? ' on' : '')+(g.un ? ' un' : '')+'" data-th="'+esc(g.th)+'">'
+      + '<div class="r1">'+(g.un ? '<span class="dot" title="未読 '+g.un+'">●</span>' : '')+'<b class="who">'+esc(ppl(g))+'</b><span class="tm">'+esc(msgT(g.at))+'</span></div>'
+      + '<div class="r2"><span class="ti">'+esc(g.title)+'</span>'+(g.bk ? '<span title="ブッキング 付き">📎📦</span>' : '')+(g.img ? '<span title="画像 付き">📎🖼</span>' : '')+(g.items.length > 1 ? '<span class="nn">'+g.items.length+'</span>' : '')
+      + '<button class="mst2'+(g.star ? ' on' : '')+'" data-star="'+esc(g.th)+'" title="重要">'+(g.star ? '★' : '☆')+'</button></div>'
+      + '<div class="r3">'+(g.pend ? '<span title="相手が まだ 受信確認 していない">⏳</span> ' : '')+esc(g.snip)+'</div></div>').join('')
+    : '<div class="muted" style="padding:14px;font-size:12px">'+({in:'受け取った メッセージは ありません', out:'送った メッセージは ありません', pend:'未確認の メッセージは ありません', star:'⭐ を 付けた 案件は ありません', find:q ? '「'+esc(q)+'」は 見つかりません' : '本文・人・Booking no. で 探す'})[tab]+'</div>';
+  /* 右: やりとり */
+  const g = all.find(x => x.th===S.msgSel), ch = el.querySelector('.mch'), cm = el.querySelector('.mcm'), cr = el.querySelector('.mcr');
+  if(!g){ ch.innerHTML = ''; cm.innerHTML = '<div class="muted" style="padding:20px;text-align:center">案件を 選んでください</div>'; cr.innerHTML = ''; cr._th = null; return; }
+  ch.innerHTML = '<div class="ct"><b>'+esc(g.title)+'</b><button class="mst2'+(g.star ? ' on' : '')+'" data-star="'+esc(g.th)+'" title="重要">'+(g.star ? '★' : '☆')+'</button></div>'
+    + '<div class="cp">'+Array.from(g.ppl.entries()).map(([e, n]) => '<span class="pv" style="--pc:'+presColor(e)+'">'+esc(presInit(n))+'</span>'+esc(n)).join(' ')
+    + (g.un > 1 ? ' <button class="b6-btn sm pri" data-okall="'+esc(g.th)+'">✔ まとめて 受信確認（'+g.un+'）</button>' : '')+'</div>';
+  const n0 = cm._n, th0 = cm._th;
+  const pre = g.items[0] && g.items[0].hist && g.items[0].hist.length ? '<div class="mpre"><div class="muted" style="font-size:11px;margin-bottom:4px">それより前の やりとり</div>'+msgHistHtml(g.items[0])+'</div>' : '';
+  cm.innerHTML = pre + g.items.map(x => {
+    const st = x.mine ? '<span class="mss">'+(x.to || []).map(t => { const z = MSG_ST[t.st] || ['', t.st]; return '<span class="mts '+esc(t.st)+'" title="'+esc(t.name+' — '+z[1]+(t.read ? ' '+msgT(t.read) : t.dlv ? '（届いた '+msgT(t.dlv)+'）' : ''))+'">'+z[0]+(g.ppl.size > 1 ? ' '+esc(t.name) : '')+'</span>'; }).join(' ')+'</span>'
+      : (x.read ? '<span class="mts read" title="受信確認 '+esc(msgT(x.read))+'">✔</span>' : '<button class="b6-btn sm pri" data-ok="'+esc(x.id)+'">✔ 受信確認</button>');
+    return '<div class="mm'+(x.mine ? ' me' : '')+(!x.mine && !x.read ? ' un' : '')+'"><div class="mmh">'+(x.mine ? '' : '<span class="pv" style="--pc:'+presColor(x.from)+'">'+esc(presInit(x.fromName))+'</span>')
+      + '<b>'+esc(x.mine ? '自分' : x.fromName)+'</b><span class="muted">'+esc(msgT(x.at))+'</span>'+(x.all ? '<span class="mall">全員へ</span>' : '')+st+'</div>'
+      + '<div class="bub'+(x.mine ? ' me' : '')+'">'+(esc(x.text).replace(/\n/g, '<br>') || '')+msgImgHtml(x)+'</div>'
+      + (x.bk ? msgBkHtml(x.bk)+'<div class="mia"><button class="b6-btn sm" data-go="'+esc(x.bk.k)+'">📦 '+esc(x.bk.l)+' へ</button></div>' : '')+'</div>';
+  }).join('');
+  msgImgLoad(cm);
+  if(th0!==g.th || n0!==g.items.length){ cm.scrollTop = cm.scrollHeight; }
+  cm._th = g.th; cm._n = g.items.length;
+  if(cr._th!==g.th && !cr._sending){ cr._th = g.th; msgReplyBox(cr, g); }
+}
+/* デモ: 架空の 人と やりとり (案件・未読・⭐・未確認・古い 案件 — 画面の 確認用。送受信は しない) */
+function msgDemoSeed(){
+  const M = msgS(), me = userEmail().toLowerCase(), now = Date.now(), ago = m => new Date(now - m*60e3).toISOString();
+  const A = {email:'a@example.invalid', name:'Taro Sample'}, B = {email:'b@example.invalid', name:'Hanako Test'};
+  const bks = Array.from((S.bk || new Map()).values()).filter(b => !b.deleted && b.bkgno);
+  const bk1 = bks[0] ? msgBkInfo(bks[0]) : null, bk2 = bks[3] ? msgBkInfo(bks[3]) : null;
+  const rx = (id, th, u, t, at, o) => M.box.set(id, Object.assign({type:'msg', id:id, th:th, from:u.email, fromName:u.name, to:[me], text:t, imgs:[], at:at, dlv:at}, o || {}));
+  const tx = (id, th, us, t, at, st, o) => M.sent.set(id, Object.assign({type:'sent', id:id, th:th, text:t, imgs:[], at:at, to:us.map(u => ({email:u.email, name:u.name, st:st, dlv:at, read:st==='read' ? at : undefined}))}, o || {}));
+  /* 1. Taro と 3 通 (ブッキング 付き・最後は 未読) */
+  rx('d1', 'd1', A, 'この ブッキング、Packer は 決まりましたか？', ago(95), {bk:bk1, read:ago(90)});
+  tx('d2', 'd1', [A], 'まだです。今日中に 決めます。', ago(80), 'read');
+  rx('d3', 'd1', A, 'ありがとうございます。決まったら 教えてください。', ago(12));
+  /* 2. Hanako へ 送った — まだ 受信確認 なし */
+  tx('d4', 'd4', [B], 'CY Cut が 1 日 早まりました。確認 お願いします。', ago(40), 'dlv', {bk:bk2});
+  /* 3. 2 人へ (グループ) — 1 人は 確認済み */
+  M.sent.set('d5', {type:'sent', id:'d5', th:'d5', text:'来週の 船、スペース 少ないです。', imgs:[], at:ago(300), all:false, to:[{email:A.email, name:A.name, st:'read', read:ago(290)}, {email:B.email, name:B.name, st:'dlv', dlv:ago(299)}]});
+  rx('d6', 'd5', B, '了解です。早めに 押さえます。', ago(240), {read:ago(230)});
+  /* 4. 古い 形 (th なし = 1 通 1 案件) */
+  M.box.set('d7', {type:'msg', id:'d7', from:B.email, fromName:B.name, to:[me], text:'（前の 形の メッセージ）書類 届きました。', imgs:[], at:ago(60*26), dlv:ago(60*26), read:ago(60*25)});
+  /* 5. 31 日前の 案件 — msgPrune で 消える (30 日) */
+  rx('d8', 'd8', A, '31 日前の メッセージ（消える はず）', new Date(now - 31*864e5).toISOString(), {read:new Date(now - 31*864e5).toISOString()});
+  /* 6. 29 日前 だが 最後の 返信が 今日 — 案件ごと 残る */
+  rx('d9', 'd9', B, '29 日前に 始めた 案件', new Date(now - 29.5*864e5).toISOString(), {read:new Date(now - 29*864e5).toISOString()});
+  rx('d9b', 'd9', B, '（31 日前 + 今日の 返信 — 最後から 数えるので 残る）', ago(5), {read:ago(4)});
+  M.box.set('d9a', {type:'msg', id:'d9a', th:'d9', from:B.email, fromName:B.name, to:[me], text:'31 日前の 1 通目', imgs:[], at:new Date(now - 31*864e5).toISOString(), read:ago(60)});
+  msgStarSet().add('d5');
+  msgPrune(now);
 }
 /* メッセージの色 — 送る窓・受け取ったカード・一覧 (人ごと・このパソコン — ユーザー 2026-12-03) */
 const MSG_COLORS = ['#339af0', '#22b8cf', '#20c997', '#51cf66', '#fcc419', '#ff922b', '#ff6b6b', '#f06595', '#cc5de8', '#845ef7', '#868e96'];
@@ -6138,9 +6363,9 @@ function msgDesign(d){
 function msgStart(){
   document.documentElement.style.setProperty('--mc', msgColor());
   document.documentElement.dataset.msgd = msgDesign();
+  if(CFG.DEMO){ msgBadge(); const go = () => { if(S.ready){ msgDemoSeed(); msgBadge(); msgListPaint(); } else setTimeout(go, 300); }; go(); return; }   /* 表を 読んでから (ブッキングを 付ける) */
   msgBadge();
-  if(CFG.DEMO) return;
-  msgPoll().catch(() => {}).then(msgLoop);
+  msgStateLoad().then(() => msgPoll()).catch(() => {}).then(msgLoop);
   document.addEventListener('visibilitychange', () => { if(!document.hidden){ msgPoll().catch(() => {}); msgLoop(); } });
 }
 /* デモ用 (メモリ) */
