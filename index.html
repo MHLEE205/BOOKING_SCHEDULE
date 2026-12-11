@@ -529,6 +529,7 @@ html[data-msgd=letter] .b6-mcl .b6-ml .mi{border-radius:6px}
 .me-bar button{background:none;border:1px solid transparent;color:var(--text2);border-radius:4px;min-width:24px;height:22px;padding:0 4px;font:inherit;font-size:12px;cursor:pointer}
 .me-bar button:hover{background:var(--surface2);border-color:var(--border)}
 .me-bar button.me-save{margin-left:auto}
+.me-bar button.me-fs{font-weight:700;min-width:28px}
 .me-ft{padding:2px 8px;text-align:right;min-height:16px}
 .me-st{font-size:10.5px}
 .me-ed{flex:1;overflow:auto;padding:10px 12px;font-size:13px;line-height:1.55;outline:none;min-height:180px;color:var(--text);word-break:break-word}
@@ -1344,7 +1345,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.48', date:'2026-12-11', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.49', date:'2026-12-11', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -6524,6 +6525,8 @@ function makeMemoEditor(host, opt){
     + '<button data-c="bold" title="太字 (Ctrl+B)"><b>B</b></button><button data-c="underline" title="下線"><u>U</u></button>'
     + '<button data-c="foreColor" data-v="#e5484d" title="赤字" class="fc-red">A</button><button data-c="foreColor" data-v="#3b82f6" title="青字" class="fc-blue">A</button>'
     + '<button data-c="hiliteColor" data-v="#fde047" title="マーカー" style="background:#fde04788">ab</button>'
+    + '<button data-c="fsDown" class="me-fs" title="文字を 小さく（小 11・中 13・大 16・特大 20 px）— Ctrl+Shift+&lt;">A−</button>'
+    + '<button data-c="fsUp" class="me-fs" title="文字を 大きく（小 11・中 13・大 16・特大 20 px）— Ctrl+Shift+&gt;">A＋</button>'
     + '<button data-c="insertUnorderedList" title="箇条書き">•≡</button>'
     + '<button data-c="removeFormat" title="書式を消す">⌫</button>'
     + '<button data-c="img" title="画像を追加（Ctrl+V の貼り付け・ドロップも可）">🖼</button>'
@@ -6538,7 +6541,38 @@ function makeMemoEditor(host, opt){
     if(im.src) return;
     memoStore().imgUrl(im.getAttribute('data-sp')).then(u => { im.src = u; }).catch(() => { im.alt = '（画像を読めません）'; });
   });
-  const serialize = () => { const c = ed.cloneNode(true); $$('img', c).forEach(im => im.removeAttribute('src')); return memoSanitize(c.innerHTML); };
+  const serialize = () => { fsFix(); const c = ed.cloneNode(true); $$('img', c).forEach(im => im.removeAttribute('src')); return memoSanitize(c.innerHTML); };
+  /* 文字の 大きさ (Cowork 2026-12-11 v3.49): 小 11・中 13 (ふつう)・大 16・特大 20 px — INTEROFFICE と 同じ。
+     選んだ 文字だけ (選ばずに 押すと 次に 打つ 文字から)。execCommand の <font size=7> を <span style="font-size:Npx"> に 置き換える */
+  const FS = [11, 13, 16, 20];
+  function fsFix(px){
+    px = px || E.fsPx || 13; let last = null;
+    $$('font[size="7"]', ed).forEach(fo => {
+      const sp = document.createElement('span'); sp.style.fontSize = px+'px';
+      while(fo.firstChild) sp.appendChild(fo.firstChild);
+      $$('[style]', sp).forEach(x => { x.style.fontSize = ''; if(!x.getAttribute('style')) x.removeAttribute('style'); });   /* 中の 古い 大きさは 外す */
+      fo.replaceWith(sp); last = sp;
+    });
+    return last;
+  }
+  function fsStep(dir){
+    ed.focus();
+    const sel = getSelection(); if(!sel.rangeCount || !ed.contains(sel.anchorNode)) return;
+    const nd = sel.anchorNode.nodeType===3 ? sel.anchorNode.parentElement : sel.anchorNode;
+    const P = E.fsPend, same = sel.isCollapsed && P && P.n===sel.anchorNode && P.o===sel.anchorOffset;   /* 選ばずに 続けて 押した 時は 前に 決めた 大きさから */
+    const cur = same ? P.px : parseFloat(getComputedStyle(nd).fontSize) || 13;
+    let i = 0; FS.forEach((v, j) => { if(Math.abs(v - cur) < Math.abs(FS[i] - cur)) i = j; });
+    const px = FS[Math.max(0, Math.min(FS.length - 1, i + dir))];
+    E.fsPx = px;
+    const col = sel.isCollapsed;
+    E.fsPend = col ? {n:sel.anchorNode, o:sel.anchorOffset, px:px} : null;
+    document.execCommand('styleWithCSS', false, false);
+    E.fsBusy = true; try{ document.execCommand('fontSize', false, '7'); }finally{ E.fsBusy = false; }   /* execCommand の input では 置き換えない (選択を 残す) */
+    const sp = fsFix(px);
+    if(sp && !col){ const r = document.createRange(); r.selectNodeContents(sp); sel.removeAllRanges(); sel.addRange(r); }
+    setSt('文字の大きさ '+({11:'小', 13:'中', 16:'大', 20:'特大'})[px]+'（'+px+'px）');
+    if(!col) schedule();
+  }
   const schedule = () => { E.dirty = true; setSt('編集中…'); clearTimeout(E.timer); E.timer = setTimeout(save, 1200); };
   async function save(force){
     clearTimeout(E.timer);
@@ -6636,7 +6670,11 @@ function makeMemoEditor(host, opt){
     const fs = Array.from(ev.dataTransfer.files||[]).filter(f => /^image\//.test(f.type));
     if(!fs.length) return; ev.preventDefault(); fs.forEach(addImage);
   });
-  ed.addEventListener('input', schedule);
+  ed.addEventListener('input', () => {
+    if(!E.fsBusy) E.fsPend = null;
+    if(!E.fsBusy && ed.querySelector('font[size="7"]')){ const sp = fsFix(); if(sp){ const sel = getSelection(), r = document.createRange(); r.selectNodeContents(sp); r.collapse(false); sel.removeAllRanges(); sel.addRange(r); } }
+    schedule();
+  });
   /* 💾 保存・Ctrl+S: 待たずにすぐ保存 (変更がなければ「保存済み」を表示) */
   async function saveNow(){
     if(!E.path){ toast('メモを読めていないため保存できません（再読込してください）', 'warn'); return; }
@@ -6645,6 +6683,9 @@ function makeMemoEditor(host, opt){
   }
   host.addEventListener('keydown', ev => {
     if((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && (ev.key==='s' || ev.key==='S')){ ev.preventDefault(); saveNow(); }
+    /* Ctrl+Shift+> / < = 大きく・小さく (Word と 同じ) */
+    if((ev.ctrlKey || ev.metaKey) && ev.shiftKey && !ev.altKey && (ev.key==='>' || ev.key==='<' || ev.code==='Period' || ev.code==='Comma') && ed.contains(document.activeElement===ed ? ed : document.activeElement)){
+      ev.preventDefault(); fsStep(ev.key==='>' || ev.code==='Period' ? 1 : -1); }
   });
   ed.addEventListener('blur', () => { if(E.dirty) save(); });
   ed.addEventListener('click', ev => { const im = ev.target.closest('img'); if(im && im.src && (ev.ctrlKey || ev.metaKey)) window.open(im.src, '_blank'); });
@@ -6654,6 +6695,7 @@ function makeMemoEditor(host, opt){
     const b = ev.target.closest('button[data-c]'); if(!b) return;   /* 状態欄のボタン (再読込など) は別処理 */
     if(b.dataset.c==='img'){ fileIn.click(); return; }
     if(b.dataset.c==='save'){ saveNow(); return; }
+    if(b.dataset.c==='fsUp' || b.dataset.c==='fsDown'){ fsStep(b.dataset.c==='fsUp' ? 1 : -1); return; }
     ed.focus(); document.execCommand('styleWithCSS', false, true);
     document.execCommand(b.dataset.c, false, b.dataset.v || null); schedule();
   });
@@ -6868,7 +6910,10 @@ function memoRichPv(root){
       if(tag==='BR'){ o += '\n'; continue; }
       const inner = walk(c);
       if(INL.has(tag)){
-        const st = str(c.getAttribute('style')).split(';').map(x => x.trim()).filter(d => STY.test(d.split(':')[0].trim().toLowerCase())).join(';');
+        let st = str(c.getAttribute('style')).split(';').map(x => x.trim()).filter(d => STY.test(d.split(':')[0].trim().toLowerCase())).join(';');
+        /* 文字の 大きさ (v3.49): セルの 中は 中 (13px) を 基準に 比で、大 (16px) まで — 枠から はみ出さない */
+        { const m = str(c.getAttribute('style')).match(/font-size\s*:\s*([\d.]+)px/i);
+          if(m){ const em = Math.min(+m[1], 16) / 13; st += (st ? ';' : '')+'font-size:'+(Math.round(em*100)/100)+'em'; } }
         const col = tag==='FONT' ? c.getAttribute('color') : '';
         const sty = (col ? 'color:'+col+';' : '') + st;
         const t2 = {STRONG:'b', EM:'i', STRIKE:'s', FONT:'span'}[tag] || tag.toLowerCase();
