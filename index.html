@@ -154,6 +154,7 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 /* COMPASS 入力直後: ブッキングの 外側だけ 赤い枠 (ユーザー 2026-12-03 — 前は 全部のセルに 緑) */
 .b6-t tr.cpnew>td{--ct:0px;--cb:0px;--cl:0px;--cr:0px;box-shadow:inset 0 var(--ct) 0 0 #ff5722,inset 0 calc(-1*var(--cb)) 0 0 #ff5722,inset var(--cl) 0 0 0 #ff5722,inset calc(-1*var(--cr)) 0 0 0 #ff5722!important}
 .b6-t tr.cpnew>td.cpe-t{--ct:2px}.b6-t tr.cpnew>td.cpe-b{--cb:2px}.b6-t tr.cpnew>td.cpe-l{--cl:2px}.b6-t tr.cpnew>td.cpe-r{--cr:2px}
+.b6-t td.ccut{outline:2px dashed #16a34a!important;outline-offset:-3px}   /* 切り取り (v3.48) */
 .b6-t td.cmul{box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--accent) 16%,transparent);outline:1px dashed var(--accent);outline-offset:-2px}
 .bg-yellow{background:color-mix(in srgb,#facc15 38%,transparent)!important}
 .bg-red{background:color-mix(in srgb,#ef4444 28%,transparent)!important}
@@ -1343,7 +1344,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.47', date:'2026-12-11', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.48', date:'2026-12-11', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -3875,30 +3876,43 @@ function undoRec(lv, b, a, prev, patch){
   const next = {}; ks.forEach(k => next[k] = patch[k]);
   const pv = {}; ks.forEach(k => pv[k] = prev[k]==null ? '' : prev[k]);
   if(ks.every(k => str(pv[k])===str(next[k]))) return;
-  S.undo = S.undo || []; S.undo.push({lv:lv, bookkey:b.bookkey, aid:a ? a.id : null, prev:pv, next:next, f:ks.find(k => k!=='fmt' && undoKeys().has(k)) || 'fmt', fc:S._fmtCell || null});
+  S.undo = S.undo || []; S.undo.push({lv:lv, bookkey:b.bookkey, aid:a ? a.id : null, prev:pv, next:next, f:ks.find(k => k!=='fmt' && undoKeys().has(k)) || 'fmt', fc:S._fmtCell || null, g:S._undoG || 0});
   if(S.undo.length > UNDO_MAX) S.undo.shift();
   S.redo = [];
 }
+/* まとめて 1 回で 戻す 変更 (複数セルの Delete・切り取り・貼り付け — v3.48): fn の 間の 保存に 同じ g を 付ける */
+async function undoGroup(fn){
+  const prev = S._undoG; S._undoG = (S._undoGN = (S._undoGN || 0) + 1);
+  try{ return await fn(); } finally{ S._undoG = prev || 0; }
+}
 async function undoStep(redo){
   const from = redo ? (S.redo || []) : (S.undo || []), to = redo ? (S.undo = S.undo || []) : (S.redo = S.redo || []);
-  const e = from.pop();
-  if(!e){ toast(redo ? 'やり直す変更はありません' : '元に戻す変更はありません', 'info'); return; }
+  const e0 = from.pop();
+  if(!e0){ toast(redo ? 'やり直す変更はありません' : '元に戻す変更はありません', 'info'); return; }
+  const list = [e0]; if(e0.g) while(from.length && from[from.length-1].g===e0.g) list.push(from.pop());
+  if(list.length===1){ await undoOne(e0, redo, to, false); return; }
+  let n = 0; for(const e of list){ if(await undoOne(e, redo, to, true)) n++; }
+  toast((redo ? 'やり直しました' : '元に戻しました')+'（'+n+' 件'+(n < list.length ? ' — '+(list.length - n)+' 件は 戻せません' : '')+'）', n ? 'ok' : 'warn');
+}
+async function undoOne(e, redo, to, quiet){
   const b = S.bk.get(e.bookkey), a = b && e.aid ? b.rows.find(x => x.id===e.aid) : null;
-  if(!b || b.deleted || (e.aid && (!a || a.deleted))){ toast('その行は もうありません（削除・移動）— 戻せません', 'warn'); return; }
+  if(!b || b.deleted || (e.aid && (!a || a.deleted))){ if(!quiet) toast('その行は もうありません（削除・移動）— 戻せません', 'warn'); return false; }
   const obj = e.aid ? a : b, want = redo ? e.prev : e.next, put = redo ? e.next : e.prev;
   /* その後 ほかの人 (または自動更新) が変えていたら 上書きしない */
-  if(Object.keys(want).some(k => str(obj[k])!==str(want[k]))){ toast('このセルは その後 変わっています（'+(COL_LABEL[e.f] || e.f)+'）— 戻しません', 'warn'); return; }
+  if(Object.keys(want).some(k => str(obj[k])!==str(want[k]))){ if(!quiet) toast('このセルは その後 変わっています（'+(COL_LABEL[e.f] || e.f)+'）— 戻しません', 'warn'); return false; }
   const lbl = e.f==='fmt' ? '書式・枠線' : (COL_LABEL[e.f] || e.f)+'：'+(str(want[e.f]) || '（空）')+' → '+(str(put[e.f]) || '（空）');
   const ck = e.f==='fmt' ? (e.fc || (e.aid ? 'packer' : 'bkgno')) : e.f;
   S._undoBusy = true;
   try{ if(e.aid) await saveAsg(b, a, Object.assign({}, put), ck); else await saveBooking(b, Object.assign({}, put), ck); }
   finally{ S._undoBusy = false; }
-  if(Object.keys(put).every(k => str(obj[k])===str(put[k]))){ to.push(e); toast((redo ? 'やり直しました' : '元に戻しました')+' — '+lbl, 'ok'); }
+  const ok = Object.keys(put).every(k => str(obj[k])===str(put[k]));
+  if(ok){ to.push(e); if(!quiet) toast((redo ? 'やり直しました' : '元に戻しました')+' — '+lbl, 'ok'); }
   /* 戻したセルを選ぶ */
   const tr = document.querySelector('#b6-board tr[data-k="'+CSS.escape(e.bookkey)+'"]');
   const td = e.aid ? document.querySelector('#b6-board td[data-lv="A"][data-aid="'+CSS.escape(e.aid)+'"][data-f="'+ck+'"]')
                    : tr && tr.querySelector('td[data-lv="B"][data-f="'+ck+'"]');
   if(td){ setCellSel(td); td.scrollIntoView({block:'nearest', inline:'nearest'}); }
+  return ok;
 }
 async function saveBooking(b, patch, cellKey){
   /* ETD・ETA を手で直した時は COMPASS からの紺色を外す (COMPASS からの取り込みは fmt も一緒に渡すので外さない) */
@@ -3984,7 +3998,8 @@ async function saveAsg(b, a, patch, cellKey, noSib){
    クリック = 選択 / 選んだセルをもう一度クリック・ダブルクリック・F2 = 入力 (カーソルは末尾) / 文字を打つ = 上書き入力 / Enter = 右へ
    ↑↓←→ Tab で移動・入力中の Enter・Tab は確定して右へ (Enter も右 — ユーザー 2026-11-18) */
 const cselCls = (lv, id, k) => (S.cellSel && S.cellSel.lv===lv && S.cellSel.id===id && S.cellSel.f===k ? ' csel' : '')
-  + (S.cellMulti && S.cellMulti.length > 1 && S.cellMulti.some(x => x.lv===lv && x.id===id && x.f===k) ? ' cmul' : '');
+  + (S.cellMulti && S.cellMulti.length > 1 && S.cellMulti.some(x => x.lv===lv && x.id===id && x.f===k) ? ' cmul' : '')
+  + (S.cellCut && S.cellCut.keys.some(x => x.lv===lv && x.id===id && x.f===k) ? ' ccut' : '');
 function cellKeyOf(td){
   const tr = td && td.closest('tr'), b = tr && S.bk.get(tr.dataset.k); if(!b) return null;
   S.curBk = b.bookkey;   /* 最後にカーソルがあったブッキング — ＋ ブッキング追加 の港に使う (ボタンを押すとカーソルは消えるので 別に覚える) */
@@ -4338,6 +4353,7 @@ function customsCands(b){
 }
 /* ── セル編集 ── opt.text: 打った文字で上書きして始める */
 function startEdit(td, opt){
+  if(S.cellCut) cutCancel();   /* ほかの セルを 入力し始めたら 切り取りは やめる (エクセルと 同じ) */
   const tr = td.closest('tr'), b = S.bk.get(tr.dataset.k); if(!b) return;
   const k = td.dataset.f, lv = td.dataset.lv;
   if(b.deleted) { toast('削除済みのブッキングです。復元してから編集してください', 'warn'); return; }
@@ -4749,22 +4765,25 @@ function cellClipCopy(keys){
   const r0 = Math.min.apply(null, its.map(x => x.r)), c0 = Math.min.apply(null, its.map(x => x.c));
   its.forEach(x => { x.dr = x.r - r0; x.dc = x.c - c0; });
   S.cellClip = its;
+  if(S.cellCut && !S._cutting) cutCancel();   /* Ctrl+C は 切り取りを やめる */
   /* エクセルにも貼れるように 文字 (タブ区切り) */
   const R = Math.max.apply(null, its.map(x => x.dr)) + 1, C = Math.max.apply(null, its.map(x => x.dc)) + 1;
   const g = Array.from({length:R}, () => new Array(C).fill(''));
   its.forEach(x => { g[x.dr][x.dc] = str(x.v).replace(/\t/g, ' ').replace(/\r?\n/g, ' / '); });
   try{ navigator.clipboard.writeText(g.map(r => r.join('\t')).join('\n')).catch(() => {}); }catch(e){}
-  toast(its.length+' セルを コピーしました（文字＋書式）— 貼り付け先のセルを選んで Ctrl+V', 'info');
+  if(!S._cutting) toast(its.length+' セルを コピーしました（文字＋書式）— 貼り付け先のセルを選んで Ctrl+V', 'info');
 }
-async function cellClipPaste(td){
-  const its = S.cellClip; if(!its || !its.length){ toast('先に セルを コピーしてください（Ctrl+C）', 'warn'); return; }
-  const P = cpPos(td); if(!P || P.r < 0 || P.c < 0) return;
-  const groups = new Map(); let skip = 0, risky = false;
+/* 戻り値: null = 貼らなかった (やめた・できない) / {tg: 貼った先の セル (変わらない セルも)} */
+async function cellClipPaste(td, cut){
+  const its = S.cellClip; if(!its || !its.length){ toast('先に セルを コピーしてください（Ctrl+C）', 'warn'); return null; }
+  const P = cpPos(td); if(!P || P.r < 0 || P.c < 0) return null;
+  const groups = new Map(), tg = []; let skip = 0, risky = false;
   for(const x of its){
     const tr = P.rows[P.r + x.dr], f = P.cols[P.c + x.dc]; if(!tr || !f){ skip++; continue; }
     let t = tr.querySelector('td.ed[data-f="'+CSS.escape(f)+'"]');
     if(!t){ const fr = P.rows.find(y => y.dataset.k===tr.dataset.k); t = fr && fr.querySelector('td.ed[data-f="'+CSS.escape(f)+'"]'); }
     const O = t && cpObjOf(t); if(!O || O.b.deleted || (O.a && O.a.deleted) || f==='approval'){ skip++; continue; }
+    tg.push({lv:t.dataset.lv, id:O.a ? O.a.id : O.b.id, f:f});
     const gk = (O.a ? 'A|'+O.a.id : 'B|'+O.b.id);
     const G = groups.get(gk) || groups.set(gk, {b:O.b, a:O.a, o:O.o, patch:{}, all:JSON.parse(JSON.stringify(fmtOf(O.o))), ks:[], fch:false}).get(gk);
     if(G.ks.includes(f)) continue;
@@ -4781,8 +4800,8 @@ async function cellClipPaste(td){
     G.ks.push(f);
   }
   const todo = Array.from(groups.values()).filter(G => Object.keys(G.patch).length || G.fch);
-  if(!todo.length){ toast('貼り付けても 変わるところがありません'+(skip ? '（'+skip+' セルは 貼れない所）' : ''), 'info'); return; }
-  if(risky && !confirm('Booking no.・Invoice no. も 上書きします。よろしいですか？')) return;
+  if(!todo.length){ if(!cut) toast('貼り付けても 変わるところがありません'+(skip ? '（'+skip+' セルは 貼れない所）' : ''), 'info'); return tg.length ? {tg:tg, n:0, skip:skip} : null; }
+  if(risky && !confirm('Booking no.・Invoice no. も 上書きします。よろしいですか？')) return null;
   let n = 0;
   for(const G of todo){
     if(G.fch) G.patch.fmt = Object.keys(G.all).length ? JSON.stringify(G.all) : null;
@@ -4790,7 +4809,82 @@ async function cellClipPaste(td){
     try{ if(G.a) await saveAsg(G.b, G.a, G.patch, G.ks[0]); else await saveBooking(G.b, G.patch, G.ks[0]); n += G.ks.length; }
     catch(e){ console.warn('貼り付け', e); }
   }
-  toast(n+' セルに 貼り付けました'+(skip ? '（'+skip+' セルは 貼れない所なので とばしました）' : '')+' — 戻すのは Ctrl+Z', 'ok');
+  if(!cut) toast(n+' セルに 貼り付けました'+(skip ? '（'+skip+' セルは 貼れない所なので とばしました）' : '')+' — 戻すのは Ctrl+Z', 'ok');
+  return {tg:tg, n:n, skip:skip};
+}
+/* ══ 切り取り・Delete (Cowork 2026-12-11 v3.48 — エクセルのように) ══
+   Ctrl+X = コピー (文字＋書式) + 元の セルに 緑の 点線。Ctrl+V で 貼った 時に 元の セルの 値と 書式を 消す (貼った 先と 重なる セルは そのまま)。
+   Esc・Ctrl+C・ほかの セルの 入力・貼り付けの 失敗 = 切り取りを やめる (元の セルは そのまま)。
+   Delete = 選んだ セルの 値だけ 消す (書式は 残す)。Backspace は 今までどおり 入力を 始める。
+   守り: Booking no. を 消す時 — ほかの人が 作った ブッキング / COMPASS 済 は 確かめる。複数の セルは Ctrl+Z 1 回で 戻る */
+function cutCancel(){ if(!S.cellCut) return; S.cellCut = null; $$('#b6-board td.ccut').forEach(x => x.classList.remove('ccut')); }
+function cutPaint(){ $$('#b6-board td.ccut').forEach(x => x.classList.remove('ccut')); if(S.cellCut) S.cellCut.keys.forEach(k => { const td = cpTdOf(k); if(td) td.classList.add('ccut'); }); }
+function cellCut(keys){
+  S._cutting = true; try{ cellClipCopy(keys); }finally{ S._cutting = false; }
+  if(!S.cellClip) return;
+  S.cellCut = {keys:keys.map(k => ({lv:k.lv, id:k.id, f:k.f})), clip:S.cellClip};
+  cutPaint();
+  toast(keys.length+' セルを 切り取りました — 貼り付け先を 選んで Ctrl+V（Esc で やめる）', 'info');
+}
+/* 空の 値 (列ごと)。null = 消せない 列 */
+function cellEmptyPatch(O){
+  const k = O.k, o = O.o;
+  if(k==='approval'){ return (o.approval || 'NONE')==='NONE' && !str(o.approval_raw) ? {} : {approval:'NONE', approval_raw:''}; }
+  if(blank(o[k])) return {};
+  if(k==='qty_raw' && O.a){ const p = applyParse(O.a, '', O.b); delete p._r; return p; }
+  return {[k]: DATE_KEYS.includes(k) && !O.a ? null : ''};
+}
+/* Booking no. を 消す前の 確認 (ほかの人が 作った・COMPASS 済)。false = やめる */
+function bkgnoClearOk(list){
+  for(const b of list){
+    if(b.compass_status==='SENT' && !confirm('COMPASS 済のブッキングです。Booking no. を消しますか？\n\n「'+firstLine(b.bkgno)+'」（COMPASS には 送りません — COMPASS差 に なります）')) return false;
+    const cb = str(b.createdby).trim(), me = userEmail();
+    if(cb && cb.toLowerCase()!==str(me).toLowerCase()
+      && !confirm('⚠ このブッキングは「'+creatorName(cb)+'」さんが作成したものです。\n\nBooking no.「'+firstLine(b.bkgno)+'」を消そうとしています。\n（B-06 のデータは Booking no. を中心に動いています）\n\n本当に消しますか？')) return false;
+  }
+  return true;
+}
+/* keys の セルを 空に (withFmt = 書式も 消す — 切り取りの 元)。戻り値: 消した セルの 数・やめたら -1 */
+async function cellClearKeys(keys, withFmt){
+  const groups = new Map(); let skip = 0;
+  for(const k of keys){
+    const td = cpTdOf(k), O = td && cpObjOf(td);
+    if(!O || O.b.deleted || (O.a && O.a.deleted)){ skip++; continue; }
+    const gk = (O.a ? 'A|'+O.a.id : 'B|'+O.b.id);
+    const G = groups.get(gk) || groups.set(gk, {b:O.b, a:O.a, o:O.o, patch:{}, all:JSON.parse(JSON.stringify(fmtOf(O.o))), ks:[], fch:false}).get(gk);
+    if(G.ks.includes(O.k)) continue;
+    Object.assign(G.patch, cellEmptyPatch(O));
+    if(withFmt && S.hasFmt && G.all[O.k]){ delete G.all[O.k]; G.fch = true; }
+    G.ks.push(O.k);
+  }
+  const todo = Array.from(groups.values()).filter(G => Object.keys(G.patch).length || G.fch);
+  if(!todo.length) return 0;
+  const bk = todo.filter(G => !G.a && 'bkgno' in G.patch).map(G => G.b);
+  if(bk.length && !bkgnoClearOk(bk)) return -1;
+  let n = 0;
+  for(const G of todo){
+    if(G.fch) G.patch.fmt = Object.keys(G.all).length ? JSON.stringify(G.all) : null;
+    if(!G.a && (('cycut' in G.patch) || ('etd' in G.patch))) holdOrder(G.b);
+    try{ if(G.a) await saveAsg(G.b, G.a, G.patch, G.ks[0]); else await saveBooking(G.b, G.patch, G.ks[0]); n += G.ks.length; }
+    catch(e){ console.warn('消す', e); }
+  }
+  return n;
+}
+async function cellDelete(keys){
+  const n = await undoGroup(() => cellClearKeys(keys, false));
+  if(n > 0) toast(n+' セルの 値を 消しました（書式は そのまま）— 戻すのは Ctrl+Z', 'ok');
+}
+async function cutPaste(td){
+  const C = S.cellCut; if(!C) return;
+  await undoGroup(async () => {
+    const r = await cellClipPaste(td, true);
+    if(!r){ cutCancel(); return; }
+    const src = C.keys.filter(k => !r.tg.some(t => sameKey(t, k)));   /* 貼った 先と 重なる セルは 消さない */
+    if(!src.length && !r.n){ cutCancel(); return; }   /* 同じ 所に 貼った — 何もしない */
+    const m = src.length ? await cellClearKeys(src, true) : 0;
+    S.cellCut = null; S.cellClip = null; cutPaint();
+    toast((r.n || C.keys.length)+' セルを 移しました'+(m < 0 ? '（元の Booking no. は 残しました）' : '')+(r.skip ? '（'+r.skip+' セルは 貼れない所）' : '')+' — 戻すのは Ctrl+Z', 'ok');
+  });
 }
 /* 右クリック → 書式パレット (複数セルを選んでいれば まとめて — ユーザー 2026-12-02) */
 /* 行全体 (ユーザー 2026-12-02): 選んだブッキング (No. を押して青くした行) の 全部のセル */
@@ -12191,7 +12285,10 @@ function initUI(){
     const mv = {ArrowDown:'down', ArrowUp:'up', ArrowLeft:'left', ArrowRight:'right'}[ev.key];
     if(mv && !ev.ctrlKey && !ev.metaKey && !ev.altKey){ ev.preventDefault(); const nb = cellNeighbor(td, mv); if(nb) setCellSel(nb); return; }
     if(ev.key==='Tab'){ ev.preventDefault(); const nb = cellNeighbor(td, ev.shiftKey ? 'left' : 'right'); if(nb) setCellSel(nb); return; }
-    if(ev.key==='Escape'){ setCellSel(null); return; }
+    if(ev.key==='Escape'){ if(S.cellCut){ cutCancel(); return; } setCellSel(null); return; }   /* Esc: 先に 切り取りを やめる */
+    /* Delete = 値だけ 消す (書式は 残す・Backspace は 今までどおり 入力 — v3.48) */
+    if(ev.key==='Delete' && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey){ ev.preventDefault();
+      cellDelete(S.cellMulti && S.cellMulti.length > 1 ? S.cellMulti.slice() : [tdKey(td)]); return; }
     /* 状態のセル (ドレ配車・P/O申込 …): Space で ✔ → - → 空 */
     if(ev.key===' ' && td.classList.contains('stcell')){ ev.preventDefault(); toggleStatus(td); return; }
     if(ev.key==='F2' && ev.shiftKey){ ev.preventDefault();   /* Excel のコメントと同じ: セルのメモ */
@@ -12209,7 +12306,10 @@ function initUI(){
     /* セルの コピー・貼り付け (文字＋書式): Ctrl+C / Ctrl+V */
     if((ev.ctrlKey || ev.metaKey) && !ev.altKey && /^[cC]$/.test(ev.key)){ const sl = getSelection(); if(sl && !sl.isCollapsed) return;
       ev.preventDefault(); cellClipCopy(S.cellMulti && S.cellMulti.length > 1 ? S.cellMulti.slice() : [tdKey(td)]); return; }
-    if((ev.ctrlKey || ev.metaKey) && !ev.altKey && /^[vV]$/.test(ev.key) && S.cellClip){ ev.preventDefault(); cellClipPaste(td); return; }
+    if((ev.ctrlKey || ev.metaKey) && !ev.altKey && /^[xX]$/.test(ev.key)){ const sl = getSelection(); if(sl && !sl.isCollapsed) return;
+      ev.preventDefault(); cellCut(S.cellMulti && S.cellMulti.length > 1 ? S.cellMulti.slice() : [tdKey(td)]); return; }
+    if((ev.ctrlKey || ev.metaKey) && !ev.altKey && /^[vV]$/.test(ev.key) && S.cellClip){ ev.preventDefault();
+      if(S.cellCut && S.cellCut.clip===S.cellClip) cutPaste(td); else undoGroup(() => cellClipPaste(td)); return; }
     if(ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const f = td.dataset.f, plain = true;
     /* 日本語入力 (IME) — 空の入力欄を開いて そのまま変換が入るように */
