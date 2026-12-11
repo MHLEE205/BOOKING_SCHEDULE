@@ -1290,7 +1290,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.45', date:'2026-12-11', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.46', date:'2026-12-11', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2230,23 +2230,52 @@ function colWCss(){
     return '.b6-t th'+q+',.b6-t td'+q+'{box-sizing:border-box!important;width:'+w+'px!important;min-width:'+w+'px!important;max-width:'+w+'px!important}'
       + '.b6-t th'+q+',.b6-t td'+q+',.b6-t th'+q+' *,.b6-t td'+q+' *{white-space:normal!important;overflow-wrap:anywhere}'; }).join('\n');
 }
+/* v3.46: 案内線が 残る 不具合 — 前は 押した 時に 線を 作り、つまみ (h) だけに pointerup を 付けていた。
+   ドラッグ中に 表を 描き直す (5 秒ごとの 更新) と つまみが 消えて pointerup が 届かず 線が 残った。
+   今: 線は 1 本だけ 使い回し、動いた 時だけ 出す。終わりは colWEnd 1 か所 (window の pointerup・mouseup・pointercancel・blur・Esc・
+   画面切替・右クリック・つまみが 捕捉を 失った 時)。ドラッグ中の 描き直しは 終わるまで 待つ。残った 線は 次の クリックで 消す */
+let CRZ = null;
+function crzLine(){ let ln = document.getElementById('b6-crzl');
+  if(!ln){ ln = document.createElement('div'); ln.id = 'b6-crzl'; ln.className = 'b6-crzl'; ln.hidden = true; document.body.appendChild(ln); }
+  return ln; }
+/* 線・カーソルを 片付ける (ドラッグ中で なければ いつでも 呼んで よい) */
+function crzClear(){ $$('.b6-crzl').forEach(x => { if(x.id==='b6-crzl') x.hidden = true; else x.parentNode && x.parentNode.removeChild(x); }); document.body.classList.remove('b6-crzing'); }
 function colWStart(ev, h){
   const k = h.dataset.crz, th = h.closest('th'); if(!th) return;
   ev.preventDefault(); ev.stopPropagation();
+  if(CRZ) colWEnd(false);
   const z = S.boardZoom || 1, r0 = th.getBoundingClientRect(), w0 = r0.width / z, x0 = ev.clientX;
-  const bd = $('#b6-board').getBoundingClientRect();
-  const ln = document.createElement('div'); ln.className = 'b6-crzl'; Object.assign(ln.style, {left:r0.right+'px', top:bd.top+'px', height:bd.height+'px'}); document.body.appendChild(ln);
-  h.setPointerCapture(ev.pointerId); document.body.classList.add('b6-crzing');
-  let w = w0;
-  const mv = e => { w = Math.max(30, w0 + (e.clientX - x0) / z); ln.style.left = (r0.left + w * z)+'px'; };
-  const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
-    ln.parentNode && ln.parentNode.removeChild(ln); document.body.classList.remove('b6-crzing');
-    if(Math.abs(w - w0) < 1) return;
-    const P = colWPref(); P[k] = Math.round(w); colWSave(P); syncColW($('#b6-board')); };
-  h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+  const c = CRZ = {k:k, h:h, w0:w0, w:w0, moved:false, pid:ev.pointerId};
+  try{ h.setPointerCapture(ev.pointerId); }catch(e){}
+  c.mv = e => { if(CRZ!==c) return;
+    if(!c.moved){ if(Math.abs(e.clientX - x0) < 2) return; c.moved = true;   /* 押した だけでは 線を 出さない */
+      const bd = $('#b6-board').getBoundingClientRect(), ln = crzLine();
+      Object.assign(ln.style, {top:bd.top+'px', height:bd.height+'px'}); ln.hidden = false; document.body.classList.add('b6-crzing'); }
+    c.w = Math.max(30, w0 + (e.clientX - x0) / z); crzLine().style.left = (r0.left + c.w * z)+'px'; };
+  c.up = () => colWEnd(true);
+  c.no = () => colWEnd(false);
+  c.key = e => { if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); colWEnd(false); } };
+  c.vis = () => { if(document.hidden) colWEnd(false); };
+  addEventListener('pointermove', c.mv, true); addEventListener('pointerup', c.up, true); addEventListener('mouseup', c.up, true);
+  addEventListener('pointercancel', c.no, true); addEventListener('blur', c.no); addEventListener('keydown', c.key, true);
+  addEventListener('contextmenu', c.no, true); document.addEventListener('visibilitychange', c.vis); h.addEventListener('lostpointercapture', c.up);
+}
+/* ドラッグの 終わり (どの 道でも ここ)。ok = 幅を 決める (Esc・blur などは 決めない) */
+function colWEnd(ok){
+  const c = CRZ; CRZ = null;
+  if(c){
+    removeEventListener('pointermove', c.mv, true); removeEventListener('pointerup', c.up, true); removeEventListener('mouseup', c.up, true);
+    removeEventListener('pointercancel', c.no, true); removeEventListener('blur', c.no); removeEventListener('keydown', c.key, true);
+    removeEventListener('contextmenu', c.no, true); document.removeEventListener('visibilitychange', c.vis); c.h.removeEventListener('lostpointercapture', c.up);
+    try{ if(c.h.hasPointerCapture && c.h.hasPointerCapture(c.pid)) c.h.releasePointerCapture(c.pid); }catch(e){}
+  }
+  crzClear();
+  if(c && ok && c.moved && Math.abs(c.w - c.w0) >= 1){ const P = colWPref(); P[c.k] = Math.round(c.w); colWSave(P); }
+  if(c && S.renderPending && !S.editing) renderBoard(); else if(c && c.moved) syncColW($('#b6-board'));
 }
 /* ダブルクリック: 内容に 合わせる (決めた 幅を 外して 自然な 幅を 測り、その幅に 決める) */
 function colWFit(k){
+  colWEnd(false);
   const P = colWPref(); delete P[k]; colWSave(P);
   const wrap = $('#b6-board'); $$('table.b6-t > thead > tr:first-child > th[data-f="'+k+'"]', wrap).forEach(th => { th.style.width = ''; th.style.minWidth = ''; });
   const z = S.boardZoom || 1; let mx = 0;
@@ -2266,7 +2295,8 @@ function syncColW(wrap){
 }
 function renderBoard(){
   S._dupRev = (S._dupRev || 0) + 1;   /* 重複 Booking no. の索引を 描くたびに 1 回だけ作り直す */
-  if(S.editing){ S.renderPending = true; return; }
+  if(S.editing || CRZ){ S.renderPending = true; return; }   /* 列の 幅を ドラッグ中は 終わってから 描く (v3.46) */
+  crzClear();
   const F = filt();
   renderChips();
   const list = visibleBookings();
@@ -12091,6 +12121,8 @@ function initUI(){
   /* 列の幅 (v3.42): 見出しの 右の 端 */
   colWCss();
   $('#b6-board').addEventListener('pointerdown', ev => { const h = ev.target.closest('.crz'); if(h && ev.button===0) colWStart(ev, h); }, true);
+  /* 安全装置: 残った 案内線は 次の クリックで 消す (ドラッグ中 以外) */
+  addEventListener('pointerdown', () => { if(!CRZ) crzClear(); }, true);
   $('#b6-board').addEventListener('click', ev => { if(ev.target.closest('.crz')){ ev.stopPropagation(); ev.preventDefault(); } }, true);
   $('#b6-board').addEventListener('dblclick', ev => { const h = ev.target.closest('.crz'); if(!h) return; ev.stopPropagation(); ev.preventDefault(); colWFit(h.dataset.crz); }, true);
   $('#b6-board').addEventListener('contextmenu', ev => {
