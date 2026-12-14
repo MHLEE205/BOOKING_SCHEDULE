@@ -691,6 +691,17 @@ tr.cp-miss:not(:has(.cp-pick)) td:last-child{outline:1.5px solid var(--danger);o
 .cp-it th{font-size:11.5px;font-weight:600;padding:5px 8px}
 .cp-it td{padding:5px 8px;white-space:nowrap;vertical-align:middle}
 .cp-it .pty{display:block;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* v3.50 (Cowork 2026-12-14): 販売・購買 の 表 — 横スクロール なし。2 つが 入る幅なら 左右、入らなければ 上 = 販売 / 下 = 購買 (各 全幅)。
+   flex-basis = 表の 自然な幅 (max-content) → 合計が 入らない 時だけ 折り返す。名前・備考は 折り返す (… で 切らない) */
+.cp-two.cp-sp{display:flex;flex-wrap:wrap;gap:10px}
+.cp-two.cp-sp>.cp-pan{flex:1 1 max-content;min-width:0;overflow-x:hidden}
+.cp-sp .cp-it td.w{white-space:normal;overflow-wrap:anywhere}
+.cp-sp .cp-it td.cp-pc .pty{max-width:220px;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+.cp-sp .cp-it td.cp-pc .co{font-size:10.5px;color:var(--text3);white-space:nowrap;line-height:1.3;margin-top:1px}
+.cp-sp .cp-it td.cp-pnote{max-width:none;word-break:normal;overflow-wrap:anywhere}
+.cp-sp .cp-it td.cp-pnote .nt{max-width:240px;min-width:80px}   /* 表の 自然な幅に 入る 備考は 240px まで (それより 長い 時は 折り返す) */
+.cp-sp .cp-it td.cp-qf{min-width:170px}
+.b6-modal-bg .b6-modal:has(.cp-sp){max-width:95vw}
 .cp-sp .cp-pan>div.muted,.cp-sp .cp-pan>div[style*="font-size:11px"]{margin-top:6px;line-height:1.5}
 .cp-sp .cp-it td,.cp-sp .cp-it th{padding-left:4px;padding-right:4px}
 /* Invoice の次の番号 (ユーザー 2026-11-16) */
@@ -1345,7 +1356,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.49', date:'2026-12-11', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.50', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -8798,44 +8809,43 @@ function dtlHtml(D, coId, coName, opt){
   h += '<div class="cp-two cp-sp">';
   h += '<div class="cp-pan cp-ps"><div class="cp-panh"><b>販売</b> '+dtlSel('cp-fs', dtlUniq(sAll.map(x => x.item)), D.fS, '品目')+' <button class="b6-btn sm cp-fsall">All</button>'
     + (whoS ? ' <span class="muted" style="font-size:11px">→ '+whoS+'</span>' : '')+'</div>'
-    + '<table class="b6-s cp-it"><tr><th></th><th>品目</th><th>販売先</th><th>販売CO</th><th title="販売単価 (S.unit)">単価</th>'+DTL_QTH+'</tr>'
-    + sL.slice(0, DTL_MAX).map(x => '<tr'+(cur && cur.sale===x.id ? ' class="cp-cur"' : '')+' title="'+esc([x.party, '販売重量 '+dtlNum(x.wt), '割当量 '+dtlNum(x.alloc), x.tol, x.note].filter(Boolean).join(' / '))+'"><td>'+dtlPickBtn('cp-sadd', x.id, cur, cur && cur.sale===x.id, cur && cur.howS)+'</td><td>'+esc(x.item)+'</td><td><span class="pty" title="'+esc(x.party)+'">'+esc(x.party)+'</span></td><td>'+esc(x.co)+'</td><td class="n">'+esc(x.unit)+'</td>'
-      + dtlQtd(x)+'</tr>').join('')
-    + (sL.length ? '' : '<tr><td colspan="8" class="muted">該当なし</td></tr>') + '</table>'
+    + '<table class="b6-s cp-it"><tr><th></th><th>品目</th><th>販売先 <small class="muted" style="font-weight:400">/ 販売CO</small></th><th title="販売単価 (S.unit)">単価</th>'+DTL_QFHS+'</tr>'
+    + sL.slice(0, DTL_MAX).map(x => '<tr'+(cur && cur.sale===x.id ? ' class="cp-cur"' : '')+' title="'+esc([x.party, '販売重量 '+dtlNum(x.wt), '割当量 '+dtlNum(x.alloc), x.tol, x.note].filter(Boolean).join(' / '))+'"><td>'+dtlPickBtn('cp-sadd', x.id, cur, cur && cur.sale===x.id, cur && cur.howS)+'</td><td class="w">'+esc(x.item)+'</td>'+dtlPtyCo(x)+'<td class="n">'+esc(x.unit)+'</td>'
+      + dtlQf(D, cur, x, true, true)+'</tr>').join('')
+    + (sL.length ? '' : '<tr><td colspan="5" class="muted">該当なし</td></tr>') + '</table>'
     + (sL.length > DTL_MAX ? '<div class="muted" style="font-size:11px">先頭 '+DTL_MAX+' 件だけ表示（品目で絞り込んでください）</div>' : '') + '</div>';
   /* ③ 購買アイテム */
   const pL = dtlPurShown(D);
   const pOk = dtlPurAllowed(D, cur);
-  const qf = !opt;   /* 数量を 1 列に (契約 → 割当済 → 残り / 今回 → 後 + 棒) — COMPASS に入力 の 画面だけ (v3.45) */
+  /* 数量を 1 列に (契約 → 割当済 → 残り / 今回 → 後 + 棒) — v3.45 購買・v3.50 販売も・明細の変更入力 も同じ */
   const pParties = dtlUniq((D.fPi ? pOk.filter(x => x.item===D.fPi) : pOk).map(x => x.party));
   /* 隠した購買 (〆・残なし) のうち 今の条件 (購買元・品目) に合うもの */
   const pH = (D.purch.hid || []).filter(x => (!cur || !cur.sup.list.length || cur.sup.list.includes(x.party)) && (!D.fPp || x.party===D.fPp) && (!D.fPi || x.item===D.fPi)).slice(0, 50);
   h += '<div class="cp-pan cp-pp"><div class="cp-panh"><b>購買</b> '+dtlSel('cp-fpi', dtlUniq(D.purch.items.map(x => x.item)), D.fPi, '品目')+' '+dtlSel('cp-fpp', pParties, D.fPp, '購買元')
     + (S.store.compass.demo ? '' : ' <button class="b6-btn sm cp-dreload" title="COMPASS の 販売・購買（〆・残）を今すぐ読み直す">⟳</button>')
     + ' <span class="muted" style="font-size:11px">→ '+who+'</span></div>'
-    + '<table class="b6-s cp-it"><tr><th></th><th>品目</th><th>購買元</th><th>購買CO</th><th title="購買単価 (B.unit)">単価</th>'+(qf ? DTL_QFH : DTL_QTH+'<th title="購買の本数 − 明細で使った本数（本数が空の明細は N/W から推定 ≈）— 割り当て パネルと同じ">残り本数</th>')+'<th>備考</th></tr>'
-    + pL.slice(0, DTL_MAX).map(x => '<tr'+(cur && cur.pur===x.id ? ' class="cp-cur"' : '')+' title="'+esc('購買重量 '+dtlNum(x.wt)+' / 割当量 '+dtlNum(x.alloc)+(x.remainHon!=null ? ' / '+honRemainTip(x) : ''))+'"><td>'+dtlPickBtn('cp-padd', x.id, cur, cur && cur.pur===x.id, cur && cur.howP, dtlPurNoFit(D, cur, x))+'</td><td>'+esc(x.item)+'</td><td><span class="pty" title="'+esc(x.party)+'">'+esc(x.party)+'</span></td><td>'+esc(x.co)+'</td>'
-      + '<td class="n">'+esc(x.unit)+'</td>'+(qf ? dtlQf(D, cur, x, true) : dtlQtd(x)
-      + '<td class="n">'+(x.remainHon!=null ? '<b'+(x.remainHon<=0 ? ' style="color:var(--danger)"' : '')+'>'+(x.nEst ? '≈' : '')+x.remainHon+'本</b><span class="muted" style="font-size:10.5px"> / '+x.hon+' 本</span>' : '<span class="muted">—</span>')+'</td>')+'<td class="cp-pnote" title="'+esc(x.note || '')+'">'+esc(x.note || '')+'</td>'+'</tr>').join('')
-    + (pL.length ? '' : '<tr><td colspan="'+(qf ? 7 : 10)+'" class="muted">該当なし — 品目・購買元を変えてください</td></tr>')
-    + (D.showHidP ? pH.map(x => '<tr style="opacity:.55" title="この購買は使えません: '+esc(x.why)+'"><td><span class="ng" style="font-size:10.5px;white-space:nowrap">'+esc(x.why)+'</span></td><td>'+esc(x.item)+'</td><td><span class="pty" title="'+esc(x.party)+'">'+esc(x.party)+'</span></td><td>'+esc(x.co)+'</td>'
-      + '<td class="n">'+esc(x.unit)+'</td>'+(qf ? dtlQf(D, cur, x, false) : dtlQtd(x)+'<td class="n muted">—</td>')+'<td class="cp-pnote" title="'+esc(x.note || '')+'">'+esc(x.note || '')+'</td>'+'</tr>').join('') : '') + '</table>'
+    + '<table class="b6-s cp-it"><tr><th></th><th>品目</th><th>購買元 <small class="muted" style="font-weight:400">/ 購買CO</small></th><th title="購買単価 (B.unit)">単価</th>'+DTL_QFH+'<th>備考</th></tr>'
+    + pL.slice(0, DTL_MAX).map(x => '<tr'+(cur && cur.pur===x.id ? ' class="cp-cur"' : '')+' title="'+esc('購買重量 '+dtlNum(x.wt)+' / 割当量 '+dtlNum(x.alloc)+(x.remainHon!=null ? ' / '+honRemainTip(x) : ''))+'"><td>'+dtlPickBtn('cp-padd', x.id, cur, cur && cur.pur===x.id, cur && cur.howP, dtlPurNoFit(D, cur, x))+'</td><td class="w">'+esc(x.item)+'</td>'+dtlPtyCo(x)
+      + '<td class="n">'+esc(x.unit)+'</td>'+dtlQf(D, cur, x, true)+'<td class="cp-pnote">'+(x.note ? '<div class="nt">'+esc(x.note)+'</div>' : '')+'</td>'+'</tr>').join('')
+    + (pL.length ? '' : '<tr><td colspan="6" class="muted">該当なし — 品目・購買元を変えてください</td></tr>')
+    + (D.showHidP ? pH.map(x => '<tr style="opacity:.55" title="この購買は使えません: '+esc(x.why)+'"><td><span class="ng" style="font-size:10.5px;white-space:nowrap">'+esc(x.why)+'</span></td><td class="w">'+esc(x.item)+'</td>'+dtlPtyCo(x)
+      + '<td class="n">'+esc(x.unit)+'</td>'+dtlQf(D, cur, x, false)+'<td class="cp-pnote">'+(x.note ? '<div class="nt">'+esc(x.note)+'</div>' : '')+'</td>'+'</tr>').join('') : '') + '</table>'
     + (pH.length ? '<div style="font-size:11px;margin-top:3px"><span class="muted">この条件で 使えない購買（〆・残なし）'+pH.length+' 件 </span><button class="b6-btn sm cp-phid">'+(D.showHidP ? '隠す' : '表示')+'</button>'
       + ' <span class="muted">— COMPASS で 〆 を外した直後なら ⟳ で読み直してください</span></div>' : '')
     + (pL.length > DTL_MAX ? '<div class="muted" style="font-size:11px">先頭 '+DTL_MAX+' 件だけ表示（品目・購買元で絞り込んでください）</div>' : '') + '</div>';
   h += '</div>';
   return h;
 }
-/* 販売・購買アイテムの量: 契約量 (重量)・割当済・残り (ユーザー 2026-11-25「할당량・남은양」で分かりやすく) */
-const DTL_QTH = '<th title="契約の重量">契約量</th><th title="ブッキングの明細に割り当てた重量（変更画面では このブッキングの今の明細の分は 戻して計算）">割当済</th><th title="契約量 − 割当済 — このブッキングに使える量">残り</th>';
-const dtlQtd = x => '<td class="n">'+(x.wt!=null ? dtlNum(x.wt)+' t' : '<span class="muted">—</span>')+'</td><td class="n">'+(x.alloc!=null ? dtlNum(x.alloc)+' t' : '<span class="muted">—</span>')+'</td>'
-  + '<td class="n"><b'+(x.remain!=null && x.remain<=0 ? ' style="color:var(--danger)"' : '')+'>'+(x.remain!=null ? dtlNum(x.remain)+' t' : '—')+'</b></td>';
+/* 販売先 / 販売CO (購買元 / 購買CO) を 1 列 2 行 (v3.50 Cowork 2026-12-14): 上 = 名前 (長い名前は 折り返す)・下 = 契約番号 小さく */
+const dtlPtyCo = x => '<td class="w cp-pc"><div class="pty">'+esc(x.party || '—')+'</div><div class="co">'+esc(x.co || '')+'</div></td>';
+/* 販売の 数量 1 列 (v3.50): 購買 (v3.45) と同じ形 — 本数 なし・t だけ。今回 = この ブッキングの 明細で この 販売契約を 使う 重量。超えたら 赤 (販売は 超えても 入力できる — 確認だけ) */
+const DTL_QFHS = '<th title="契約 → 割当済 → 残り（t）/ 今回 = この ブッキングで 使う 重量 → 後 = その後に 残る（販売は 超えても 入力できます — 確認あり）">数量 <small class="muted" style="font-weight:400">契約 → 割当済 → 残り ／ 今回 → 後</small></th>';
 /* 購買の 数量 1 列 (v3.45 Cowork 2026-12-11 — 表示だけ。計算・送る値は 前と同じ):
    契約 N本 (t) → 割当済 → 残り、下に 今回 ▶ (この ブッキングの 明細で この契約を 使う 本数 — まだ なら 選んでいる 行の 本数 =「選ぶと」) → 後。
    本数 = 今までの 残り本数 (割り当て パネルと 同じ 計算)。本数の ない 契約は t だけ。棒 = 割当済 (灰)・今回 (青)・残る (薄い緑) */
 const DTL_QFH = '<th title="契約 → 割当済 → 残り（本数は 割り当て パネルと 同じ 計算・本数の ない 契約は 重量だけ）/ 今回 = この ブッキングで 使う 本数 → 後 = その後に 残る">数量 <small class="muted" style="font-weight:400">契約 → 割当済 → 残り ／ 今回 → 後</small></th>';
-function dtlQf(D, cur, x, live){
-  const hasH = x.remainHon!=null && x.hon!=null;
+function dtlQf(D, cur, x, live, sale){
+  const hasH = !sale && x.remainHon!=null && x.hon!=null;
   const q = (h, w) => hasH ? '<b>'+(h==null ? '—' : h)+'本</b>'+(w!=null ? ' <span class="muted">('+dtlNum(w)+'t)</span>' : '') : (w!=null ? '<b>'+dtlNum(w)+' t</b>' : '<span class="muted">—</span>');
   const ar = '<span class="ar">→</span>';
   const aH = hasH ? x.hon - x.remainHon : null;
@@ -8845,7 +8855,7 @@ function dtlQf(D, cur, x, live){
     + (hasH ? '<b'+(x.remainHon<=0 ? ' class="ng"' : '')+'>'+(x.nEst ? '≈' : '')+x.remainHon+'本</b>'+(x.remain!=null ? ' <span class="muted">('+dtlNum(x.remain)+'t)</span>' : '') : '<b'+(x.remain!=null && x.remain<=0 ? ' class="ng"' : '')+'>'+(x.remain!=null ? dtlNum(x.remain)+' t' : '—')+'</b>'));
   if(!live) return '<td class="cp-qf"><div>'+line1+'</div></td>';
   /* 今回: この 契約を 使う 明細 (後で入力 の 行は 除く)。無ければ 選んでいる 行の 本数 (選ぶと) */
-  const use = dtlNow(D).filter(r => r.pur===x.id && +r.hon > 0);
+  const use = dtlNow(D).filter(r => (sale ? r.sale : r.pur)===x.id && +r.hon > 0);
   let nH = null, nW = null, pend = false;
   if(use.length){ nH = use.reduce((t, r) => t + (+r.hon || 0), 0); nW = use.reduce((t, r) => t + (+r.wt || 0), 0); }
   else if(cur && !dtlLater(D, cur) && +cur.hon > 0){ nH = +cur.hon; nW = +cur.wt || 0; pend = true; }
