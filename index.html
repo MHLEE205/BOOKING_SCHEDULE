@@ -1379,7 +1379,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.54', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.55', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -4982,7 +4982,7 @@ function openFmt(ev, td, opt){
     const rec = fmtRecent(), clip = S.fmtClip;
     /* 見やすく (ユーザー 2026-12-02): 文字 / 背景 / 書式 の 3 つに分ける */
     const where = rowMode ? '行全体の '+T.length+' セル' : multi ? '選んだ '+T.length+' セル' : 'このセル';
-    m.innerHTML = '<div class="fh">'+(rowMode ? '行全体（'+T.length+' セル）' : multi ? T.length+' セルをまとめて' : esc(COL_LABEL[k]||k))+' <span class="muted" style="font-weight:400;font-size:11.5px">'+esc(bkLabel(bb))+'</span>'+(!multi && !rowMode && MEMO_COLS.has(k) ? '<button class="memo-b'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' has' : '')+'" data-memo1="1" title="このセルにメモ（Shift+F2）'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' — メモあり' : '')+'">📝 MEMO</button>'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? '<button class="memo-d" data-memodel="1" title="このセルのメモを削除">🗑 メモ削除</button>' : '') : '')+'</div>'
+    m.innerHTML = '<div class="fh">'+(rowMode ? '行全体（'+T.length+' セル）' : multi ? T.length+' セルをまとめて' : esc(COL_LABEL[k]||k))+' <span class="muted" style="font-weight:400;font-size:11.5px">'+esc(bkLabel(bb))+'</span>'+(MEMO_COLS.has(k) && !(opt && opt.no) ? '<button class="memo-b'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' has' : '')+'" data-memo1="1" title="このセルにメモ（Shift+F2）'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' — メモあり' : '')+'">'+(multi || rowMode ? '📝 この セルに MEMO（'+esc(COL_LABEL[k]||k)+'）' : '📝 MEMO')+'</button>'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? '<button class="memo-d" data-memodel="1" title="このセルのメモを削除">🗑 メモ削除</button>' : '') : '')+'</div>'
       + (rowOk ? '<div class="fr"><span>どこに</span><button class="sz'+(rowMode ? ' on' : '')+'" data-mode="row">行全体</button><button class="sz'+(!rowMode ? ' on' : '')+'" data-mode="cell">このセルだけ</button></div>' : '')
       + (rec.length ? '<div class="fr"><span>よく使う</span>'+rec.map((p, i) => '<button class="pre'+fmtPreCls(p)+'" data-pre="'+i+'" title="'+esc(fmtPreTip(p))+'">Aa</button>').join('')+'</div>' : '')
       /* 文字だけ・背景だけ の クリア (ユーザー 2026-12-03) */
@@ -12655,14 +12655,19 @@ function initUI(){
     /* No. を右クリック = その行を選んで 行全体の書式 (ユーザー 2026-12-02) */
     const no = ev.target.closest('td.no'), trn = no && no.closest('tr[data-k]');
     if(trn){ const t0 = $$('#b6-board tr[data-k="'+CSS.escape(trn.dataset.k)+'"] td.ed')[0]; if(!t0) return;
-      ev.preventDefault(); if(S.selBk!==trn.dataset.k) selectBooking(trn.dataset.k); setCellSel(null); openFmt(ev, t0); return; }
+      ev.preventDefault(); if(S.selBk!==trn.dataset.k) selectBooking(trn.dataset.k); setCellSel(null); openFmt(ev, t0, {no:true}); return; }
     const td = ev.target.closest('td.ed'); if(!td || td.querySelector('input,textarea,select')) return;
     /* 文字の一部を選んでいれば その文字だけの書式 (ユーザー 2026-12-02) */
     { const sl = getSelection(); if(sl && !sl.isCollapsed && sl.rangeCount && td.contains(sl.getRangeAt(0).commonAncestorContainer)){
         const P = pfSelOf(td); ev.preventDefault();
         if(P && !P.b.deleted){ openPartFmt(ev, td, P); return; }
         toast('この列は 文字の一部の書式に対応していません — セル全体の書式にします', 'info'); openFmt(ev, td, {cell:true}); return; } }
-    ev.preventDefault(); openFmt(ev, td);
+    ev.preventDefault();
+    /* v3.55 (Cowork 2026-12-14): セルを 右クリック = エクセルと 同じ — 選んでいる 範囲 (複数の セル) の 中なら そのまま、
+       外なら 前の 選択 (No. で 選んだ 行全体 など) を 外して その セルだけ。前は 行を 選んだ ままだと「行全体」で 開き MEMO の 入口が なかった */
+    { const tk = tdKey(td), inMulti = S.cellMulti && S.cellMulti.length > 1 && S.cellMulti.some(x => sameKey(x, tk));
+      if(!inMulti){ if(S.selBk) selectBooking(null); setCellSel(td); openFmt(ev, td, {cell:true}); return; } }
+    openFmt(ev, td);
   });
   /* B-05 */
   $('#b5-load').addEventListener('click', loadB05Tab);
