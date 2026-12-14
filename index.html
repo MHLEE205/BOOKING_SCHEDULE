@@ -379,6 +379,7 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 .cm-l{max-height:46vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:2px}
 .cm-it{border:1px solid var(--border);border-radius:8px;padding:6px 8px;background:var(--read)}
 .cm-it.done{opacity:.65}
+.cm-gone{font-size:11px;color:var(--text3);padding:0 8px}
 .cm-h{display:flex;align-items:center;gap:6px;font-size:12px}
 .cm-h .muted{font-size:11px}
 .cm-av{width:20px;height:20px;border-radius:50%;background:var(--pc);color:#fff;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}
@@ -1529,7 +1530,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.68', date:'2026-12-15', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.69', date:'2026-12-15', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -5937,18 +5938,20 @@ const cmtTk = (lv, aid, k) => lv==='B' ? 'B|'+k : 'A|'+aid+'|'+k;
 const cmtCol = tk => str(tk).split('|').pop();
 const cmtSan = bk => str(bk).replace(/[^\w-]/g, '_');
 const cmtPath = bk => 'cmt/'+cmtSan(bk)+'.json';
-const cmtTh = (bk, tk) => { const x = S.cmt && S.cmt.get(bk), t = x && x.doc && x.doc.th && x.doc.th[tk]; return t && t.items && t.items.length ? t : null; };
+/* v3.69: 削除は 誰でも — 消した コメントは 本文を 消して「(○○さんが 削除しました · 時刻)」の 印 (del) だけ 残す。生きている コメント (cmtLive) が 0 = スレッドなし */
+const cmtLive = th => ((th && th.items) || []).filter(x => !x.del);
+const cmtTh = (bk, tk) => { const x = S.cmt && S.cmt.get(bk), t = x && x.doc && x.doc.th && x.doc.th[tk]; return t && cmtLive(t).length ? t : null; };
 const cmtFmtAt = iso => { const d = new Date(iso); return isNaN(d) ? '' : (d.getMonth()+1)+'/'+d.getDate()+' '+pad2(d.getHours())+':'+pad2(d.getMinutes()); };
 /* 読んだ 印 (人ごと — この PC) */
 const cmtReadKey = () => 'b6.cmtRead.'+cmtMe();
 function cmtRead(){ if(!S._cmtRead || S._cmtRead._me!==cmtMe()){ let o = {}; try{ o = JSON.parse(localStorage.getItem(cmtReadKey()) || '{}') || {}; }catch(e){} o._me = cmtMe(); S._cmtRead = o; } return S._cmtRead; }
-function cmtUnread(bk, tk, th){ th = th || cmtTh(bk, tk); if(!th) return false; const last = th.items.filter(x => x.em!==cmtMe()).pop(); if(!last) return false; const r = cmtRead()[bk+'#'+tk]; return !r || r < last.at; }
+function cmtUnread(bk, tk, th){ th = th || cmtTh(bk, tk); if(!th) return false; const last = cmtLive(th).filter(x => x.em!==cmtMe()).pop(); if(!last) return false; const r = cmtRead()[bk+'#'+tk]; return !r || r < last.at; }
 function cmtMarkRead(bk, tk){ const th = cmtTh(bk, tk); if(!th) return; const R = cmtRead(); R[bk+'#'+tk] = th.items[th.items.length-1].at;
   try{ const o = Object.assign({}, R); delete o._me; localStorage.setItem(cmtReadKey(), JSON.stringify(o)); }catch(e){} }
 /* セルに 付ける 三角 */
 function cmtDeco(lv, b, aid, k){
   if(!cmtOn() || !b) return ''; const tk = cmtTk(lv, aid, k), th = cmtTh(b.bookkey, tk); if(!th) return '';
-  return '<span class="cmt-tri'+(th.res ? ' res' : '')+(cmtUnread(b.bookkey, tk, th) ? ' nw' : '')+'" data-cmt="'+esc(tk)+'" title="💬 コメント '+th.items.length+' 件'+(th.res ? '（解決済み）' : '')+' — 押すと 開く"></span>';
+  return '<span class="cmt-tri'+(th.res ? ' res' : '')+(cmtUnread(b.bookkey, tk, th) ? ' nw' : '')+'" data-cmt="'+esc(tk)+'" title="💬 コメント '+cmtLive(th).length+' 件'+(th.res ? '（解決済み）' : '')+' — 押すと 開く"></span>';
 }
 /* 書く (読む → 変える → etag で 保存。ほかの 人と 重なったら やり直す) */
 async function cmtMutate(bk, fn){
@@ -5957,7 +5960,7 @@ async function cmtMutate(bk, fn){
     const r = await st.get(p);
     const doc = r.doc && r.doc.th ? r.doc : {bookkey:bk, th:{}};
     if(fn(doc)===false) return null;
-    Object.keys(doc.th).forEach(t => { if(!doc.th[t] || !doc.th[t].items || !doc.th[t].items.length) delete doc.th[t]; });
+    Object.keys(doc.th).forEach(t => { if(!doc.th[t] || !cmtLive(doc.th[t]).length) delete doc.th[t]; });   /* 全部 削除 = スレッドごと 消す (三角も 消える) */
     const has = Object.keys(doc.th).length;
     try{
       let et = null;
@@ -6018,7 +6021,7 @@ function cmtNotify(bk, prev, doc){
   const me = cmtMe(), my = myStaffCode(), staff = !!my && portStaff(b.port).includes(my);
   Object.keys(doc.th).forEach(tk => {
     const th = doc.th[tk], pv = prev && prev.th && prev.th[tk], old = new Set(((pv && pv.items) || []).map(x => x.id));
-    const nw = (th.items || []).filter(x => !old.has(x.id) && x.em!==me); if(!nw.length) return;
+    const nw = (th.items || []).filter(x => !old.has(x.id) && x.em!==me && !x.del); if(!nw.length) return;
     if(!staff && !(th.items || []).some(x => x.em===me)) return;
     const x = nw[nw.length-1]; cmtToast(x.nm || x.em, b, tk);
   });
@@ -6059,8 +6062,8 @@ function openCmt(bk, tk){
     const th = cmtTh(bk, tk), me = cmtMe();
     L.innerHTML = !th ? '<div class="muted" style="padding:10px 4px">まだ コメントは ありません。下に 書いて 送信。</div>'
       : (th.res ? '<div class="cm-res">✔ 解決済み — '+esc(th.res.nm || th.res.em)+' · '+esc(cmtFmtAt(th.res.at))+'</div>' : '')
-      + th.items.map(x => '<div class="cm-it'+(th.res ? ' done' : '')+'" data-id="'+esc(x.id)+'"><div class="cm-h"><span class="cm-av" style="--pc:'+presColor(x.em)+'">'+esc(presInit(x.nm || x.em))+'</span><b>'+esc(x.nm || x.em)+'</b><span class="muted">'+esc(cmtFmtAt(x.at))+(x.ed ? '（編集済み）' : '')+'</span>'
-        + (x.em===me && W.edit!==x.id ? '<span class="cm-ops"><button class="b6-btn sm" data-ced="'+esc(x.id)+'">編集</button><button class="b6-btn sm dng" data-cdl="'+esc(x.id)+'">削除</button></span>' : '')+'</div>'
+      + th.items.map(x => x.del ? '<div class="cm-gone" data-id="'+esc(x.id)+'">（'+esc(x.del.nm || x.del.em)+'さんが 削除しました · '+esc(cmtFmtAt(x.del.at))+'）</div>' : '<div class="cm-it'+(th.res ? ' done' : '')+'" data-id="'+esc(x.id)+'"><div class="cm-h"><span class="cm-av" style="--pc:'+presColor(x.em)+'">'+esc(presInit(x.nm || x.em))+'</span><b>'+esc(x.nm || x.em)+'</b><span class="muted">'+esc(cmtFmtAt(x.at))+(x.ed ? '（編集済み）' : '')+'</span>'
+        + (W.edit!==x.id ? '<span class="cm-ops">'+(x.em===me ? '<button class="b6-btn sm" data-ced="'+esc(x.id)+'">編集</button>' : '')+'<button class="b6-btn sm dng" data-cdl="'+esc(x.id)+'" title="'+(x.em===me ? '自分の コメントを 削除' : 'この コメントを 削除（誰でも）')+'">削除</button></span>' : '')+'</div>'
         + (W.edit===x.id ? '<textarea class="b6-in cm-et" rows="3">'+esc(x.t)+'</textarea><div class="cm-ib"><button class="b6-btn sm" data-cec="1">キャンセル</button><button class="b6-btn sm pri" data-ces="'+esc(x.id)+'">保存</button></div>'
           : '<div class="cm-t">'+esc(x.t)+'</div>')+'</div>').join('');
     ft.innerHTML = '';
@@ -6068,6 +6071,8 @@ function openCmt(bk, tk){
     if(th){
       btn(th.pin ? '📌 常に表示 ON' : '📌 常に表示', () => busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t) return false; t.pin = !t.pin; })), th.pin ? 'on' : '');
       btn(th.res ? '↺ 再開' : '✔ 解決', () => busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t) return false; t.res = t.res ? null : {em:me, nm:myName() || me, at:new Date().toISOString()}; })));
+      btn('🗑 このコメントを 全部 削除', () => { if(!confirm('この セルの コメントを 全部 削除しますか？（'+cmtLive(th).length+' 件・全員の 画面から 消えます）')) return;
+        busy(() => cmtMutate(bk, d => { if(!d.th[tk]) return false; delete d.th[tk]; })); }, 'dng');
     }
     btn('閉じる', () => W.close(), 'pri');
     if(th){ cmtMarkRead(bk, tk); const td0 = cmtTd(bk, tk), tri = td0 && td0.querySelector('.cmt-tri'); if(tri) tri.classList.remove('nw'); }   /* 読んだ — 点を すぐ 消す */
@@ -6084,8 +6089,10 @@ function openCmt(bk, tk){
     if(bt.dataset.cec){ W.edit = null; W.draw(); return; }
     if(bt.dataset.ces){ const id = bt.dataset.ces, v = (L.querySelector('.cm-et') || {}).value || ''; if(!v.trim()) return; W.edit = null;
       busy(() => cmtMutate(bk, d => { const x = d.th[tk] && d.th[tk].items.find(y => y.id===id); if(!x || x.em!==cmtMe()) return false; x.t = v.replace(/\s+$/, '').slice(0, 4000); x.ed = new Date().toISOString(); })); return; }
-    if(bt.dataset.cdl){ const id = bt.dataset.cdl; if(!confirm('この コメントを 削除しますか？（全員の 画面から 消えます）')) return;
-      busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t) return false; const i = t.items.findIndex(y => y.id===id && y.em===cmtMe()); if(i < 0) return false; t.items.splice(i, 1); })); return; }
+    if(bt.dataset.cdl){ const id = bt.dataset.cdl, th = cmtTh(bk, tk), x0 = th && th.items.find(y => y.id===id); if(!x0) return;
+      if(!confirm(x0.em===cmtMe() ? 'この コメントを 削除しますか？（全員の 画面から 消えます）' : (x0.nm || x0.em)+'さんの コメントを 削除しますか？（全員の 画面から 消えます）')) return;
+      /* v3.69: 削除は 誰でも (編集は 本人だけ のまま)。本文は 消して 印だけ 残す */
+      busy(() => cmtMutate(bk, d => { const t = d.th[tk], y = t && t.items.find(z => z.id===id); if(!y || y.del) return false; delete y.t; delete y.ed; y.del = {em:cmtMe(), nm:myName() || cmtMe(), at:new Date().toISOString()}; })); return; }
   });
   W.draw();
   setTimeout(() => ta.focus(), 100);
@@ -6096,8 +6103,8 @@ function cmtPreview(td, show){
   if(!show){ if(pv) pv.hidden = true; return; }
   const tr = td.closest('tr'), bk = tr && tr.dataset.k, tri = td.querySelector('.cmt-tri'), th = tri && cmtTh(bk, tri.dataset.cmt); if(!th){ if(pv) pv.hidden = true; return; }
   if(!pv){ pv = document.createElement('div'); pv.id = 'b6-cmtpv'; document.body.appendChild(pv); }
-  pv.innerHTML = (th.res ? '<div class="cm-res">✔ 解決済み</div>' : '') + th.items.slice(-2).map(x => '<div class="pi"><b style="color:'+presColor(x.em)+'">'+esc(x.nm || x.em)+'</b> <span class="muted">'+esc(cmtFmtAt(x.at))+'</span><div>'+esc(x.t.length > 160 ? x.t.slice(0, 160)+'…' : x.t)+'</div></div>').join('')
-    + (th.items.length > 2 ? '<div class="muted" style="font-size:11px">… ほか '+(th.items.length-2)+' 件</div>' : '') + '<div class="muted" style="font-size:10.5px;margin-top:3px">右上の 三角を 押すと 開く</div>';
+  pv.innerHTML = (th.res ? '<div class="cm-res">✔ 解決済み</div>' : '') + cmtLive(th).slice(-2).map(x => '<div class="pi"><b style="color:'+presColor(x.em)+'">'+esc(x.nm || x.em)+'</b> <span class="muted">'+esc(cmtFmtAt(x.at))+'</span><div>'+esc(x.t.length > 160 ? x.t.slice(0, 160)+'…' : x.t)+'</div></div>').join('')
+    + (cmtLive(th).length > 2 ? '<div class="muted" style="font-size:11px">… ほか '+(cmtLive(th).length-2)+' 件</div>' : '') + '<div class="muted" style="font-size:10.5px;margin-top:3px">右上の 三角を 押すと 開く</div>';
   pv.hidden = false;
   const r = td.getBoundingClientRect(), w = pv.offsetWidth, h = pv.offsetHeight;
   let x = r.right + 6, y = r.top; if(x + w > innerWidth - 4) x = Math.max(4, r.left - w - 6); if(y + h > innerHeight - 4) y = Math.max(4, innerHeight - h - 4);
@@ -6112,13 +6119,13 @@ function cmtPinPaint(){
   if(!cmtOn() || !S.cmt || !S.cmt.size) return;
   const wr = wrap.getBoundingClientRect(), F = cmtFold();
   S.cmt.forEach((o, bk) => { const th0 = o.doc && o.doc.th; if(!th0) return; const b = S.bk.get(bk); if(!b || b.deleted || isHidBk(b)) return;
-    Object.keys(th0).forEach(tk => { const th = th0[tk]; if(!th.pin || !th.items || !th.items.length) return;
+    Object.keys(th0).forEach(tk => { const th = th0[tk], lv = cmtLive(th); if(!th.pin || !lv.length) return;
       const td = cmtTd(bk, tk); if(!td) return; const r = td.getBoundingClientRect(); if(!r.width) return;
-      const x = th.items[th.items.length-1], fold = F.has(bk+'#'+tk);
+      const x = lv[lv.length-1], fold = F.has(bk+'#'+tk);
       const d = document.createElement('div'); d.className = 'b6-cpin'+(fold ? ' fold' : '')+(th.res ? ' res' : ''); d.dataset.bk = bk; d.dataset.tk = tk;
       d.style.left = (r.right - wr.left - wrap.clientLeft + wrap.scrollLeft + 3)+'px'; d.style.top = (r.top - wr.top - wrap.clientTop + wrap.scrollTop)+'px';
-      d.innerHTML = fold ? '<span class="cp-o" title="開く">💬'+th.items.length+'</span>'
-        : '<div class="cp-h"><b style="color:'+presColor(x.em)+'">'+esc(x.nm || x.em)+'</b>'+(th.items.length > 1 ? '<span class="muted"> ほか '+(th.items.length-1)+'</span>' : '')+'<button class="cp-f" title="たたむ（自分の 画面だけ）">▾</button></div><div class="cp-t">'+esc(x.t)+'</div>';
+      d.innerHTML = fold ? '<span class="cp-o" title="開く">💬'+lv.length+'</span>'
+        : '<div class="cp-h"><b style="color:'+presColor(x.em)+'">'+esc(x.nm || x.em)+'</b>'+(lv.length > 1 ? '<span class="muted"> ほか '+(lv.length-1)+'</span>' : '')+'<button class="cp-f" title="たたむ（自分の 画面だけ）">▾</button></div><div class="cp-t">'+esc(x.t)+'</div>';
       wrap.appendChild(d); });
   });
 }
@@ -6154,11 +6161,11 @@ function openCmtList(){
   W.draw = () => {
     const rows = [];
     (S.cmt || new Map()).forEach((o, bk) => { const b = S.bk.get(bk); if(!b || !o.doc || !o.doc.th) return;
-      Object.keys(o.doc.th).forEach(tk => { const th = o.doc.th[tk]; if(th.res || !th.items || !th.items.length) return; rows.push({b:b, bk:bk, tk:tk, th:th, last:th.items[th.items.length-1]}); }); });
+      Object.keys(o.doc.th).forEach(tk => { const th = o.doc.th[tk], lv = cmtLive(th); if(th.res || !lv.length) return; rows.push({b:b, bk:bk, tk:tk, th:th, n:lv.length, last:lv[lv.length-1]}); }); });
     rows.sort((x, y) => x.last.at < y.last.at ? 1 : -1);
     box.innerHTML = !rows.length ? '<div class="muted" style="padding:12px">解決して いない コメントは ありません</div>'
       : '<table class="b6-tbl cm-lt"><thead><tr><th>ブッキング</th><th>列</th><th>最後の コメント</th><th>人</th><th>日時</th><th>件</th></tr></thead><tbody>'
-      + rows.map(x => '<tr data-bk="'+esc(x.bk)+'" data-tk="'+esc(x.tk)+'"'+(x.b.deleted ? ' class="muted" title="削除済みの ブッキング"' : '')+'><td>'+(cmtUnread(x.bk, x.tk, x.th) ? '<span class="cm-dot"></span>' : '')+esc(bkLabel(x.b))+'</td><td>'+esc(COL_LABEL[cmtCol(x.tk)] || cmtCol(x.tk))+'</td><td class="cm-lt-t">'+esc(x.last.t.length > 80 ? x.last.t.slice(0, 80)+'…' : x.last.t)+'</td><td>'+esc(x.last.nm || x.last.em)+'</td><td>'+esc(cmtFmtAt(x.last.at))+'</td><td>'+x.th.items.length+'</td></tr>').join('')+'</tbody></table>';
+      + rows.map(x => '<tr data-bk="'+esc(x.bk)+'" data-tk="'+esc(x.tk)+'"'+(x.b.deleted ? ' class="muted" title="削除済みの ブッキング"' : '')+'><td>'+(cmtUnread(x.bk, x.tk, x.th) ? '<span class="cm-dot"></span>' : '')+esc(bkLabel(x.b))+'</td><td>'+esc(COL_LABEL[cmtCol(x.tk)] || cmtCol(x.tk))+'</td><td class="cm-lt-t">'+esc(x.last.t.length > 80 ? x.last.t.slice(0, 80)+'…' : x.last.t)+'</td><td>'+esc(x.last.nm || x.last.em)+'</td><td>'+esc(cmtFmtAt(x.last.at))+'</td><td>'+x.n+'</td></tr>').join('')+'</tbody></table>';
   };
   box.addEventListener('click', ev => { const tr = ev.target.closest('tr[data-bk]'); if(!tr) return; W.close(); cmtGo(tr.dataset.bk, tr.dataset.tk, true); });
   W.draw();
