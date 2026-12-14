@@ -911,6 +911,16 @@ body.b6-crzing,body.b6-crzing *{cursor:col-resize!important;user-select:none!imp
 @keyframes b6ok{0%{background:color-mix(in srgb,var(--ok) 30%,transparent)}100%{background:transparent}}
 .b6-t tr.del td{opacity:.45;text-decoration:line-through}
 .b6-t tr.del td.ops{text-decoration:none;opacity:1}
+/* 行だけ 削除 (v3.64 Cowork 2026-12-15): ブッキングは 有効 — ブッキングの セル (結合) は ふだんの まま。
+   その Packer 行の セルだけ 取消線・薄い 赤、⋮ の 横に「行削除」。ブッキングごと 削除 = tr.del (全部 取消線) + No. に「ブッキング削除」 */
+.b6-t tr.rdel td[data-lv="A"]:not([rowspan]),.b6-t tr.rdel td.rops{background:color-mix(in srgb,#e03131 10%,transparent)}
+.b6-t tr.rdel td[data-lv="A"]:not([rowspan]){text-decoration:line-through;color:var(--text3)}
+.b6-t td.rops{white-space:nowrap}
+.b6-delbdg{display:inline-block;font-size:9.5px;line-height:14px;font-weight:700;padding:0 4px;border-radius:3px;color:#fff;background:#e03131;white-space:nowrap;text-decoration:none;vertical-align:1px;opacity:1}
+.b6-t tr.del td.no{opacity:1;text-decoration:none}
+.b6-t tr.del td.no .b6-delbdg{font-size:9px;padding:0 3px}
+.b6-dleg{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:11.5px;color:var(--text2);padding:4px 10px 6px}
+.b6-dleg .b6-delbdg{margin-right:3px}
 .b6-t tr.hl td{background:color-mix(in srgb,var(--warn) 14%,transparent)}
 .b6-t td.ops{white-space:nowrap;padding:2px 3px;background:var(--surface)}
 .b6-t th.no,.b6-t td.no{text-align:right;min-width:26px;padding:3px 6px;font-family:var(--mono);font-size:11.5px}
@@ -1423,7 +1433,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.63', date:'2026-12-15', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.64', date:'2026-12-15', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2039,6 +2049,8 @@ function boardCols(region, screen){
   return c;
 }
 function sortRows(b){ b.rows.sort((x,y)=>(x.seq||0)-(y.seq||0)); }
+/* 削除の 「誰・いつ」 (削除フラグを 立てた 最後の 更新) — v3.64 */
+function delWho(x){ return '削除: '+(str(x && x.modifiedby) || '—')+' · '+(x && x.modifiedon ? fmtDT(x.modifiedon) : '—'); }
 function visRows(b, showDel){ return b.rows.filter(a => showDel || !a.deleted); }
 function filt(){
   return {
@@ -2462,7 +2474,7 @@ function renderBoard(){
   const po = S.portOrder || [];
   tabs.forEach((t, i) => { const j = po.indexOf(t.k); t.o = j < 0 ? 1e6 + i : j; });
   tabs.sort((a, b) => a.o - b.o);
-  let h = '';
+  let h = F.del ? '<div class="b6-dleg"><span><span class="b6-delbdg">ブッキング削除</span>= ブッキング ごと 削除（≡ →「ブッキングを 復元」）</span><span><span class="b6-delbdg">行削除</span>= Packer 行だけ 削除（ブッキングは 有効・⋮ →「この行を 復元」）</span></div>' : '';
   tabs.forEach((t, ti) => {
     const p = t.p;
     const badge = p ? '<span class="rhp"'+scStyle(portColor(p))+' title="'+esc(portStaff(p).map(staffName).join(' ／ '))+'">'+esc(p)+'</span>' : '<span class="rhp" style="--sc:#868e96">港未入力</span>';
@@ -2982,21 +2994,24 @@ function boardTable(region, list, F){
   list.forEach(b => {
     const rows = visRows(b, F.del); if(!rows.length) return;
     const n = rows.length;
-    const noTxt = b.deleted ? '—' : String(++no);
+    const noTxt = b.deleted ? '<span class="b6-delbdg" title="'+esc(delWho(b))+'">ブッキング削除</span>' : String(++no);
     /* 非表示のブッキング: 番号は数えたまま 行を出さない (2 番を隠すと 1・3 — ユーザー 2026-11-19) */
     const hid = isHidBk(b); if(hid && !S.showHid) return;
     const merged = {};
-    span.forEach(k => { merged[k] = n>1 && rows.slice(1).every(a => blank(a[k])); });
+    const rdAny = !b.deleted && rows.some(a => a.deleted);   /* 行だけ 削除が 見える 時は 結合しない (消えた 行の 値が ブッキング全体に 見えないように — v3.64) */
+    span.forEach(k => { merged[k] = n>1 && !rdAny && rows.slice(1).every(a => blank(a[k])); });
     /* 通関依頼は 1 ブッキングに 1 業者 — いつも 1 つのセルに (値のある行を使う。ユーザー 2026-12-01) */
     const cuRow = rows.find(a => !a.deleted && !blank(a.customs)) || rows.find(a => !a.deleted) || rows[0];
     if(span.includes('customs') && n>1) merged.customs = true;
     rows.forEach((a, i) => {
-      const cls = [i===0?'bk-first':'', (b.deleted||a.deleted)?'del':'', S.hl===b.bookkey?'hl':'', S.selBk===b.bookkey?'bsel':'', i===n-1?'bk-last':'', isHidBk(b)?'bk-hid':'', S.keepOrder && S.keepOrder.moved.has(b.bookkey)?'moved':'', cpNewMs(b) > 0 ? 'cpnew' : ''].join(' ');
+      const cls = [i===0?'bk-first':'', b.deleted?'del':(a.deleted?'rdel':''), S.hl===b.bookkey?'hl':'', S.selBk===b.bookkey?'bsel':'', i===n-1?'bk-last':'', isHidBk(b)?'bk-hid':'', S.keepOrder && S.keepOrder.moved.has(b.bookkey)?'moved':'', cpNewMs(b) > 0 ? 'cpnew' : ''].join(' ');
       h += '<tr class="'+cls+'" data-k="'+esc(b.bookkey)+'" data-a="'+esc(a.id)+'">';
       if(i===0) h += '<td class="no" rowspan="'+n+'" title="クリックでこのブッキングを選択（航路を表示・Ctrl+C でコピー・Esc で解除）">'
         + (b.deleted ? '' : '<button class="hb" data-hb="1" title="'+(hid ? '再表示する' : 'このブッキングを非表示（自分の画面だけ）')+'">'+(hid ? '+' : '−')+'</button>') + noTxt+'</td>';
       if(i===0) h += '<td class="ops" rowspan="'+n+'"><button class="ob" data-act="bmenu"'+(!b.deleted && F.sort==='cut' ? ' draggable="true" data-bdrag="1" title="ブッキング操作 — ドラッグで 上・下へ移動（同じ Cut の中）"' : ' title="ブッキング操作"')+'>≡</button></td>';
-      h += '<td class="ops"><button class="ob" data-act="rmenu"'+(!b.deleted && !a.deleted && n>1 ? ' draggable="true" data-rdrag="1" title="Packer 行の操作 — ドラッグで 行の順番を変更（同じブッキングの中）"' : ' title="Packer 行の操作"')+'>⋮</button></td>';
+      const rdel = a.deleted && !b.deleted;
+      h += '<td class="ops'+(rdel ? ' rops' : '')+'"><button class="ob" data-act="rmenu"'+(!b.deleted && !a.deleted && n>1 ? ' draggable="true" data-rdrag="1" title="Packer 行の操作 — ドラッグで 行の順番を変更（同じブッキングの中）"' : ' title="Packer 行の操作"')+'>⋮</button>'
+        + (rdel ? '<span class="b6-delbdg" title="'+esc(delWho(a))+'（ブッキングは 有効）。⋮ →「この行を 復元」">行削除</span>' : '')+'</td>';
       cols.forEach(c => {
         if(c.lv==='B'){
           if(i>0) return;
@@ -7136,7 +7151,7 @@ function bookingMenu(ev, b){
     }
     items.push({sep:true});
     items.push({label:'🗑 削除', tip:cpIsLive(b) ? 'COMPASS にデータがある間は削除できません（先に COMPASS で削除）' : 'このブッキングを削除', danger:true, fn:()=>deleteBooking(b)});
-  } else items.push({label:'↩ ブッキングを復元', fn:()=>restoreBooking(b)});
+  } else items.push({label:'↩ ブッキングを 復元', fn:()=>restoreBooking(b)});
   items.push({meta:'更新: '+esc(b.modifiedby||'—')+' · '+esc(fmtDT(b.modifiedon))});
   menu(ev, items);
 }
@@ -7148,7 +7163,7 @@ function rowMenu(ev, b, a){
     if(i>0) items.push({label:'↑ 上へ', fn:()=>moveRow(b, a, -1)});
     if(i>=0 && i<live.length-1) items.push({label:'↓ 下へ', fn:()=>moveRow(b, a, 1)});
     items.push({label:'🗑 この Packer 行を削除', danger:true, fn:()=>deleteRow(b, a)});
-  } else if(a.deleted && !b.deleted) items.push({label:'↩ この行を復元', fn:()=>restoreRow(b, a)});
+  } else if(a.deleted && !b.deleted) items.push({label:'↩ この行を 復元', fn:()=>restoreRow(b, a)});
   items.push({meta:metaHtml(a)});
   menu(ev, items);
 }
