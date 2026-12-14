@@ -1379,7 +1379,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.57', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.58', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -7102,9 +7102,9 @@ function rowMenu(ev, b, a){
   items.push({meta:metaHtml(a)});
   menu(ev, items);
 }
-function newAsg(b, seq, prevRow){
+function newAsg(b, seq){
   const a = {bookkey:b.bookkey, seq:seq, bkgno:b.bkgno||'', pol:b.port||'',
-    grade: prevRow ? prevRow.grade||'' : '', packer: prevRow ? prevRow.packer||'' : '',   /* (h) 直上行を引き継ぐ */
+    grade:'', packer:'',   /* v3.58: 画面で 足した 行は 空 (前は 直上行の Grade・Packer を 写して 保存 → 🔗? が 出た)。直上行の 引き継ぎは Excel 取込 だけ (取込の 時に 値を 入れる) */
     qty_raw:'', slots:[], datefrom:null, dateto:null, totalhon:null, parse:'empty',
     customs:'', dray:'', poapply:'', podist:'', drayfax:'', banyu:'', memo:'',
     source:'web', batch:null, importkey:null, createdby:userEmail(), deleted:false};
@@ -7112,15 +7112,13 @@ function newAsg(b, seq, prevRow){
   return a;
 }
 async function addRow(b){
-  const live = b.rows.filter(x=>!x.deleted);
-  const last = live[live.length-1];
   const seq = b.rows.reduce((m,x)=>Math.max(m, x.seq||0), 0) + 1;
   try{
-    const saved = await S.store.create('A', newAsg(b, seq, last));
+    const saved = await S.store.create('A', newAsg(b, seq));
     b.rows.push(saved); sortRows(b); renderBoard();
     logHist(b, [{lv:'A', k:'_add', from:'', to:histRowLabel(saved)}]);
     cpCompareSoon(b);
-    toast('Packer 行を追加しました（Grade・Packer は直上行の値）', 'ok');
+    toast('Packer 行を追加しました', 'ok');
   }catch(e){ toast('追加に失敗: '+e.message.slice(0,120), 'danger'); }
 }
 /* Packer 行を ドラッグで 好きな位置へ (同じブッキングの中だけ — ユーザー 2026-12-01)。seq の値の組は そのままで 並びだけ入れ替える (変わった行だけ保存) */
