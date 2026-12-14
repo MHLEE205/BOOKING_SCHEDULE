@@ -310,6 +310,42 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 #b6-board > .b6-psel .pt span{background:var(--pc);color:#fff;font:700 10px/15px "Segoe UI","Meiryo UI",sans-serif;padding:0 5px;border-radius:0 0 4px 0;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 #b6-board > .b6-psel .pt span + span{border-radius:0 0 4px 4px}
 .b6-pres .pv.sel{box-shadow:0 0 0 2px var(--pc),0 0 0 4px var(--surface)}
+/* セルの コメント (v3.67): 右上の 三角 (赤 / 解決 = 灰色)・読んでいない = 点。吹き出しの 窓・見本・常に表示・知らせ */
+.b6-t td .cmt-tri{position:absolute;top:0;right:0;width:0;height:0;border-style:solid;border-width:0 9px 9px 0;border-color:transparent #e03131 transparent transparent;cursor:pointer;z-index:1}
+.b6-t td .cmt-tri::after{content:'';position:absolute;top:-2px;right:-11px;width:14px;height:14px}
+.b6-t td .cmt-tri.res{border-right-color:#9ca3af}
+.b6-t td .cmt-tri.nw::before{content:'';position:absolute;top:-3px;right:-12px;width:6px;height:6px;border-radius:50%;background:#f59f00;box-shadow:0 0 0 1.5px var(--surface)}
+.b6-t tr.del td .cmt-tri{opacity:.6}
+#b6-cmtpv{position:fixed;z-index:60;max-width:300px;min-width:180px;background:#fffbe6;color:#212529;border:1px solid #e0c870;border-radius:6px;padding:6px 8px;font-size:12px;line-height:1.45;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none;white-space:pre-wrap;word-break:break-word}
+#b6-cmtpv .pi + .pi{border-top:1px dashed #e0c870;margin-top:4px;padding-top:4px}
+#b6-cmtpv .muted{color:#868e96}
+#b6-cmtpv .cm-res,.cm-res{color:#868e96;font-size:11.5px;font-weight:700}
+#b6-board > .b6-cpin{zoom:1;position:absolute;z-index:1;max-width:190px;min-width:90px;background:#fffbe6;color:#212529;border:1px solid #e0c870;border-left:3px solid #e03131;border-radius:5px;padding:3px 6px;font-size:11px;line-height:1.35;box-shadow:0 2px 8px rgba(0,0,0,.22);cursor:pointer}
+#b6-board > .b6-cpin.res{border-left-color:#9ca3af;opacity:.8}
+#b6-board > .b6-cpin.fold{min-width:0;padding:1px 5px}
+#b6-board > .b6-cpin .cp-h{display:flex;align-items:center;gap:3px;white-space:nowrap}
+#b6-board > .b6-cpin .cp-h .muted{color:#868e96}
+#b6-board > .b6-cpin .cp-f{margin-left:auto;border:none;background:none;cursor:pointer;color:#495057;padding:0 2px;font-size:11px}
+#b6-board > .b6-cpin .cp-t{white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.cm-w{display:flex;flex-direction:column;gap:8px;min-width:440px}
+.cm-l{max-height:46vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:2px}
+.cm-it{border:1px solid var(--border);border-radius:8px;padding:6px 8px;background:var(--read)}
+.cm-it.done{opacity:.65}
+.cm-h{display:flex;align-items:center;gap:6px;font-size:12px}
+.cm-h .muted{font-size:11px}
+.cm-av{width:20px;height:20px;border-radius:50%;background:var(--pc);color:#fff;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.cm-ops{margin-left:auto;display:inline-flex;gap:4px}
+.cm-t{white-space:pre-wrap;word-break:break-word;font-size:13px;margin-top:4px}
+.cm-in textarea,.cm-it textarea{width:100%;box-sizing:border-box;resize:vertical;font:inherit;font-size:13px}
+.cm-ib{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:4px}
+.cm-ib .cm-st{margin-right:auto;font-size:11.5px}
+.b6-modal .ft .b6-btn.on{border-color:#e03131;color:#e03131;font-weight:700}
+#b6-cnote{position:fixed;right:16px;bottom:16px;z-index:70;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+#b6-cnote .cn{background:var(--surface);color:var(--text);border:1px solid var(--border);border-left:4px solid #e03131;border-radius:8px;padding:8px 30px 8px 10px;font-size:12.5px;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer;position:relative;max-width:380px}
+#b6-cnote .cn .x{position:absolute;top:4px;right:4px;border:none;background:none;color:var(--text3);cursor:pointer}
+.cm-lt{width:100%;font-size:12.5px}.cm-lt tbody tr{cursor:pointer}.cm-lt tbody tr:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.cm-lt-t{max-width:360px;white-space:pre-wrap;word-break:break-word}
+.cm-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#f59f00;margin-right:4px;vertical-align:1px}
 /* メッセージ (ユーザー 2026-12-03)。--mc = 自分で選ぶ色 (人ごと) */
 :root{--mc:#339af0}
 .b6-msgb{position:relative;margin-right:8px;background:none;border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:15px;line-height:1;padding:4px 8px;cursor:pointer}
@@ -1445,7 +1481,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.66', date:'2026-12-15', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.67', date:'2026-12-15', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2497,7 +2533,7 @@ function renderBoard(){
     h += t.nShow ? boardTable(t.r.code, t.sub, F) : '<div class="muted" style="padding:4px 12px 8px;font-size:12px">この表のブッキングは すべて非表示です</div>';
   });
   const wrap = $('#b6-board'), st = wrap.scrollTop, sl = wrap.scrollLeft;
-  wrap.innerHTML = h; partFmtPaint(wrap); syncColW(wrap); cpNewSched(); wrap.scrollTop = st; wrap.scrollLeft = sl; presSelPaint();
+  wrap.innerHTML = h; partFmtPaint(wrap); syncColW(wrap); cpNewSched(); wrap.scrollTop = st; wrap.scrollLeft = sl; presSelPaint(); cmtPinPaint();
   S.renderPending = false;
   allocLinkPlace();
 }
@@ -3027,13 +3063,13 @@ function boardTable(region, list, F){
       cols.forEach(c => {
         if(c.lv==='B'){
           if(i>0) return;
-          h += '<td rowspan="'+n+'" class="ed'+(c.dt?' dt':'')+(c.k==='bkgno' && cpIsLive(b) ? ' cp-sent' : '')+(c.k==='approval' && apYellow(b) ? ' ap-y' : '')+fmtCls(b,c.k,b)+fxClass('B',b.id,c.k)+cselCls('B',b.id,c.k)+'" data-lv="B" data-f="'+c.k+'"'+cpCellAttr(b,c.k)+'>'+remoteTag('B',b.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+(c.k==='pod' && podIndo(b.pod) ? '<span class="idc" title="インドネシア向け">C</span>' : '')+'</td>';
+          h += '<td rowspan="'+n+'" class="ed'+(c.dt?' dt':'')+(c.k==='bkgno' && cpIsLive(b) ? ' cp-sent' : '')+(c.k==='approval' && apYellow(b) ? ' ap-y' : '')+fmtCls(b,c.k,b)+fxClass('B',b.id,c.k)+cselCls('B',b.id,c.k)+'" data-lv="B" data-f="'+c.k+'"'+cpCellAttr(b,c.k)+'>'+remoteTag('B',b.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+cmtDeco('B',b,'',c.k)+(c.k==='pod' && podIndo(b.pod) ? '<span class="idc" title="インドネシア向け">C</span>' : '')+'</td>';
         } else if(merged[c.k]){
           if(i>0) return;
           const r0 = c.k==='customs' ? cuRow : rows[0];
-          h += '<td rowspan="'+n+'" class="ed'+inCls(c.k, r0)+fmtCls(r0,c.k,b)+fxClass('A',r0.id,c.k)+cselCls('A',r0.id,c.k)+'" data-lv="A" data-aid="'+esc(r0.id)+'" data-f="'+c.k+'"'+(cpCellAttr(b,c.k) || (c.k==='customs' ? ' title="通関依頼は 1 ブッキングに 1 業者"' : ' title="結合表示 (1 行目の値)"'))+'>'+remoteTag('A',r0.id,c.k)+cellHtml(c,b,r0)+memoDeco(c,b,r0)+'</td>';
+          h += '<td rowspan="'+n+'" class="ed'+inCls(c.k, r0)+fmtCls(r0,c.k,b)+fxClass('A',r0.id,c.k)+cselCls('A',r0.id,c.k)+'" data-lv="A" data-aid="'+esc(r0.id)+'" data-f="'+c.k+'"'+(cpCellAttr(b,c.k) || (c.k==='customs' ? ' title="通関依頼は 1 ブッキングに 1 業者"' : ' title="結合表示 (1 行目の値)"'))+'>'+remoteTag('A',r0.id,c.k)+cellHtml(c,b,r0)+memoDeco(c,b,r0)+cmtDeco('A',b,r0.id,c.k)+'</td>';
         } else {
-          h += '<td class="ed'+inCls(c.k, a)+fmtCls(a,c.k,b)+fxClass('A',a.id,c.k)+cselCls('A',a.id,c.k)+'" data-lv="A" data-aid="'+esc(a.id)+'" data-f="'+c.k+'"'+cpCellAttr(b,c.k,a)+'>'+remoteTag('A',a.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+'</td>';
+          h += '<td class="ed'+inCls(c.k, a)+fmtCls(a,c.k,b)+fxClass('A',a.id,c.k)+cselCls('A',a.id,c.k)+'" data-lv="A" data-aid="'+esc(a.id)+'" data-f="'+c.k+'"'+cpCellAttr(b,c.k,a)+'>'+remoteTag('A',a.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+cmtDeco('A',b,a.id,c.k)+'</td>';
         }
       });
       h += '</tr>';
@@ -3587,6 +3623,8 @@ function openColPick(){
       + '<td>'+(sp ? inSeg(k) : '<span class="muted">—</span>')+'</td></tr>'; };
   const h = '<div class="muted" style="font-size:12px;margin-bottom:6px">自分の画面だけに 反映されます</div>'
     + '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;margin-bottom:8px" title="ほかの 人が No. で 選んだ ブッキングに その人の 色の 枠と 名前を 出す（自分の 画面だけ）"><input type="checkbox" id="cpk-psel"'+(presSelOn() ? ' checked' : '')+'>他の人の 選択を 表示</label>'
+    + '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;margin:0 0 8px 14px" title="セルの 💬 コメント (三角・常に表示の 吹き出し) を 出す（自分の 画面だけ）"><input type="checkbox" id="cpk-cmt"'+(cmtOn() ? ' checked' : '')+'>コメントを 表示</label>'
+    + '<button type="button" class="b6-btn sm" id="cpk-cmtl" style="margin:0 0 8px 10px" title="解決して いない コメントの 一覧 — 押すと その セルへ">💬 コメント 一覧</button>'
     + '<table class="cpk-t"><thead><tr><th class="c">表示</th><th>列の名前</th><th class="c">まとめ方</th><th>入力</th></tr></thead><tbody>'+optKs.map(row).join('')+'</tbody></table>'
     + '<details class="cpk-fx"><summary>COMPASS 列（いつも表示）</summary><div class="l">'
     + fixKs.map(k => '<span>'+esc(COL_LABEL[k])+(k==='customs' ? ' <span title="1 ブッキング 1 業者 — 結合・入力方式 固定">（結合 固定）</span>' : '')+'</span>').join('')+'</div></details>';
@@ -3596,6 +3634,8 @@ function openColPick(){
     {label:'既定に戻す', fn:c => { try{ localStorage.removeItem(colSpanKey()); localStorage.removeItem(colInKey()); }catch(e){} c(); renderBoard(); toast('まとめ方・入力を 既定に 戻しました', 'info'); }},
     {label:'閉じる', pri:true, fn:c => c()}]);
   const box = m.el.querySelector('.b6-modal'); if(box) box.style.width = 'auto';
+  const cmc = m.el.querySelector('#cpk-cmt'); if(cmc) cmc.addEventListener('change', () => { try{ if(cmc.checked) localStorage.removeItem(cmtOffKey()); else localStorage.setItem(cmtOffKey(), '1'); }catch(e){} renderBoard(); });
+  const cml = m.el.querySelector('#cpk-cmtl'); if(cml) cml.addEventListener('click', () => { m.close(); openCmtList(); });
   const ps = m.el.querySelector('#cpk-psel'); if(ps) ps.addEventListener('change', () => { try{ if(ps.checked) localStorage.removeItem(pSelKey()); else localStorage.setItem(pSelKey(), '1'); }catch(e){} presSelPaint(); });
   const saveObj = (key, o) => { try{ if(Object.keys(o).length) localStorage.setItem(key, JSON.stringify(o)); else localStorage.removeItem(key); }catch(e){} };
   m.el.addEventListener('click', ev => {
@@ -4874,7 +4914,7 @@ function cellClipCopy(keys){
   const tds = (keys || []).map(cpTdOf).filter(Boolean); if(!tds.length) return;
   const its = tds.map(td => { const P = cpPos(td), O = cpObjOf(td); if(!P || !O || P.r < 0 || P.c < 0) return null;
     const f = fmtOf(O.o)[O.k]; return {r:P.r, c:P.c, f:O.k, v:O.o[O.k]==null ? '' : O.o[O.k], fmt:f ? JSON.parse(JSON.stringify(f)) : null,
-      cpk:O.k==='packer' && O.a && S.hasCpk ? str(O.a.cpacker) : undefined}; }).filter(Boolean);   /* v3.60: Packer は COMPASS 購買元 の つながりも 一緒に (貼る 先へ) */
+      cpk:O.k==='packer' && O.a && S.hasCpk ? str(O.a.cpacker) : undefined, src:{bk:O.b.bookkey, tk:cmtTk(td.dataset.lv, td.dataset.aid, O.k)}}; }).filter(Boolean);   /* src = コメントを 移す 元 (v3.67) */   /* v3.60: Packer は COMPASS 購買元 の つながりも 一緒に (貼る 先へ) */
   if(!its.length) return;
   const r0 = Math.min.apply(null, its.map(x => x.r)), c0 = Math.min.apply(null, its.map(x => x.c));
   its.forEach(x => { x.dr = x.r - r0; x.dc = x.c - c0; });
@@ -4897,7 +4937,7 @@ async function cellClipPaste(td, cut){
     let t = tr.querySelector('td.ed[data-f="'+CSS.escape(f)+'"]');
     if(!t){ const fr = P.rows.find(y => y.dataset.k===tr.dataset.k); t = fr && fr.querySelector('td.ed[data-f="'+CSS.escape(f)+'"]'); }
     const O = t && cpObjOf(t); if(!O || O.b.deleted || (O.a && O.a.deleted) || f==='approval'){ skip++; continue; }
-    tg.push({lv:t.dataset.lv, id:O.a ? O.a.id : O.b.id, f:f});
+    tg.push({lv:t.dataset.lv, id:O.a ? O.a.id : O.b.id, f:f, src:x.src, cmt:{bk:O.b.bookkey, tk:cmtTk(t.dataset.lv, t.dataset.aid, f)}});
     const gk = (O.a ? 'A|'+O.a.id : 'B|'+O.b.id);
     const G = groups.get(gk) || groups.set(gk, {b:O.b, a:O.a, o:O.o, patch:{}, all:JSON.parse(JSON.stringify(fmtOf(O.o))), ks:[], fch:false}).get(gk);
     if(G.ks.includes(f)) continue;
@@ -5022,6 +5062,7 @@ async function cutPaste(td){
     if(!src.length && !r.n){ cutCancel(); return; }   /* 同じ 所に 貼った — 何もしない */
     const m = src.length ? await cellClearKeys(src, true, true) : 0;
     S.cellCut = null; S.cellClip = null; cutPaint();
+    cmtMoveCut(r.tg.filter(t => t.src && t.cmt));   /* 💬 コメントも 一緒に 移す (v3.67) */
     toast((r.n || C.keys.length)+' セルを 移しました'+(m < 0 ? '（元の Booking no. は 残しました）' : '')+(r.skip ? '（'+r.skip+' セルは 貼れない所）' : '')+' — 戻すのは Ctrl+Z', 'ok');
   });
 }
@@ -5061,7 +5102,7 @@ function openFmt(ev, td, opt){
     const rec = fmtRecent(), clip = S.fmtClip;
     /* 見やすく (ユーザー 2026-12-02): 文字 / 背景 / 書式 の 3 つに分ける */
     const where = rowMode ? '行全体の '+T.length+' セル' : multi ? '選んだ '+T.length+' セル' : 'このセル';
-    m.innerHTML = '<div class="fh">'+(rowMode ? '行全体（'+T.length+' セル）' : multi ? T.length+' セルをまとめて' : esc(COL_LABEL[k]||k))+' <span class="muted" style="font-weight:400;font-size:11.5px">'+esc(bkLabel(bb))+'</span>'+(MEMO_COLS.has(k) && !(opt && opt.no) ? '<button class="memo-b'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' has' : '')+'" data-memo1="1" title="このセルにメモ（Shift+F2）'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' — メモあり' : '')+'">'+(multi || rowMode ? '📝 この セルに MEMO（'+esc(COL_LABEL[k]||k)+'）' : '📝 MEMO')+'</button>'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? '<button class="memo-d" data-memodel="1" title="このセルのメモを削除">🗑 メモ削除</button>' : '') : '')+'</div>'
+    m.innerHTML = '<div class="fh">'+(rowMode ? '行全体（'+T.length+' セル）' : multi ? T.length+' セルをまとめて' : esc(COL_LABEL[k]||k))+' <span class="muted" style="font-weight:400;font-size:11.5px">'+esc(bkLabel(bb))+'</span>'+(MEMO_COLS.has(k) && !(opt && opt.no) ? '<button class="memo-b'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' has' : '')+'" data-memo1="1" title="このセルにメモ（Shift+F2）'+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? ' — メモあり' : '')+'">'+(multi || rowMode ? '📝 この セルに MEMO（'+esc(COL_LABEL[k]||k)+'）' : '📝 MEMO')+'</button>'+(multi || rowMode ? '' : '<button class="memo-b'+(cmtTh(bb.bookkey, cmtTk(td.dataset.lv, td.dataset.aid, k)) ? ' has' : '')+'" data-cmt1="1" title="このセルに コメント（Shift+F2）— 全員に 見える 吹き出し">💬 コメント</button>')+(S.memoCell && S.memoCell.has(cellMemoId(bb, aa, k)) ? '<button class="memo-d" data-memodel="1" title="このセルのメモを削除">🗑 メモ削除</button>' : '') : '')+'</div>'
       + (rowOk ? '<div class="fr"><span>どこに</span><button class="sz'+(rowMode ? ' on' : '')+'" data-mode="row">行全体</button><button class="sz'+(!rowMode ? ' on' : '')+'" data-mode="cell">このセルだけ</button></div>' : '')
       + (rec.length ? '<div class="fr"><span>よく使う</span>'+rec.map((p, i) => '<button class="pre'+fmtPreCls(p)+'" data-pre="'+i+'" title="'+esc(fmtPreTip(p))+'">Aa</button>').join('')+'</div>' : '')
       /* 文字だけ・背景だけ の クリア (ユーザー 2026-12-03) */
@@ -5092,6 +5133,7 @@ function openFmt(ev, td, opt){
     e.stopPropagation();
     const bt = e.target.closest('button'); if(!bt || bt.disabled) return;
     if(bt.dataset.memo1){ closeMenu(); openCellMemo(b, a, k); return; }
+    if(bt.dataset.cmt1){ closeMenu(); openCmt(b.bookkey, cmtTk(td.dataset.lv, td.dataset.aid, k)); return; }
     /* メモ削除 (ユーザー 2026-12-03) */
     if(bt.dataset.memodel){ const {bb, aa} = cur(), id = cellMemoId(bb, aa, k);
       closeMenu(); if(!confirm('このセルのメモを削除しますか？（全員のメモから消えます）')) return;
@@ -5814,6 +5856,267 @@ function presSelGo(k, email){
   presSelPaint();
 }
 addEventListener('resize', () => { clearTimeout(S._pselRz); S._pselRz = setTimeout(presSelPaint, 150); });
+
+/* ══════════ セルの コメント (v3.67 Cowork 2026-12-15 — エクセルの「コメント」の ように・📝 メモとは 別) ══════════
+   入れる: 右クリックの 書式 窓の 上「💬 コメント」・セルを 選んで Shift+F2 (エクセルと 同じ — 📝 メモは 右クリック の「📝 MEMO」)。
+   保存: SharePoint B-06_MEMO/cmt/<bookkey>.json (ブッキング 1 つに 1 ファイル)。
+     {bookkey, th:{<セルの キー>: {items:[{id, em, nm, at, t, ed}], res:{em,nm,at}|null, pin:true|false}}}
+     セルの キー = B|<列> (ブッキングの セル) / A|<Packer 行 id>|<列> (行の セル)
+   全員に: 5 秒ごとに cmt の 一覧 (1 回の 読み取り) を 見て、変わった ファイル だけ 読む。
+   表示: コメントの ある セルの 右上に 赤い 三角 (解決 = 灰色)、読んでいない コメント = 三角に 点 (読んだ 印は 人ごと・この PC)。
+     マウス = 最後の 2 つを 小さく 見せる・三角を 押す = 窓。「📌 常に表示」 = セルの 横に 小さい 吹き出し (全員・▾ で たたむ = 自分だけ)。
+   知らせ: その ブッキングの 港の 担当・その コメントに 書いた 人 に、B-06 を 開いていれば 右下に 小さく (押すと その セルへ)。
+   切り取り → 貼り付け = コメントも 一緒に 移す (コピーは 写さない)。ブッキング・行の 削除 = そのまま 残す (復元で また 見える)。
+   解決して 90 日 たった コメントは 消す。☰ 列 で「コメントを 表示」(自分だけ)・「💬 コメント 一覧」 */
+const CMT_KEEP = 90*864e5;
+const cmtMe = () => str(userEmail()).toLowerCase();
+const cmtOffKey = () => 'b6.cmt.off.'+cmtMe();
+const cmtOn = () => { try{ return !localStorage.getItem(cmtOffKey()); }catch(e){ return true; } };
+const cmtTk = (lv, aid, k) => lv==='B' ? 'B|'+k : 'A|'+aid+'|'+k;
+const cmtCol = tk => str(tk).split('|').pop();
+const cmtSan = bk => str(bk).replace(/[^\w-]/g, '_');
+const cmtPath = bk => 'cmt/'+cmtSan(bk)+'.json';
+const cmtTh = (bk, tk) => { const x = S.cmt && S.cmt.get(bk), t = x && x.doc && x.doc.th && x.doc.th[tk]; return t && t.items && t.items.length ? t : null; };
+const cmtFmtAt = iso => { const d = new Date(iso); return isNaN(d) ? '' : (d.getMonth()+1)+'/'+d.getDate()+' '+pad2(d.getHours())+':'+pad2(d.getMinutes()); };
+/* 読んだ 印 (人ごと — この PC) */
+const cmtReadKey = () => 'b6.cmtRead.'+cmtMe();
+function cmtRead(){ if(!S._cmtRead || S._cmtRead._me!==cmtMe()){ let o = {}; try{ o = JSON.parse(localStorage.getItem(cmtReadKey()) || '{}') || {}; }catch(e){} o._me = cmtMe(); S._cmtRead = o; } return S._cmtRead; }
+function cmtUnread(bk, tk, th){ th = th || cmtTh(bk, tk); if(!th) return false; const last = th.items.filter(x => x.em!==cmtMe()).pop(); if(!last) return false; const r = cmtRead()[bk+'#'+tk]; return !r || r < last.at; }
+function cmtMarkRead(bk, tk){ const th = cmtTh(bk, tk); if(!th) return; const R = cmtRead(); R[bk+'#'+tk] = th.items[th.items.length-1].at;
+  try{ const o = Object.assign({}, R); delete o._me; localStorage.setItem(cmtReadKey(), JSON.stringify(o)); }catch(e){} }
+/* セルに 付ける 三角 */
+function cmtDeco(lv, b, aid, k){
+  if(!cmtOn() || !b) return ''; const tk = cmtTk(lv, aid, k), th = cmtTh(b.bookkey, tk); if(!th) return '';
+  return '<span class="cmt-tri'+(th.res ? ' res' : '')+(cmtUnread(b.bookkey, tk, th) ? ' nw' : '')+'" data-cmt="'+esc(tk)+'" title="💬 コメント '+th.items.length+' 件'+(th.res ? '（解決済み）' : '')+' — 押すと 開く"></span>';
+}
+/* 書く (読む → 変える → etag で 保存。ほかの 人と 重なったら やり直す) */
+async function cmtMutate(bk, fn){
+  const st = memoStore(), p = cmtPath(bk);
+  for(let i = 0; i < 4; i++){
+    const r = await st.get(p);
+    const doc = r.doc && r.doc.th ? r.doc : {bookkey:bk, th:{}};
+    if(fn(doc)===false) return null;
+    Object.keys(doc.th).forEach(t => { if(!doc.th[t] || !doc.th[t].items || !doc.th[t].items.length) delete doc.th[t]; });
+    const has = Object.keys(doc.th).length;
+    try{
+      let et = null;
+      if(has) et = await st.put(p, doc, r.etag || undefined); else if(r.etag) await st.del(p, r.etag);
+      S.cmt = S.cmt || new Map();
+      if(has) S.cmt.set(bk, {doc:JSON.parse(JSON.stringify(doc)), etag:et, mod:et}); else S.cmt.delete(bk);
+      cmtRefresh();
+      return doc;
+    }catch(e){ if(e.status===412) continue; throw e; }
+  }
+  throw new Error('ほかの 人と 同時に 保存しました — もう一度 やってください');
+}
+const cmtNewId = () => Date.now().toString(36)+Math.random().toString(36).slice(2, 7);
+/* cmt の 一覧 (名前 + 変わった 印) */
+async function cmtList(){
+  const st = memoStore();
+  if(st.listMod) return st.listMod('cmt');
+  const out = []; let url = GRAPH+'drives/'+LEENAI.SP.DRIVE_ID+'/root:/'+spPath('cmt')+':/children?$select=name,eTag,lastModifiedDateTime&$top=999';
+  for(let i = 0; url && i < 20; i++){
+    const r = await SpMemo._f(url); if(r.status===404) return out; if(!r.ok) throw new Error('cmt '+r.status);
+    const j = await r.json(); (j.value || []).forEach(f => out.push({name:f.name, mod:f.eTag || f.lastModifiedDateTime})); url = j['@odata.nextLink'];
+  }
+  return out;
+}
+/* 5 秒ごと: 変わった ファイル だけ 読む。first = 最初 (知らせ ない) */
+async function cmtPoll(first){
+  if(S.lender || !S.ready || S._cmtBusy) return; first = first || !S._cmtLoaded; if(!first && document.hidden) return;
+  S._cmtBusy = true; S.cmt = S.cmt || new Map();
+  try{
+    const L = await cmtList(), bySan = new Map(); S.bk.forEach(b => bySan.set(cmtSan(b.bookkey), b.bookkey));
+    const seen = new Set(); let ch = false;
+    await pool(L.filter(f => /\.json$/.test(f.name)), 4, async f => {
+      const bk = bySan.get(f.name.slice(0, -5)); if(!bk) return; seen.add(bk);
+      const o = S.cmt.get(bk); if(o && o.mod===f.mod) return;
+      try{ const r = await memoStore().get('cmt/'+f.name); const prev = o && o.doc;
+        if(r.doc){ S.cmt.set(bk, {doc:r.doc, etag:r.etag, mod:f.mod}); ch = true; if(!first) cmtNotify(bk, prev, r.doc); cmtGc(bk, r.doc); } }catch(e){}
+    });
+    S.cmt.forEach((o, bk) => { if(!seen.has(bk) && S.bk.has(bk)){ S.cmt.delete(bk); ch = true; } });
+    if(ch || first) cmtRefresh();
+    S._cmtLoaded = true;
+  }catch(e){ console.warn('コメントの 一覧', e); }
+  finally{ S._cmtBusy = false; }
+}
+/* 解決して 90 日 → 消す */
+function cmtGc(bk, doc){
+  const now = Date.now(), old = Object.keys(doc.th || {}).filter(t => { const r = doc.th[t].res; return r && now - Date.parse(r.at) > CMT_KEEP; });
+  if(old.length) cmtMutate(bk, d => { old.forEach(t => { const r = d.th[t] && d.th[t].res; if(r && now - Date.parse(r.at) > CMT_KEEP) delete d.th[t]; }); }).catch(() => {});
+}
+/* 描き直し (入力中は 後で) + 開いている 窓・一覧 */
+function cmtRefresh(){
+  if(S.ready){ if(S.editing || (typeof CRZ!=='undefined' && CRZ)) S.renderPending = true; else renderBoard(); }
+  if(S._cmtWin) S._cmtWin.draw();
+  if(S._cmtListWin) S._cmtListWin.draw();
+}
+/* 知らせ: 港の 担当・その コメントに 書いた 人 */
+function cmtNotify(bk, prev, doc){
+  const b = S.bk.get(bk); if(!b || b.deleted || !doc || !doc.th) return;
+  const me = cmtMe(), my = myStaffCode(), staff = !!my && portStaff(b.port).includes(my);
+  Object.keys(doc.th).forEach(tk => {
+    const th = doc.th[tk], pv = prev && prev.th && prev.th[tk], old = new Set(((pv && pv.items) || []).map(x => x.id));
+    const nw = (th.items || []).filter(x => !old.has(x.id) && x.em!==me); if(!nw.length) return;
+    if(!staff && !(th.items || []).some(x => x.em===me)) return;
+    const x = nw[nw.length-1]; cmtToast(x.nm || x.em, b, tk);
+  });
+}
+function cmtToast(who, b, tk){
+  let box = document.getElementById('b6-cnote');
+  if(!box){ box = document.createElement('div'); box.id = 'b6-cnote'; document.body.appendChild(box); }
+  const el = document.createElement('div'); el.className = 'cn'; el.title = '押すと その セルへ';
+  el.innerHTML = '💬 <b>'+esc(who)+'</b>さんが <b>'+esc(bkLabel(b))+'</b> の '+esc(COL_LABEL[cmtCol(tk)] || cmtCol(tk))+' に コメント<button class="x" title="閉じる">✕</button>';
+  el.addEventListener('click', ev => { el.remove(); if(ev.target.closest('.x')) return; cmtGo(b.bookkey, tk, true); });
+  box.appendChild(el); setTimeout(() => el.remove(), 15e3);
+}
+/* セル (画面の td) を 探す */
+function cmtTd(bk, tk){
+  const p = str(tk).split('|'), sel = '#b6-board tr[data-k="'+CSS.escape(bk)+'"] ';
+  return p[0]==='B' ? document.querySelector(sel+'td[data-lv="B"][data-f="'+CSS.escape(p[1])+'"]')
+    : document.querySelector(sel+'td[data-lv="A"][data-aid="'+CSS.escape(p[1])+'"][data-f="'+CSS.escape(p[2])+'"]');
+}
+function cmtGo(bk, tk, openWin){
+  const td = cmtTd(bk, tk), b = S.bk.get(bk);
+  if(!td){ toast('「'+(b ? bkLabel(b) : bk)+'」の その セルは 今の 表示に ありません（絞り込み・非表示・港・削除済み）', 'warn'); if(openWin && b) openCmt(bk, tk); return; }
+  td.scrollIntoView({block:'center', inline:'center'}); setCellSel(td);
+  if(openWin) openCmt(bk, tk);
+}
+/* 吹き出しの 窓 (スレッド) */
+function openCmt(bk, tk){
+  const b = S.bk.get(bk); if(!b) return;
+  if(S._cmtWin) S._cmtWin.close();
+  const k = cmtCol(tk), p = tk.split('|'), a = p[0]==='A' ? b.rows.find(x => x.id===p[1]) : null;
+  const where = esc(bkLabel(b))+' / '+esc(COL_LABEL[k] || k)+(a ? ' <span class="muted" style="font-weight:400;font-size:12px">（Packer 行 '+(b.rows.filter(x => !x.deleted).indexOf(a)+1)+'）</span>' : '');
+  const m = modal('💬 コメント — '+where, '<div class="cm-w"><div class="cm-l"></div><div class="cm-in"><textarea class="b6-in" rows="3" placeholder="コメントを 書く（Ctrl+Enter で 送信）"></textarea><div class="cm-ib"><span class="muted cm-st"></span><button class="b6-btn pri cm-send">送信</button></div></div></div>', [], false, true);
+  const ft = m.el.querySelector('.ft'); ft.style.display = '';
+  const L = m.el.querySelector('.cm-l'), ta = m.el.querySelector('textarea'), stx = m.el.querySelector('.cm-st');
+  const W = S._cmtWin = {bk:bk, tk:tk, edit:null, close:() => { m.el.remove(); if(S._cmtWin===W) S._cmtWin = null; }};
+  m.el.querySelector('.x').addEventListener('click', () => { if(S._cmtWin===W) S._cmtWin = null; });
+  const busy = async (fn, msg) => { stx.textContent = '保存中…'; try{ await fn(); stx.textContent = msg || ''; }catch(e){ stx.textContent = ''; toast('コメントを 保存できません: '+String(e.message || e).slice(0, 120), 'danger'); } };
+  W.draw = () => {
+    const th = cmtTh(bk, tk), me = cmtMe();
+    L.innerHTML = !th ? '<div class="muted" style="padding:10px 4px">まだ コメントは ありません。下に 書いて 送信。</div>'
+      : (th.res ? '<div class="cm-res">✔ 解決済み — '+esc(th.res.nm || th.res.em)+' · '+esc(cmtFmtAt(th.res.at))+'</div>' : '')
+      + th.items.map(x => '<div class="cm-it'+(th.res ? ' done' : '')+'" data-id="'+esc(x.id)+'"><div class="cm-h"><span class="cm-av" style="--pc:'+presColor(x.em)+'">'+esc(presInit(x.nm || x.em))+'</span><b>'+esc(x.nm || x.em)+'</b><span class="muted">'+esc(cmtFmtAt(x.at))+(x.ed ? '（編集済み）' : '')+'</span>'
+        + (x.em===me && W.edit!==x.id ? '<span class="cm-ops"><button class="b6-btn sm" data-ced="'+esc(x.id)+'">編集</button><button class="b6-btn sm dng" data-cdl="'+esc(x.id)+'">削除</button></span>' : '')+'</div>'
+        + (W.edit===x.id ? '<textarea class="b6-in cm-et" rows="3">'+esc(x.t)+'</textarea><div class="cm-ib"><button class="b6-btn sm" data-cec="1">キャンセル</button><button class="b6-btn sm pri" data-ces="'+esc(x.id)+'">保存</button></div>'
+          : '<div class="cm-t">'+esc(x.t)+'</div>')+'</div>').join('');
+    ft.innerHTML = '';
+    const btn = (label, fn, cls) => { const e = document.createElement('button'); e.className = 'b6-btn'+(cls ? ' '+cls : ''); e.textContent = label; e.addEventListener('click', fn); ft.appendChild(e); };
+    if(th){
+      btn(th.pin ? '📌 常に表示 ON' : '📌 常に表示', () => busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t) return false; t.pin = !t.pin; })), th.pin ? 'on' : '');
+      btn(th.res ? '↺ 再開' : '✔ 解決', () => busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t) return false; t.res = t.res ? null : {em:me, nm:myName() || me, at:new Date().toISOString()}; })));
+    }
+    btn('閉じる', () => W.close(), 'pri');
+    if(th){ cmtMarkRead(bk, tk); const td0 = cmtTd(bk, tk), tri = td0 && td0.querySelector('.cmt-tri'); if(tri) tri.classList.remove('nw'); }   /* 読んだ — 点を すぐ 消す */
+    L.scrollTop = L.scrollHeight;
+  };
+  const send = () => { const t = ta.value.replace(/\s+$/, ''); if(!t.trim()) return; ta.value = '';
+    busy(() => cmtMutate(bk, d => { const t0 = d.th[tk] || (d.th[tk] = {items:[], res:null, pin:false}); t0.items.push({id:cmtNewId(), em:cmtMe(), nm:myName() || cmtMe(), at:new Date().toISOString(), t:t.slice(0, 4000)}); if(t0.res) t0.res = null; })); };
+  m.el.querySelector('.cm-send').addEventListener('click', send);
+  ta.addEventListener('keydown', ev => { if(ev.key==='Enter' && (ev.ctrlKey || ev.metaKey)){ ev.preventDefault(); send(); } ev.stopPropagation(); });
+  L.addEventListener('keydown', ev => ev.stopPropagation());
+  L.addEventListener('click', ev => {
+    const bt = ev.target.closest('button'); if(!bt) return;
+    if(bt.dataset.ced){ W.edit = bt.dataset.ced; W.draw(); const e = L.querySelector('.cm-et'); if(e){ e.focus(); e.setSelectionRange(e.value.length, e.value.length); } return; }
+    if(bt.dataset.cec){ W.edit = null; W.draw(); return; }
+    if(bt.dataset.ces){ const id = bt.dataset.ces, v = (L.querySelector('.cm-et') || {}).value || ''; if(!v.trim()) return; W.edit = null;
+      busy(() => cmtMutate(bk, d => { const x = d.th[tk] && d.th[tk].items.find(y => y.id===id); if(!x || x.em!==cmtMe()) return false; x.t = v.replace(/\s+$/, '').slice(0, 4000); x.ed = new Date().toISOString(); })); return; }
+    if(bt.dataset.cdl){ const id = bt.dataset.cdl; if(!confirm('この コメントを 削除しますか？（全員の 画面から 消えます）')) return;
+      busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t) return false; const i = t.items.findIndex(y => y.id===id && y.em===cmtMe()); if(i < 0) return false; t.items.splice(i, 1); })); return; }
+  });
+  W.draw();
+  setTimeout(() => ta.focus(), 100);
+}
+/* マウスを 乗せた 時の 小さい 見本 (最後の 2 つ) */
+function cmtPreview(td, show){
+  let pv = document.getElementById('b6-cmtpv');
+  if(!show){ if(pv) pv.hidden = true; return; }
+  const tr = td.closest('tr'), bk = tr && tr.dataset.k, tri = td.querySelector('.cmt-tri'), th = tri && cmtTh(bk, tri.dataset.cmt); if(!th){ if(pv) pv.hidden = true; return; }
+  if(!pv){ pv = document.createElement('div'); pv.id = 'b6-cmtpv'; document.body.appendChild(pv); }
+  pv.innerHTML = (th.res ? '<div class="cm-res">✔ 解決済み</div>' : '') + th.items.slice(-2).map(x => '<div class="pi"><b style="color:'+presColor(x.em)+'">'+esc(x.nm || x.em)+'</b> <span class="muted">'+esc(cmtFmtAt(x.at))+'</span><div>'+esc(x.t.length > 160 ? x.t.slice(0, 160)+'…' : x.t)+'</div></div>').join('')
+    + (th.items.length > 2 ? '<div class="muted" style="font-size:11px">… ほか '+(th.items.length-2)+' 件</div>' : '') + '<div class="muted" style="font-size:10.5px;margin-top:3px">右上の 三角を 押すと 開く</div>';
+  pv.hidden = false;
+  const r = td.getBoundingClientRect(), w = pv.offsetWidth, h = pv.offsetHeight;
+  let x = r.right + 6, y = r.top; if(x + w > innerWidth - 4) x = Math.max(4, r.left - w - 6); if(y + h > innerHeight - 4) y = Math.max(4, innerHeight - h - 4);
+  pv.style.left = x+'px'; pv.style.top = y+'px';
+}
+/* 📌 常に表示: セルの 横に 小さい 吹き出し (表と 一緒に スクロール)。▾ で たたむ (自分だけ) */
+const cmtFoldKey = () => 'b6.cmtFold.'+cmtMe();
+const cmtFold = () => { try{ return new Set(JSON.parse(localStorage.getItem(cmtFoldKey()) || '[]')); }catch(e){ return new Set(); } };
+function cmtPinPaint(){
+  const wrap = document.getElementById('b6-board'); if(!wrap) return;
+  $$('.b6-cpin', wrap).forEach(x => x.remove());
+  if(!cmtOn() || !S.cmt || !S.cmt.size) return;
+  const wr = wrap.getBoundingClientRect(), F = cmtFold();
+  S.cmt.forEach((o, bk) => { const th0 = o.doc && o.doc.th; if(!th0) return; const b = S.bk.get(bk); if(!b || b.deleted || isHidBk(b)) return;
+    Object.keys(th0).forEach(tk => { const th = th0[tk]; if(!th.pin || !th.items || !th.items.length) return;
+      const td = cmtTd(bk, tk); if(!td) return; const r = td.getBoundingClientRect(); if(!r.width) return;
+      const x = th.items[th.items.length-1], fold = F.has(bk+'#'+tk);
+      const d = document.createElement('div'); d.className = 'b6-cpin'+(fold ? ' fold' : '')+(th.res ? ' res' : ''); d.dataset.bk = bk; d.dataset.tk = tk;
+      d.style.left = (r.right - wr.left - wrap.clientLeft + wrap.scrollLeft + 3)+'px'; d.style.top = (r.top - wr.top - wrap.clientTop + wrap.scrollTop)+'px';
+      d.innerHTML = fold ? '<span class="cp-o" title="開く">💬'+th.items.length+'</span>'
+        : '<div class="cp-h"><b style="color:'+presColor(x.em)+'">'+esc(x.nm || x.em)+'</b>'+(th.items.length > 1 ? '<span class="muted"> ほか '+(th.items.length-1)+'</span>' : '')+'<button class="cp-f" title="たたむ（自分の 画面だけ）">▾</button></div><div class="cp-t">'+esc(x.t)+'</div>';
+      wrap.appendChild(d); });
+  });
+}
+function cmtPinClick(ev){
+  const d = ev.target.closest('.b6-cpin'); if(!d) return false;
+  ev.stopPropagation(); ev.preventDefault();
+  const key = d.dataset.bk+'#'+d.dataset.tk, F = cmtFold();
+  if(ev.target.closest('.cp-f') || ev.target.closest('.cp-o')){ if(F.has(key)) F.delete(key); else F.add(key); try{ localStorage.setItem(cmtFoldKey(), JSON.stringify(Array.from(F))); }catch(e){} cmtPinPaint(); return true; }
+  openCmt(d.dataset.bk, d.dataset.tk); return true;
+}
+/* 切り取り → 貼り付け: コメントも 移す (pairs = [{src:{bk,tk}, cmt:{bk,tk}}]) */
+async function cmtMoveCut(pairs){
+  let n = 0;
+  for(const p of pairs){
+    const s = p.src, t = p.cmt; if(!s || !t || (s.bk===t.bk && s.tk===t.tk)) continue;
+    const th = cmtTh(s.bk, s.tk); if(!th) continue;
+    try{
+      let moved = null;
+      await cmtMutate(s.bk, d => { const x = d.th[s.tk]; if(!x) return false; moved = JSON.parse(JSON.stringify(x)); delete d.th[s.tk]; });
+      if(moved) await cmtMutate(t.bk, d => { const y = d.th[t.tk]; if(y){ y.items = y.items.concat(moved.items).sort((a, b) => a.at < b.at ? -1 : 1); y.pin = y.pin || moved.pin; } else d.th[t.tk] = moved; });
+      n++;
+    }catch(e){ console.warn('コメントを 移す', e); }
+  }
+  if(n) toast('💬 コメント '+n+' 件も 一緒に 移しました', 'info');
+}
+/* 💬 コメント 一覧 (解決して いない もの) */
+function openCmtList(){
+  if(S._cmtListWin) S._cmtListWin.close();
+  const m = modal('💬 コメント 一覧（解決して いない もの）', '<div class="cm-ll"></div>', [{label:'閉じる', pri:true, fn:c => { c(); S._cmtListWin = null; }}], true);
+  const box = m.el.querySelector('.cm-ll');
+  const W = S._cmtListWin = {close:() => { m.el.remove(); S._cmtListWin = null; }};
+  m.el.querySelector('.x').addEventListener('click', () => { S._cmtListWin = null; });
+  W.draw = () => {
+    const rows = [];
+    (S.cmt || new Map()).forEach((o, bk) => { const b = S.bk.get(bk); if(!b || !o.doc || !o.doc.th) return;
+      Object.keys(o.doc.th).forEach(tk => { const th = o.doc.th[tk]; if(th.res || !th.items || !th.items.length) return; rows.push({b:b, bk:bk, tk:tk, th:th, last:th.items[th.items.length-1]}); }); });
+    rows.sort((x, y) => x.last.at < y.last.at ? 1 : -1);
+    box.innerHTML = !rows.length ? '<div class="muted" style="padding:12px">解決して いない コメントは ありません</div>'
+      : '<table class="b6-tbl cm-lt"><thead><tr><th>ブッキング</th><th>列</th><th>最後の コメント</th><th>人</th><th>日時</th><th>件</th></tr></thead><tbody>'
+      + rows.map(x => '<tr data-bk="'+esc(x.bk)+'" data-tk="'+esc(x.tk)+'"'+(x.b.deleted ? ' class="muted" title="削除済みの ブッキング"' : '')+'><td>'+(cmtUnread(x.bk, x.tk, x.th) ? '<span class="cm-dot"></span>' : '')+esc(bkLabel(x.b))+'</td><td>'+esc(COL_LABEL[cmtCol(x.tk)] || cmtCol(x.tk))+'</td><td class="cm-lt-t">'+esc(x.last.t.length > 80 ? x.last.t.slice(0, 80)+'…' : x.last.t)+'</td><td>'+esc(x.last.nm || x.last.em)+'</td><td>'+esc(cmtFmtAt(x.last.at))+'</td><td>'+x.th.items.length+'</td></tr>').join('')+'</tbody></table>';
+  };
+  box.addEventListener('click', ev => { const tr = ev.target.closest('tr[data-bk]'); if(!tr) return; W.close(); cmtGo(tr.dataset.bk, tr.dataset.tk, true); });
+  W.draw();
+}
+function initCmt(){
+  const wrap = $('#b6-board');
+  wrap.addEventListener('click', ev => {
+    if(cmtPinClick(ev)) return;
+    const t = ev.target.closest('.cmt-tri'); if(!t) return;
+    ev.stopPropagation(); ev.preventDefault(); cmtPreview(t.closest('td'), false);
+    const tr = t.closest('tr'); if(tr) openCmt(tr.dataset.k, t.dataset.cmt);
+  }, true);
+  wrap.addEventListener('mouseover', ev => { const td = ev.target.closest('td'); if(td && td.querySelector(':scope > .cmt-tri') && !ev.target.closest('.b6-cpin')){ if(S._cmtPvTd!==td){ S._cmtPvTd = td; cmtPreview(td, true); } } else if(S._cmtPvTd){ S._cmtPvTd = null; cmtPreview(null, false); } });
+  wrap.addEventListener('mouseleave', () => { S._cmtPvTd = null; cmtPreview(null, false); });
+  wrap.addEventListener('scroll', () => { if(S._cmtPvTd){ S._cmtPvTd = null; cmtPreview(null, false); } }, {passive:true});
+  addEventListener('resize', () => { clearTimeout(S._cpinRz); S._cpinRz = setTimeout(cmtPinPaint, 150); });
+  cmtPoll(true);
+  setInterval(() => cmtPoll(false), 5e3);
+}
 
 /* ══════════ メッセージ (ユーザー 2026-12-03) ══════════
    今 B-06 を開いている人 (右上の丸) にだけ送れる。1 人・何人か・全員。ブッキングを付けると 押して そのブッキングへ。画像は 貼り付け (Ctrl+V)。
@@ -6676,6 +6979,7 @@ function makeMemMemo(){
     async putImg(p, blob){ I.set(p, URL.createObjectURL(blob)); },
     async imgUrl(p){ if(!I.has(p)) throw new Error('画像なし'); return I.get(p); },
     async list(folder){ return Array.from(T.keys()).filter(k=>k.startsWith(folder+'/')).map(k=>k.slice(folder.length+1)); },
+    async listMod(folder){ return Array.from(T.keys()).filter(k=>k.startsWith(folder+'/')).map(k=>({name:k.slice(folder.length+1), mod:T.get(k).etag})); },
   };
 }
 function memoStore(){ return S.memo || (S.memo = CFG.DEMO ? makeMemMemo() : SpMemo); }
@@ -12786,9 +13090,9 @@ function initUI(){
       cellDelete(S.cellMulti && S.cellMulti.length > 1 ? S.cellMulti.slice() : [tdKey(td)]); return; }
     /* 状態のセル (ドレ配車・P/O申込 …): Space で ✔ → - → 空 */
     if(ev.key===' ' && td.classList.contains('stcell')){ ev.preventDefault(); toggleStatus(td); return; }
-    if(ev.key==='F2' && ev.shiftKey){ ev.preventDefault();   /* Excel のコメントと同じ: セルのメモ */
-      const tr = td.closest('tr'), b = S.bk.get(tr.dataset.k), a = td.dataset.lv==='A' && b ? b.rows.find(x => x.id===td.dataset.aid) : null;
-      if(b && MEMO_COLS.has(td.dataset.f)) openCellMemo(b, a, td.dataset.f); return; }
+    if(ev.key==='F2' && ev.shiftKey){ ev.preventDefault();   /* Excel の コメントと 同じ: 💬 コメント (v3.67 — 📝 メモは 右クリック の「📝 MEMO」) */
+      const tr = td.closest('tr'), b = S.bk.get(tr.dataset.k);
+      if(b && td.dataset.f && td.dataset.f!=='approval') openCmt(b.bookkey, cmtTk(td.dataset.lv, td.dataset.aid, td.dataset.f)); return; }
     if(ev.key==='Enter' && (ev.ctrlKey || ev.metaKey) && td.dataset.f==='qty_raw'){ ev.preventDefault();   /* スロットで直す画面 */
       const b = S.bk.get(td.closest('tr').dataset.k), a = b && b.rows.find(x => x.id===td.dataset.aid);
       if(b && a && !b.deleted && !a.deleted) openQty(b, a); return; }
@@ -12824,6 +13128,7 @@ function initUI(){
     undoStep(k==='y' || ev.shiftKey).finally(() => { S._undoRun = false; });
   });
   initBoardZoom();
+  initCmt();
   initUiFont();
   $('#b6-resort').addEventListener('click', () => resortNow());
   /* 地域の順番: 表の見出しの ▲▼ */
