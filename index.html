@@ -302,6 +302,14 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 .b6-pres .pv{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;margin-left:-3px;border:2px solid var(--surface);box-shadow:0 0 0 1.5px var(--pc);background:var(--pc);overflow:hidden;cursor:default}
 .b6-pres .pv:first-child{margin-left:0}
 .b6-pres .pv.to{cursor:pointer}.b6-pres .pv.to:hover{transform:scale(1.12)}
+/* ほかの 人の 選択 (v3.65 Cowork 2026-12-15 — Google シートの ように): ブッキングの 外側に その人の 色の 実線 2px + No. の 上に 名札。
+   表の 上に 重ねる 箱 (クリックは 下へ 通す) — 自分の 選択 (青)・COMPASS 入力直後 (赤)・ほかの人の 変更 (紫) の 枠とは 別の 層 */
+#b6-board{position:relative}
+#b6-board > .b6-psel{zoom:1;position:absolute;z-index:1;pointer-events:none;box-sizing:border-box;border:2px solid var(--psc);border-radius:2px}
+#b6-board > .b6-psel .pt{position:absolute;left:-2px;top:-2px;display:flex;gap:2px;max-width:none;white-space:nowrap}
+#b6-board > .b6-psel .pt span{background:var(--pc);color:#fff;font:700 10px/15px "Segoe UI","Meiryo UI",sans-serif;padding:0 5px;border-radius:0 0 4px 0;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+#b6-board > .b6-psel .pt span + span{border-radius:0 0 4px 4px}
+.b6-pres .pv.sel{box-shadow:0 0 0 2px var(--pc),0 0 0 4px var(--surface)}
 /* メッセージ (ユーザー 2026-12-03)。--mc = 自分で選ぶ色 (人ごと) */
 :root{--mc:#339af0}
 .b6-msgb{position:relative;margin-right:8px;background:none;border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:15px;line-height:1;padding:4px 8px;cursor:pointer}
@@ -1433,7 +1441,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.64', date:'2026-12-15', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.65', date:'2026-12-15', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2485,7 +2493,7 @@ function renderBoard(){
     h += t.nShow ? boardTable(t.r.code, t.sub, F) : '<div class="muted" style="padding:4px 12px 8px;font-size:12px">この表のブッキングは すべて非表示です</div>';
   });
   const wrap = $('#b6-board'), st = wrap.scrollTop, sl = wrap.scrollLeft;
-  wrap.innerHTML = h; partFmtPaint(wrap); syncColW(wrap); cpNewSched(); wrap.scrollTop = st; wrap.scrollLeft = sl;
+  wrap.innerHTML = h; partFmtPaint(wrap); syncColW(wrap); cpNewSched(); wrap.scrollTop = st; wrap.scrollLeft = sl; presSelPaint();
   S.renderPending = false;
   allocLinkPlace();
 }
@@ -3448,6 +3456,7 @@ function selectBooking(k){
   $$('#b6-board tr.bsel').forEach(tr => tr.classList.remove('bsel'));
   if(S.selBk) $$('#b6-board tr[data-k="'+CSS.escape(S.selBk)+'"]').forEach(tr => tr.classList.add('bsel'));
   renderMap();
+  presSelSync();
 }
 /* 選べる列の 名前を 人ごとに変える (この PC のブラウザ・ログインした人ごと — ユーザー 2026-12-03)。画面の表示だけ (データは変わらない) */
 let COL_LABEL_ORIG = null;
@@ -3573,6 +3582,7 @@ function openColPick(){
       + '<td class="c">'+(sp ? spanSeg(k) : '<span class="muted">—</span>')+'</td>'
       + '<td>'+(sp ? inSeg(k) : '<span class="muted">—</span>')+'</td></tr>'; };
   const h = '<div class="muted" style="font-size:12px;margin-bottom:6px">自分の画面だけに 反映されます</div>'
+    + '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;margin-bottom:8px" title="ほかの 人が No. で 選んだ ブッキングに その人の 色の 枠と 名前を 出す（自分の 画面だけ）"><input type="checkbox" id="cpk-psel"'+(presSelOn() ? ' checked' : '')+'>他の人の 選択を 表示</label>'
     + '<table class="cpk-t"><thead><tr><th class="c">表示</th><th>列の名前</th><th class="c">まとめ方</th><th>入力</th></tr></thead><tbody>'+optKs.map(row).join('')+'</tbody></table>'
     + '<details class="cpk-fx"><summary>COMPASS 列（いつも表示）</summary><div class="l">'
     + fixKs.map(k => '<span>'+esc(COL_LABEL[k])+(k==='customs' ? ' <span title="1 ブッキング 1 業者 — 結合・入力方式 固定">（結合 固定）</span>' : '')+'</span>').join('')+'</div></details>';
@@ -3582,6 +3592,7 @@ function openColPick(){
     {label:'既定に戻す', fn:c => { try{ localStorage.removeItem(colSpanKey()); localStorage.removeItem(colInKey()); }catch(e){} c(); renderBoard(); toast('まとめ方・入力を 既定に 戻しました', 'info'); }},
     {label:'閉じる', pri:true, fn:c => c()}]);
   const box = m.el.querySelector('.b6-modal'); if(box) box.style.width = 'auto';
+  const ps = m.el.querySelector('#cpk-psel'); if(ps) ps.addEventListener('change', () => { try{ if(ps.checked) localStorage.removeItem(pSelKey()); else localStorage.setItem(pSelKey(), '1'); }catch(e){} presSelPaint(); });
   const saveObj = (key, o) => { try{ if(Object.keys(o).length) localStorage.setItem(key, JSON.stringify(o)); else localStorage.removeItem(key); }catch(e){} };
   m.el.addEventListener('click', ev => {
     const ed = ev.target.closest('.cpk-ed'); if(ed){ openColListEdit(ed.dataset.k); return; }
@@ -5693,10 +5704,14 @@ function presRender(list){
   const me = userEmail().toLowerCase();
   list = list.slice().sort((a, b) => (a.email===me ? -1 : b.email===me ? 1 : 0) || a.name.localeCompare(b.name));
   const MAX = 6, shown = list.slice(0, MAX);
-  el.title = '今 開いている人 '+list.length+' 人\n'+list.map(u => u.name+(u.email===me ? '（自分）' : '')).join('\n');
-  if(!el._msg){ el._msg = true; el.addEventListener('click', ev => { const v = ev.target.closest('.pv[data-em]'); if(v) msgCompose(v.dataset.em); else if(ev.target.closest('.pv.more')) msgCompose(''); }); }
-  el.innerHTML = shown.map(u => '<span class="pv'+(u.email===me ? '' : ' to')+'"'+(u.email===me ? '' : ' data-em="'+esc(u.email)+'"')+' style="--pc:'+presColor(u.email || u.name)+'" title="'+esc(u.name)+(u.email===me ? '（自分）' : ' — クリックで メッセージ')+'">'
-      + (S.presPh && S.presPh.get(u.id) ? '<img src="'+S.presPh.get(u.id)+'" alt="">' : esc(presInit(u.name)))+'</span>').join('')
+  const sel = u => u.email!==me && presSelOf(u.email);   /* ほかの 人が 選んでいる ブッキング (v3.65) */
+  el.title = '今 開いている人 '+list.length+' 人\n'+list.map(u => u.name+(u.email===me ? '（自分）' : '')+(sel(u) ? ' — '+sel(u).lbl+' を 選択中' : '')).join('\n');
+  if(!el._msg){ el._msg = true; el.addEventListener('click', ev => { const v = ev.target.closest('.pv[data-em]');
+    if(v && v.dataset.sk){ presSelGo(v.dataset.sk, v.dataset.em); return; }   /* 選択中の 人 → その ブッキングへ */
+    if(v) msgCompose(v.dataset.em); else if(ev.target.closest('.pv.more')) msgCompose(''); }); }
+  el.innerHTML = shown.map(u => { const x = sel(u);
+    return '<span class="pv'+(u.email===me ? '' : ' to')+(x ? ' sel' : '')+'"'+(u.email===me ? '' : ' data-em="'+esc(u.email)+'"')+(x ? ' data-sk="'+esc(x.k)+'"' : '')+' style="--pc:'+presColor(u.email || u.name)+'" title="'+esc(u.name)+(u.email===me ? '（自分）' : x ? 'さん: '+esc(x.lbl)+' を 選択中 — クリックで その ブッキングへ（メッセージは ✉ から）' : ' — クリックで メッセージ')+'">'
+      + (S.presPh && S.presPh.get(u.id) ? '<img src="'+S.presPh.get(u.id)+'" alt="">' : esc(presInit(u.name)))+'</span>'; }).join('')
     + (list.length > MAX ? '<span class="pv more">+'+(list.length - MAX)+'</span>' : '');
 }
 async function presPhoto(u){
@@ -5709,6 +5724,7 @@ async function presBeat(){
   if(S.lender) return;   /* 別ウィンドウに 移った 元の タブ — 何もしない */
   const me = userEmail(); if(!me) return;
   try{ await SpMemo.put('presence/'+me.toLowerCase().replace(/[^a-z0-9._-]/g, '_')+'.json', {email:me, name:myName(), at:new Date().toISOString(), sys:APP.sys}); }catch(e){}
+  presSelSync();   /* 5 分 さわらない → 選択の 知らせを 消す */
 }
 async function presRead(){
   if(S.lender) return;   /* 別ウィンドウに 移った 元の タブ — 何もしない */
@@ -5716,25 +5732,85 @@ async function presRead(){
   try{
     const r = await SpMemo._f(GRAPH+'drives/'+LEENAI.SP.DRIVE_ID+'/root:/'+spPath('presence')+':/children?$select=name,lastModifiedDateTime,lastModifiedBy&$top=200');
     if(!r.ok) return;
-    const now = Date.now(), seen = new Map();
+    const now = Date.now(), seen = new Map(), sels = [], meS = presSan(userEmail());
     ((await r.json()).value || []).forEach(f => {
+      const m = /^sel~([^~]+)~([^~]+)\.json$/.exec(f.name);
+      if(m){ if(m[1]===meS){ if(f.name!==S.pSelMine) SpMemo.del('presence/'+f.name).catch(() => {}); return; }   /* 自分の 古い 選択 (消し損ね) */
+        const u = (f.lastModifiedBy && f.lastModifiedBy.user) || {};
+        sels.push({san:m[1], k:m[2], at:Date.parse(f.lastModifiedDateTime), email:str(u.email).toLowerCase(), name:str(u.displayName)}); return; }
       if(now - Date.parse(f.lastModifiedDateTime) > PRES_LIVE) return;
       const u = (f.lastModifiedBy && f.lastModifiedBy.user) || {}, email = str(u.email).toLowerCase() || f.name.replace(/\.json$/, '');
       if(!seen.has(email)) seen.set(email, {id:str(u.id), email:email, name:str(u.displayName) || email});
     });
     const me = userEmail().toLowerCase(); if(me && !seen.has(me)) seen.set(me, {id:'', email:me, name:myName() || me});
     const list = Array.from(seen.values());
+    /* 選択: B-06 を 開いている (presence が 新しい) 人だけ。1 人 1 つ (新しい方) */
+    const live = new Map(list.map(u => [presSan(u.email), u])), P = new Map();
+    sels.forEach(x => { const u = live.get(x.san); if(!u || u.email===userEmail().toLowerCase()) return; const o = P.get(u.email); if(!o || x.at > o.at) P.set(u.email, {k:x.k, at:x.at, email:u.email, name:u.name || x.name}); });
+    S.pSel = P;
     S.presList = list;
-    presRender(list);
+    presRender(list); presSelPaint();
     await Promise.all(list.map(presPhoto)); presRender(list);
   }catch(e){}
 }
 function presStart(){
   if(CFG.DEMO){ S.presList = [{email:userEmail(), name:'デモユーザー'}, {email:'a@example.invalid', name:'Taro Sample'}, {email:'b@example.invalid', name:'Hanako Test'}]; presRender(S.presList); return; }
   presBeat().then(presRead);
-  setInterval(presBeat, 60e3); setInterval(presRead, 30e3);
+  /* 一覧を 見る 間隔: 30 秒 → 5 秒 (v3.65 ほかの人の 選択を 5 秒 以内に 出す — 1 回の 読み取り。画面を 見ていない 時は 読まない) */
+  setInterval(presBeat, 60e3); setInterval(presRead, 5e3);
+  ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { S.pSelAct = Date.now(); if(S.pSelIdle){ S.pSelIdle = false; presSelSync(); } }, true));
+  addEventListener('pagehide', () => { if(S.pSelMine){ SpMemo.del('presence/'+S.pSelMine).catch(() => {}); } });
   document.addEventListener('visibilitychange', () => { if(!document.hidden){ presBeat(); presRead(); } });
 }
+/* ══════════ ほかの 人の 選択 (v3.65 Cowork 2026-12-15 — Google シートの ように) ══════════
+   No. を 押して ブッキングを 選ぶと presence/sel~<自分>~<bookkey>.json を 置く (選び直す = 新しいのを 置いて 古いのを 消す・
+   解除 = 消す・B-06 を 閉じる = 消す・5 分 さわらない = 消す)。中身は 読まない — 一覧 (presRead・5 秒) の 名前から。
+   ほかの 人の 画面: そのブッキングの 外側に その人の 色 (右上の 丸と 同じ) の 実線 + No. の 上に 名札。同じ ブッキングに 何人か = 名札を 並べ、枠は 1 人目の 色。
+   非表示 (🙈)・絞り込みで 見えない ブッキングは 名札なし (右上の 丸の 説明だけ)。☰ 列 で「他の人の 選択を 表示」 を 切れる (自分の 画面だけ) */
+const PSEL_IDLE = 5*60e3;
+const presSan = e => str(e).toLowerCase().replace(/[^a-z0-9._-]/g, '_');
+const pSelKey = () => 'b6.psel.off.'+str(userEmail()).toLowerCase();
+const presSelOn = () => { try{ return !localStorage.getItem(pSelKey()); }catch(e){ return true; } };
+function presSelOf(email){ const x = S.pSel && S.pSel.get(email); if(!x) return null; const b = S.bk && S.bk.get(x.k); if(!b || b.deleted) return null; return {k:x.k, lbl:bkLabel(b), name:x.name}; }
+/* 自分の 選択を 知らせる (変わった 時だけ 書く) */
+async function presSelSync(){
+  if(CFG.DEMO || S.lender) return; const me = userEmail(); if(!me) return;
+  const idle = Date.now() - (S.pSelAct || Date.now()) > PSEL_IDLE; if(idle) S.pSelIdle = true;
+  const k = !idle && S.selBk && /^[A-Za-z0-9-]+$/.test(S.selBk) ? S.selBk : '';
+  const want = k ? 'sel~'+presSan(me)+'~'+k+'.json' : '';
+  if(want===(S.pSelMine || '')) return;
+  const old = S.pSelMine; S.pSelMine = want || null;
+  try{ if(want) await SpMemo.put('presence/'+want, {email:me, k:k, at:new Date().toISOString()}); }catch(e){}
+  if(old) SpMemo.del('presence/'+old).catch(() => {});
+}
+/* ほかの 人の 選択を 表に 描く (描き直しの 後・5 秒ごと・大きさが 変わった 時) */
+function presSelPaint(){
+  const wrap = document.getElementById('b6-board'); if(!wrap) return;
+  $$('.b6-psel', wrap).forEach(x => x.remove());
+  if(!presSelOn() || !S.pSel || !S.pSel.size) return;
+  const G = new Map();
+  S.pSel.forEach(x => { const b = S.bk && S.bk.get(x.k); if(!b || b.deleted || isHidBk(b)) return; (G.get(x.k) || G.set(x.k, []).get(x.k)).push(x); });
+  const wr = wrap.getBoundingClientRect();
+  G.forEach((ps, k) => {
+    const trs = $$('tr[data-k="'+CSS.escape(k)+'"]', wrap); if(!trs.length) return;
+    const rs = trs.map(tr => tr.getBoundingClientRect()).filter(r => r.width);
+    if(!rs.length) return;
+    const T = Math.min.apply(null, rs.map(r => r.top)), B = Math.max.apply(null, rs.map(r => r.bottom)), L = Math.min.apply(null, rs.map(r => r.left)), R = Math.max.apply(null, rs.map(r => r.right));
+    const d = document.createElement('div'); d.className = 'b6-psel'; d.dataset.k = k;
+    d.style.cssText = '--psc:'+presColor(ps[0].email)+';left:'+(L - wr.left - wrap.clientLeft + wrap.scrollLeft)+'px;top:'+(T - wr.top - wrap.clientTop + wrap.scrollTop)+'px;width:'+(R - L)+'px;height:'+(B - T)+'px';
+    d.innerHTML = '<div class="pt">'+ps.map(p => '<span style="--pc:'+presColor(p.email)+'">'+esc(p.name || p.email)+'</span>').join('')+'</div>';
+    wrap.appendChild(d);
+  });
+}
+/* 右上の 丸を 押した: その人の 選んでいる ブッキングへ */
+function presSelGo(k, email){
+  const tr = document.querySelector('#b6-board tr[data-k="'+CSS.escape(k)+'"]'), b = S.bk.get(k);
+  if(!tr){ toast('「'+(b ? bkLabel(b) : k)+'」は 今の 表示に ありません（絞り込み・非表示・港）', 'warn'); return; }
+  tr.scrollIntoView({block:'center', inline:'nearest'});
+  presSelPaint();
+}
+addEventListener('resize', () => { clearTimeout(S._pselRz); S._pselRz = setTimeout(presSelPaint, 150); });
+
 /* ══════════ メッセージ (ユーザー 2026-12-03) ══════════
    今 B-06 を開いている人 (右上の丸) にだけ送れる。1 人・何人か・全員。ブッキングを付けると 押して そのブッキングへ。画像は 貼り付け (Ctrl+V)。
    SharePoint B-06_MEMO/msg/<受け取る人>/ に置く:
@@ -12947,7 +13023,7 @@ function setBoardZoom(z, quiet){
   const bt = $('#b6-zoom');
   if(bt){ bt.hidden = z===1; bt.textContent = '🔍 '+Math.round(z*100)+'%'; }
   if(!quiet) IDB.set('boardZoom', z);
-  allocLinkPlace();
+  allocLinkPlace(); presSelPaint();
 }
 /* ══════════ 書体・文字サイズ (v3.53 Cowork 2026-12-14) — 自分だけ・B-06 の すべての 画面
    保存: SharePoint B-06_MEMO/users/<メール>.json (ほかの PC でも 同じ)・すぐ 効くように localStorage (メールの キー) にも。
@@ -12984,6 +13060,7 @@ function uifApply(){
   if(m) m.disabled = pt <= UIF_MIN; if(p) p.disabled = pt >= UIF_MAX;
   if(r) r.disabled = pt===UIF_PT0 && !(F && F.k);
   if(typeof fitBoard==='function') setTimeout(fitBoard, 0);
+  if(typeof presSelPaint==='function') setTimeout(presSelPaint, 0);
   if(typeof allocLinkPlace==='function') try{ allocLinkPlace(); }catch(e){}
 }
 let uifT = null;
