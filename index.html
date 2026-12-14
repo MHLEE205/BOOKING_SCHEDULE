@@ -1379,7 +1379,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.59', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.60', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -4797,7 +4797,8 @@ function cpObjOf(td){
 function cellClipCopy(keys){
   const tds = (keys || []).map(cpTdOf).filter(Boolean); if(!tds.length) return;
   const its = tds.map(td => { const P = cpPos(td), O = cpObjOf(td); if(!P || !O || P.r < 0 || P.c < 0) return null;
-    const f = fmtOf(O.o)[O.k]; return {r:P.r, c:P.c, f:O.k, v:O.o[O.k]==null ? '' : O.o[O.k], fmt:f ? JSON.parse(JSON.stringify(f)) : null}; }).filter(Boolean);
+    const f = fmtOf(O.o)[O.k]; return {r:P.r, c:P.c, f:O.k, v:O.o[O.k]==null ? '' : O.o[O.k], fmt:f ? JSON.parse(JSON.stringify(f)) : null,
+      cpk:O.k==='packer' && O.a && S.hasCpk ? str(O.a.cpacker) : undefined}; }).filter(Boolean);   /* v3.60: Packer は COMPASS 購買元 の つながりも 一緒に (貼る 先へ) */
   if(!its.length) return;
   const r0 = Math.min.apply(null, its.map(x => x.r)), c0 = Math.min.apply(null, its.map(x => x.c));
   its.forEach(x => { x.dr = x.r - r0; x.dc = x.c - c0; });
@@ -4832,6 +4833,8 @@ async function cellClipPaste(td, cut){
       else G.patch[f] = DATE_KEYS.includes(f) && O.a==null ? (v || null) : v;
       if(f==='bkgno' || f==='invoiceno') risky = true;
     }
+    /* v3.60: Packer を 貼る (切り取り = 移す・コピー) → COMPASS 購買元 の つながりも 元の セルと 同じに (確認なし。COMPASS には 送らない — 違えば COMPASS差) */
+    if(f==='packer' && O.a && x.cpk!==undefined && S.hasCpk && str(O.a.cpacker)!==x.cpk) G.patch.cpacker = x.cpk;
     if(S.hasFmt){ const cur = JSON.stringify(G.all[f] || null), nw = JSON.stringify(x.fmt || null);
       if(cur!==nw){ if(x.fmt) G.all[f] = x.fmt; else delete G.all[f]; G.fch = true; } }
     G.ks.push(f);
@@ -4897,7 +4900,7 @@ function bkgnoClearOk(list, cpAsked){
   return true;
 }
 /* keys の セルを 空に (withFmt = 書式も 消す — 切り取りの 元)。戻り値: 消した セルの 数・やめたら -1 */
-async function cellClearKeys(keys, withFmt){
+async function cellClearKeys(keys, withFmt, move){   /* move = 切り取り → 貼り付け の 元を 消す (v3.60: Packer の つながりの 確認は しない — 貼った 先に 移したので) */
   const groups = new Map(); let skip = 0;
   for(const k of keys){
     const td = cpTdOf(k), O = td && cpObjOf(td);
@@ -4918,7 +4921,7 @@ async function cellClearKeys(keys, withFmt){
   const cpB = Array.from(new Set(todo.filter(G => cpIsLive(G.b) && (G.ch || []).some(k => k in CP_COL_MARK)).map(G => G.b)));
   if(cpB.length && !confirm('COMPASS 済のブッキングです。消しますか？\n\n'+cpB.slice(0, 8).map(b => '・'+bkLabel(b)).join('\n')+(cpB.length > 8 ? '\n… ほか '+(cpB.length-8)+' 件' : '')+'\n\n（COMPASS には 送りません — 違えば COMPASS差 に なります）')) return -1;
   /* Packer を 消すと COMPASS 購買元 の つながりも 外れる */
-  if(todo.some(G => G.a && 'cpacker' in G.patch) && !confirm('Packer を消すと COMPASS 購買元の つながりも 外れます。消しますか？')) return -1;
+  if(!move && todo.some(G => G.a && 'cpacker' in G.patch) && !confirm('Packer を消すと COMPASS 購買元の つながりも 外れます。消しますか？')) return -1;
   const bk = todo.filter(G => !G.a && 'bkgno' in G.patch).map(G => G.b);
   if(bk.length && !bkgnoClearOk(bk, cpB.length > 0)) return -1;
   let n = 0;
@@ -4941,7 +4944,7 @@ async function cutPaste(td){
     if(!r){ cutCancel(); return; }
     const src = C.keys.filter(k => !r.tg.some(t => sameKey(t, k)));   /* 貼った 先と 重なる セルは 消さない */
     if(!src.length && !r.n){ cutCancel(); return; }   /* 同じ 所に 貼った — 何もしない */
-    const m = src.length ? await cellClearKeys(src, true) : 0;
+    const m = src.length ? await cellClearKeys(src, true, true) : 0;
     S.cellCut = null; S.cellClip = null; cutPaint();
     toast((r.n || C.keys.length)+' セルを 移しました'+(m < 0 ? '（元の Booking no. は 残しました）' : '')+(r.skip ? '（'+r.skip+' セルは 貼れない所）' : '')+' — 戻すのは Ctrl+Z', 'ok');
   });
