@@ -1379,7 +1379,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.53', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.54', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -4533,7 +4533,7 @@ function openListPick(td, cfg){
   S.cellSel = cellKeyOf(td);
   const pop = document.createElement('div'); pop.className = 'cpick';
   pop.innerHTML = '<input class="cq" autocomplete="off" placeholder="検索・候補にない文字は打って Enter"><div class="cl"></div>'
-    + '<div class="ft">↑↓ で選ぶ・Enter で決定・Esc でやめる</div>';
+    + '<div class="ft">↑↓ で選ぶ・Enter で決定・Esc でやめる・Delete で 空に</div>';
   document.body.appendChild(pop);
   const q = pop.querySelector('.cq'), cl = pop.querySelector('.cl');
   const nk = s => str(s).normalize('NFKC').toLowerCase().replace(/\s+/g, '');
@@ -4585,6 +4585,8 @@ function openListPick(td, cfg){
     else if(ev.key==='Enter'){ ev.preventDefault(); choose(items[act], 'right'); }
     else if(ev.key==='Tab'){ ev.preventDefault(); choose(items[act], ev.shiftKey ? 'left' : 'right'); }
     else if(ev.key==='Escape'){ ev.preventDefault(); cancel(); }
+    /* v3.54: 一覧の セル (承認・通関依頼・リストの 状態) は 押すと すぐ 一覧なので、検索が 空の 時の Delete = その セルを 空に (ほかの セルと 同じ) */
+    else if(ev.key==='Delete' && !q.value && !ev.ctrlKey && !ev.altKey && !ev.shiftKey && !ev.metaKey){ ev.preventDefault(); const kk = tdKey(td); cancel(); if(kk) cellDelete([kk]); }
   });
   if(cfg.opt && cfg.opt.text) q.value = cfg.opt.text;
   draw();
@@ -4861,18 +4863,33 @@ function cellCut(keys){
   cutPaint();
   toast(keys.length+' セルを 切り取りました — 貼り付け先を 選んで Ctrl+V（Esc で やめる）', 'info');
 }
-/* 空の 値 (列ごと)。null = 消せない 列 */
-function cellEmptyPatch(O){
-  const k = O.k, o = O.o;
+/* 空の 値 (列ごと)。null = 消せない 列。cur = 同じ 行で 先に 作った 分 (OPEN と Cut を 一緒に 消す 時の cy_note)
+   v3.54 (Cowork 2026-12-14): すべての 列で 消える ように — 日付は 値が 空でも メモ (OPEN:/Cut: の 行・etd_note・eta_note) が 出ていれば それも 消す、
+   Cut は AM (「Cut: AM」の 行) も 外す。Packer は COMPASS 購買元 (cpacker) の つながりも 外す。港 = 地域を 決める 列なので 消さない */
+const CY_NOTE_RE = {cyopen:/^\s*OPEN\s*[:：]/i, cycut:/^\s*Cut\s*[:：]/i};
+function cellEmptyPatch(O, cur){
+  const k = O.k, o = O.o; cur = cur || {};
+  if(k==='port') return null;
   if(k==='approval'){ return (o.approval || 'NONE')==='NONE' && !str(o.approval_raw) ? {} : {approval:'NONE', approval_raw:''}; }
+  if(DATE_KEYS.includes(k)){
+    const p = {};
+    if(!blank(o[k])) p[k] = O.a ? '' : null;
+    if(!O.a){ const nk = noteKey(k);
+      if(nk==='cy_note'){ const src = 'cy_note' in cur ? cur.cy_note : str(o.cy_note);
+        const nv = str(src).split('\n').filter(l => l.trim() && !CY_NOTE_RE[k].test(l)).join('\n');
+        if(nv!==str(src)) p.cy_note = nv; }
+      else if(!blank(o[nk])) p[nk] = ''; }
+    return p;
+  }
+  if(k==='packer' && O.a){ const p = {}; if(!blank(o.packer)) p.packer = ''; if(S.hasCpk && !blank(o.cpacker)) p.cpacker = ''; return p; }
+  if(k==='qty_raw' && O.a){ if(blank(o.qty_raw) && !(o.slots || []).length) return {}; const p = applyParse(O.a, '', O.b); delete p._r; return p; }
   if(blank(o[k])) return {};
-  if(k==='qty_raw' && O.a){ const p = applyParse(O.a, '', O.b); delete p._r; return p; }
-  return {[k]: DATE_KEYS.includes(k) && !O.a ? null : ''};
+  return {[k]:''};
 }
 /* Booking no. を 消す前の 確認 (ほかの人が 作った・COMPASS 済)。false = やめる */
-function bkgnoClearOk(list){
+function bkgnoClearOk(list, cpAsked){
   for(const b of list){
-    if(b.compass_status==='SENT' && !confirm('COMPASS 済のブッキングです。Booking no. を消しますか？\n\n「'+firstLine(b.bkgno)+'」（COMPASS には 送りません — COMPASS差 に なります）')) return false;
+    if(!cpAsked && b.compass_status==='SENT' && !confirm('COMPASS 済のブッキングです。Booking no. を消しますか？\n\n「'+firstLine(b.bkgno)+'」（COMPASS には 送りません — COMPASS差 に なります）')) return false;
     const cb = str(b.createdby).trim(), me = userEmail();
     if(cb && cb.toLowerCase()!==str(me).toLowerCase()
       && !confirm('⚠ このブッキングは「'+creatorName(cb)+'」さんが作成したものです。\n\nBooking no.「'+firstLine(b.bkgno)+'」を消そうとしています。\n（B-06 のデータは Booking no. を中心に動いています）\n\n本当に消しますか？')) return false;
@@ -4888,14 +4905,22 @@ async function cellClearKeys(keys, withFmt){
     const gk = (O.a ? 'A|'+O.a.id : 'B|'+O.b.id);
     const G = groups.get(gk) || groups.set(gk, {b:O.b, a:O.a, o:O.o, patch:{}, all:JSON.parse(JSON.stringify(fmtOf(O.o))), ks:[], fch:false}).get(gk);
     if(G.ks.includes(O.k)) continue;
-    Object.assign(G.patch, cellEmptyPatch(O));
+    const ep = cellEmptyPatch(O, G.patch);
+    if(ep===null){ skip++; continue; }   /* 港 は 消さない */
+    if(Object.keys(ep).length) (G.ch || (G.ch = [])).push(O.k);
+    Object.assign(G.patch, ep);
     if(withFmt && S.hasFmt && G.all[O.k]){ delete G.all[O.k]; G.fch = true; }
     G.ks.push(O.k);
   }
   const todo = Array.from(groups.values()).filter(G => Object.keys(G.patch).length || G.fch);
-  if(!todo.length) return 0;
+  if(!todo.length){ if(skip && keys.length===1) toast('港 は 地域を 決める 列なので Delete では 消しません', 'info'); return 0; }
+  /* COMPASS 済 の ブッキングで COMPASS と 比べる 列 (C) を 消す → 1 回だけ 確かめる (v3.54) */
+  const cpB = Array.from(new Set(todo.filter(G => G.b.compass_status==='SENT' && (G.ch || []).some(k => k in CP_COL_MARK)).map(G => G.b)));
+  if(cpB.length && !confirm('COMPASS 済のブッキングです。消しますか？\n\n'+cpB.slice(0, 8).map(b => '・'+bkLabel(b)).join('\n')+(cpB.length > 8 ? '\n… ほか '+(cpB.length-8)+' 件' : '')+'\n\n（COMPASS には 送りません — 違えば COMPASS差 に なります）')) return -1;
+  /* Packer を 消すと COMPASS 購買元 の つながりも 外れる */
+  if(todo.some(G => G.a && 'cpacker' in G.patch) && !confirm('Packer を消すと COMPASS 購買元の つながりも 外れます。消しますか？')) return -1;
   const bk = todo.filter(G => !G.a && 'bkgno' in G.patch).map(G => G.b);
-  if(bk.length && !bkgnoClearOk(bk)) return -1;
+  if(bk.length && !bkgnoClearOk(bk, cpB.length > 0)) return -1;
   let n = 0;
   for(const G of todo){
     if(G.fch) G.patch.fmt = Object.keys(G.all).length ? JSON.stringify(G.all) : null;
@@ -12425,7 +12450,8 @@ function initUI(){
     if(lc && !lc.querySelector('input,textarea,select') && !S.editing){ setCellSel(lc); startEdit(lc); return; }
     const td = ev.target.closest('td.ed');
     /* 通関依頼は 1 回押すとすぐ選択リスト */
-    if(td && (td.dataset.f==='customs' || td.dataset.f==='approval') && !td.querySelector('input,textarea,select') && !S.editing){ setCellSel(td); startEdit(td); return; }
+    /* v3.54: 通関依頼は 候補 (一覧) が ある 時だけ すぐ 一覧 — 候補が ない 時は ほかの セルと 同じ (1 回目 = 選択 → Delete で 消せる・もう一度 = 入力) */
+    if(td && (td.dataset.f==='approval' || td.dataset.f==='customs' && (() => { const b0 = S.bk.get(td.closest('tr').dataset.k); return b0 && customsCands(b0).length; })()) && !td.querySelector('input,textarea,select') && !S.editing){ setCellSel(td); startEdit(td); return; }
     /* 文字をドラッグで選んだ時は 入力にしない (一部の書式 — 右クリック) */
     if(td && !td.querySelector('input,textarea,select')){ const sl = getSelection(); if(sl && !sl.isCollapsed && td.contains(sl.anchorNode)){ if(!td.classList.contains('csel')) setCellSel(td); return; } }
     if(td && !td.querySelector('input,textarea,select')){
