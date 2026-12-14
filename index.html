@@ -1080,11 +1080,10 @@ body.b6-crzing,body.b6-crzing *{cursor:col-resize!important;user-select:none!imp
 #b6-board tr.rdragging{opacity:.45}
 .ob[data-bdrag]{cursor:grab}
 /* ブッキング全体に色を塗った時も 上下のブッキングの境目が見えるように (ユーザー 2026-12-01) */
-.b6-t tr.bk-first:not(.bsel):has(td[class*="bg-"]) td, .b6-t tr.bk-last:has(td[class*="bg-"]) + tr.bk-first:not(.bsel) td{border-top:2px solid color-mix(in srgb, var(--text) 26%, transparent)}
-/* 背景色の ある セルの 横線を 約 20% はっきり (v3.66 Cowork 2026-12-15): 背景に 埋もれて 見えにくかった — 線の 色に 文字の 色を 20% 混ぜる
-   (明るい 画面 = 濃く・黒い 画面 = 明るく)。縦線・背景の ない セル は そのまま。ブッキングの 境 (上) は 22% → 26%。
-   選択 (青)・枠線 (v3.40 ::before)・COMPASS / 変更の 枠 は 別の 規則 (こちらより 強い) — 変わらない */
-.b6-t td[class*=" bg-"],.b6-t td.ap-y{border-bottom-color:color-mix(in srgb, var(--border) 80%, var(--text) 20%)}
+.b6-t tr.bk-first:not(.bsel):has(td[class*="bg-"]) td, .b6-t tr.bk-last:has(td[class*="bg-"]) + tr.bk-first:not(.bsel) td{border-top:2px solid color-mix(in srgb, var(--text) 22%, transparent)}
+/* 背景色の ある セルの 縦線を 約 20% はっきり (v3.72 Cowork 2026-12-15 — v3.66 の 横線 は 元に 戻した): 線の 色に 文字の 色を 20% 混ぜる
+   (明るい 画面 = 濃く・黒い 画面 = 明るく)。横線・背景の ない セル は そのまま。選択 (青)・枠線 (v3.40 ::before)・COMPASS / 変更の 枠 は 別の 規則 — 変わらない */
+.b6-t td[class*=" bg-"],.b6-t td.ap-y{border-left-color:color-mix(in srgb, var(--border) 80%, var(--text) 20%);border-right-color:color-mix(in srgb, var(--border) 80%, var(--text) 20%)}
 .ob:hover{color:var(--accent)}
 .st{display:flex;gap:4px;align-items:flex-start;min-width:46px}
 .st .tg{cursor:pointer;min-width:30px;min-height:22px;line-height:22px;text-align:center;border-radius:4px;user-select:none}
@@ -1583,7 +1582,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.71', date:'2026-12-15', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.72', date:'2026-12-15', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
