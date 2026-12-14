@@ -40,7 +40,20 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 @media(max-width:1049px){:root{--b6ui:.8}}
 @media(max-width:899px){:root{--b6ui:.75}}
 @media(max-width:800px){:root{--b6ui:.7}}
-.ln-header,.b6-demo,.b6-tabs,.b6-top,.ln-footer,.ln-splash-card{zoom:var(--b6ui)}
+.ln-header,.b6-demo,.b6-tabs,.b6-top,.ln-footer,.ln-splash-card{zoom:calc(var(--b6ui) * var(--b6fs, 1))}
+/* 書体・文字サイズ (v3.53 Cowork 2026-12-14 — 自分だけ): --b6fs = 文字サイズ ÷ 10pt (既定 10pt = 今の 13px)。
+   CSS の 文字は px 指定が 多いので zoom で 掛ける — 表の 倍率 (--bz)・窓の 幅 (--b6ui)・セルの 書式・メモの A± とは 掛け算 (比は そのまま)。
+   列の 幅 (v3.42) も 同じ 倍率で 大きく なるので 崩れない。印刷 (INTEROFFICE の iframe) は 別の 文書 — 変わらない */
+.b6-memo,#pane-b05>*,#pane-io>*,.b6-modal,.b6-menu>*{zoom:var(--b6fs, 1)}
+html.b6-ffon body,html.b6-ffon table.b6-t,html.b6-ffon .b6-rhd .rhp,html.b6-ffon :is(input,select,textarea,button){font-family:var(--b6ff)!important}
+.b6-fsctl{display:inline-flex;align-items:center;gap:3px;margin-left:6px;white-space:nowrap;font-size:11.5px;position:relative}
+.b6-abar #b6-zoom[hidden] + .b6-fsctl{margin-left:auto}
+.b6-fsctl .fl{color:var(--text3);font-size:10.5px}
+.b6-fsctl select{height:24px;font-size:11.5px;max-width:150px;padding:0 4px}
+.b6-fsctl .b6-btn.sm{padding:0 6px;height:24px;min-width:0}
+.b6-fsctl #b6-fs-v{min-width:34px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.b6-fsctl .hlp{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:var(--accent-btn,#2563eb);color:#fff;font-size:10.5px;font-weight:700;cursor:pointer}
+.b6-fsctl .hlpb{position:absolute;top:28px;left:0;z-index:50;width:290px;white-space:normal;background:var(--surface);color:var(--text);border:1px solid var(--accent-btn,#2563eb);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.5;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 /* 狭い 時: 絞り込みの 1 行が 2 行に 崩れないように 間を 詰める (検索・選択を 少し 細く) */
 @media(max-width:1599px){.b6-fbar .fg{padding:2px 5px}.b6-fbar .fq{min-width:90px}.b6-fbar select.b6-sel{max-width:118px!important}}
 @media(max-width:1199px){.b6-fbar .fg{padding:2px 3px}.b6-fbar .fq{min-width:60px;margin-left:2px}.b6-fbar select.b6-sel{max-width:96px!important}.b6-fbar input[type=date]{width:118px}}
@@ -796,7 +809,7 @@ tr.cp-miss:not(:has(.cp-pick)) td:last-child{outline:1.5px solid var(--danger);o
 .b6-abar .b6-sync{margin-left:auto;font-size:11px}
 .b6-abar #b6-zoom{margin-left:auto}
 .b6-abar #b6-zoom:not([hidden]) + .b6-sync{margin-left:8px}
-#b6-board > *{zoom:var(--bz, 1)}
+#b6-board > *{zoom:calc(var(--bz, 1) * var(--b6fs, 1))}
 .b6-sum b{color:var(--text);font-size:14px}
 .b6-sum .warn b{color:var(--warn)}
 .b6-wrap{flex:1;overflow:auto;border:1px solid var(--border);border-radius:8px;background:var(--read);min-height:300px}
@@ -1045,6 +1058,7 @@ details.rp summary{cursor:pointer;font-size:12.5px}
       <div class="b6-bar b6-abar">
         <div class="b6-sum" id="b6-sum"></div>
         <button class="b6-btn sm" id="b6-zoom" hidden title="表の拡大・縮小 (Ctrl + マウスホイール) — クリックで 100% に戻す (Ctrl + 0)">🔍 100%</button>
+        <span class="b6-fsctl" id="b6-fsctl"></span>
         <span class="muted" style="font-size:10.5px;white-space:nowrap" title="見出しの C = COMPASS に入力する列。オレンジ = COMPASS と比べる（違うとセルにオレンジの枠）・灰色 = 入力の時だけ（比べない）"><span style="display:inline-block;padding:0 3px;border-radius:3px;font-size:8.5px;font-weight:700;color:#f08c00;border:1px solid color-mix(in srgb,#f08c00 45%,transparent);background:color-mix(in srgb,#f08c00 22%,transparent)">C</span> = COMPASS と比べる列</span>
         <span class="muted b6-sync" id="b6-sync" title="5秒ごとに自動更新。セルを右クリック → 文字色・サイズ・ハイライト"></span>
         <button class="b6-btn sm" id="b6-resort" title="Cut・ETD を変えた行は、押すまで元の位置に置いています">↕ 並べ替える</button>
@@ -1365,7 +1379,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.52', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.53', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2319,7 +2333,7 @@ function colWStart(ev, h){
   const k = h.dataset.crz, th = h.closest('th'); if(!th) return;
   ev.preventDefault(); ev.stopPropagation();
   if(CRZ) colWEnd(false);
-  const z = S.boardZoom || 1, r0 = th.getBoundingClientRect(), w0 = r0.width / z, x0 = ev.clientX;
+  const z = bzEff(), r0 = th.getBoundingClientRect(), w0 = r0.width / z, x0 = ev.clientX;
   const c = CRZ = {k:k, h:h, w0:w0, w:w0, moved:false, pid:ev.pointerId};
   try{ h.setPointerCapture(ev.pointerId); }catch(e){}
   c.mv = e => { if(CRZ!==c) return;
@@ -2353,7 +2367,7 @@ function colWFit(k){
   colWEnd(false);
   const P = colWPref(); delete P[k]; colWSave(P);
   const wrap = $('#b6-board'); $$('table.b6-t > thead > tr:first-child > th[data-f="'+k+'"]', wrap).forEach(th => { th.style.width = ''; th.style.minWidth = ''; });
-  const z = S.boardZoom || 1; let mx = 0;
+  const z = bzEff(); let mx = 0;
   $$('.b6-t th[data-f="'+k+'"]', wrap).forEach(th => { mx = Math.max(mx, th.getBoundingClientRect().width / z); });
   if(mx){ const P2 = colWPref(); P2[k] = Math.round(Math.max(30, mx)); colWSave(P2); }
   syncColW(wrap);
@@ -12481,6 +12495,7 @@ function initUI(){
     undoStep(k==='y' || ev.shiftKey).finally(() => { S._undoRun = false; });
   });
   initBoardZoom();
+  initUiFont();
   $('#b6-resort').addEventListener('click', () => resortNow());
   /* 地域の順番: 表の見出しの ▲▼ */
   /* 割り当て: ETD・ETA の上のリンク */
@@ -12679,6 +12694,83 @@ function setBoardZoom(z, quiet){
   if(bt){ bt.hidden = z===1; bt.textContent = '🔍 '+Math.round(z*100)+'%'; }
   if(!quiet) IDB.set('boardZoom', z);
   allocLinkPlace();
+}
+/* ══════════ 書体・文字サイズ (v3.53 Cowork 2026-12-14) — 自分だけ・B-06 の すべての 画面
+   保存: SharePoint B-06_MEMO/users/<メール>.json (ほかの PC でも 同じ)・すぐ 効くように localStorage (メールの キー) にも。
+   読めない 時は localStorage。ほかの 人の 画面には 影響 しない */
+const UIF_FONTS = [
+  {k:'', l:'既定（今の UD フォント）'},
+  {k:'bizud', l:'BIZ UDPゴシック', f:'"BIZ UDPGothic","BIZ UDPゴシック"'},
+  {k:'meiryo', l:'メイリオ', f:'Meiryo,"メイリオ"'},
+  {k:'yugo', l:'游ゴシック', f:'"Yu Gothic Medium","游ゴシック Medium","Yu Gothic","游ゴシック",YuGothic'},
+  {k:'yugoui', l:'Yu Gothic UI', f:'"Yu Gothic UI"'},
+  {k:'mspg', l:'MS Pゴシック', f:'"MS PGothic","ＭＳ Ｐゴシック"'},
+  {k:'noto', l:'Noto Sans JP', f:'"Noto Sans JP"'},
+];
+const UIF_PT0 = 10, UIF_MIN = 9, UIF_MAX = 16;   /* 既定 10pt = 今の 13px と 同じ 見え方 */
+const UIF_TIP = 'B-06 全体の 基本の 書体・文字サイズ（自分だけ・この設定は あなたの B-06 すべての画面に 効きます）';
+const uifKey = () => 'b6.uif.'+str(userEmail()).toLowerCase();
+const uifPath = () => 'users/'+str(userEmail()).toLowerCase().replace(/[^a-z0-9._-]/g, '_')+'.json';
+const bzEff = () => (S.boardZoom || 1) * ((S.uif && S.uif.pt || UIF_PT0) / UIF_PT0);   /* 表の 実際の 倍率 (列の 幅の 計算用) */
+/* PC に その 書体が あるか (canvas で 幅を 比べる — ない 書体は 代わりの 書体と 同じ 幅) */
+function uifHas(fam){
+  try{ const c = uifHas.c || (uifHas.c = document.createElement('canvas').getContext('2d')), t = 'あいう漢字表示WmIil0123';
+    return ['monospace', 'serif', 'sans-serif'].some(g => { c.font = '20px '+g; const w0 = c.measureText(t).width; c.font = '20px '+fam+','+g; return Math.abs(c.measureText(t).width - w0) > .5; });
+  }catch(e){ return true; }
+}
+function uifApply(){
+  const u = S.uif || {}, pt = Math.max(UIF_MIN, Math.min(UIF_MAX, +u.pt || UIF_PT0)), F = UIF_FONTS.find(x => x.k===(u.ff || ''));
+  const R = document.documentElement;
+  R.style.setProperty('--b6fs', String(pt / UIF_PT0));
+  if(F && F.f){ R.style.setProperty('--b6ff', F.f+',"BIZ UDPGothic","Meiryo UI",system-ui,sans-serif'); R.classList.add('b6-ffon'); }
+  else { R.style.removeProperty('--b6ff'); R.classList.remove('b6-ffon'); }
+  const v = $('#b6-fs-v'); if(v) v.textContent = pt+'pt';
+  const sel = $('#b6-ff'); if(sel) sel.value = F ? F.k : '';
+  const m = $('#b6-fs-m'), p = $('#b6-fs-p'), r = $('#b6-fs-r');
+  if(m) m.disabled = pt <= UIF_MIN; if(p) p.disabled = pt >= UIF_MAX;
+  if(r) r.disabled = pt===UIF_PT0 && !(F && F.k);
+  if(typeof fitBoard==='function') setTimeout(fitBoard, 0);
+  if(typeof allocLinkPlace==='function') try{ allocLinkPlace(); }catch(e){}
+}
+let uifT = null;
+function uifSet(patch){
+  S.uif = Object.assign({}, S.uif || {}, patch, {at:new Date().toISOString()});
+  uifApply();
+  try{ localStorage.setItem(uifKey(), JSON.stringify(S.uif)); }catch(e){}
+  clearTimeout(uifT);
+  if(!CFG.DEMO && userEmail()) uifT = setTimeout(() => SpMemo.put(uifPath(), Object.assign({type:'ui', email:userEmail()}, S.uif)).catch(() => {}), 800);
+}
+function uifHelpOff(){ try{ localStorage.setItem('b6.uif.help', '1'); }catch(e){} const h = $('#b6-fsctl .hlp'), b = $('#b6-fsctl .hlpb'); if(h) h.remove(); if(b) b.remove(); }
+async function initUiFont(){
+  const box = $('#b6-fsctl'); if(!box) return;
+  const opt = UIF_FONTS.map(x => { const ok = !x.f || uifHas(x.f.split(',')[0]);
+    return '<option value="'+x.k+'"'+(ok ? '' : ' class="nf" style="color:#9ca3af" title="この PC に ありません — 選ぶと 代わりの 書体で 表示"')+'>'+esc(x.l)+(ok ? '' : '（この PC に なし）')+'</option>'; }).join('');
+  let help = false; try{ help = !localStorage.getItem('b6.uif.help'); }catch(e){}
+  box.title = UIF_TIP;
+  box.innerHTML = '<span class="fl">書体</span><select class="b6-sel" id="b6-ff" title="'+esc(UIF_TIP)+'">'+opt+'</select>'
+    + '<span class="fl" style="margin-left:4px">文字</span><button class="b6-btn sm" id="b6-fs-m" title="文字を 小さく（1pt）— '+esc(UIF_TIP)+'">A−</button><span id="b6-fs-v" title="'+esc(UIF_TIP)+'">10pt</span><button class="b6-btn sm" id="b6-fs-p" title="文字を 大きく（1pt）— '+esc(UIF_TIP)+'">A＋</button>'
+    + '<button class="b6-btn sm" id="b6-fs-r" title="既定に戻す（今の UD フォント・10pt）">↺</button>'
+    + (help ? '<span class="hlp" title="説明">?</span><div class="hlpb">'+esc(UIF_TIP)+'。<br>書体 = 字の 形・文字 = 9〜16pt（既定 10pt）。↺ で 既定に戻す。<div style="text-align:right;margin-top:4px"><button class="b6-btn sm hlpok">わかりました</button></div></div>' : '');
+  box.addEventListener('click', ev => {
+    if(ev.target.closest('.hlpok') || ev.target.closest('.hlp')){ uifHelpOff(); return; }
+    const pt = (S.uif && +S.uif.pt) || UIF_PT0;
+    if(ev.target.closest('#b6-fs-m')) uifSet({pt:Math.max(UIF_MIN, pt - 1)});
+    else if(ev.target.closest('#b6-fs-p')) uifSet({pt:Math.min(UIF_MAX, pt + 1)});
+    else if(ev.target.closest('#b6-fs-r')) uifSet({pt:UIF_PT0, ff:''});
+  });
+  box.querySelector('#b6-ff').addEventListener('change', ev => {
+    const k = ev.target.value, F = UIF_FONTS.find(x => x.k===k);
+    uifSet({ff:k});
+    if(F && F.f && !uifHas(F.f.split(',')[0])) toast('「'+F.l+'」は この PC に ありません — 代わりの 書体で 表示しています', 'warn');
+  });
+  /* すぐ: この PC の 保存 → 後で SharePoint (ほかの PC で 変えた 分) */
+  try{ const j = JSON.parse(localStorage.getItem(uifKey()) || 'null'); if(j) S.uif = j; }catch(e){}
+  uifApply();
+  if(!CFG.DEMO && userEmail()){
+    try{ const d = (await SpMemo.get(uifPath())).doc;
+      if(d && d.type==='ui' && (!S.uif || str(d.at) > str(S.uif.at))){ S.uif = {pt:d.pt, ff:d.ff || '', at:d.at}; try{ localStorage.setItem(uifKey(), JSON.stringify(S.uif)); }catch(e){} uifApply(); }
+    }catch(e){}
+  }
 }
 function initBoardZoom(){
   const el = $('#b6-board');
