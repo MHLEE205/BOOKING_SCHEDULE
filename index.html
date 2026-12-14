@@ -1379,7 +1379,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.56', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.57', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -8339,6 +8339,7 @@ function cpFixCell(b, k){
 const cpNeedItems = b => cpNeedBad(b).map(x => ({k:x.k, label:x.label, why:x.why}));
 /* 送る 直前の 安全装置 (cpGuardBk・compassGuard) で 止まった 時も 同じ 窓 — 処理したら true */
 function cpBlockShow(b, e){
+  if(e && e.dtlBlock){ cpWarnModal(b, e.dtlBlock.map(w => ({label:'明細', why:w})), 'まだ 何も 送っていません。ヘッダー（ブッキング）だけを COMPASS に 作ることは しません — 「← 戻って直す」で 明細を 直してから もう一度。'); return true; }
   const m = String(e && e.message || e);
   if(!(e && e.bkBlock) && !/write blocked: Booking/.test(m)) return false;
   const it = b ? cpNeedItems(b).filter(x => x.k==='bkgno') : [];
@@ -9326,7 +9327,7 @@ async function compassDtlBodies(R, bkId){
     if(itemSame) bind(body, c.item, itemSet, si.itemId);
     if(c.hon){ body[c.hon.col] = r.hon; out.allowed.add(c.hon.col); }
     if(c.wt){ body[c.wt.col] = r.wt; out.allowed.add(c.wt.col); }
-    out.list.push({label:nm+' — '+[si.item, si.co].join(' ')+' / '+[pi.party, pi.co].join(' ')+' / '+r.hon+' 本', body:body});
+    out.list.push({label:nm+' — '+[si.item, si.co].join(' ')+' / '+[pi.party, pi.co].join(' ')+' / '+r.hon+' 本', body:body, sid:si.id, pid:pi.id});
   });
   return out;
 }
@@ -9822,6 +9823,8 @@ async function sendCompass(b, R, body, test){
     if(S._cpMine && S._cpMine.has(str(cur.compass_id).toLowerCase())) throw new Error('このブッキングは さっき この画面から COMPASS に入力しました（ID '+cur.compass_id+'）— 二重には 送りません。明細が 足りない時は ≡ →「📦 購買・販売・本数を送る」で 入れてください');
     throw new Error('他の人が先に COMPASS へ入力しました（ID '+cur.compass_id+(cur.modifiedby ? '・'+creatorName(cur.modifiedby) : '')+'）。画面を再読込してください'); }
   if(cpPairSplit(dup, b).same.length) throw new Error('COMPASS に同じ Booking no.・Invoice no. が既にあります。送信を中止しました');
+  /* v3.57 (Cowork 2026-12-14 原則「ヘッダーだけ は 絶対に 作らない」): ヘッダーを 作る 前に 明細を 全部 確かめて 本文まで 作る。1 つでも だめなら 何も 送らない */
+  const X = await cpDtlPrep(R);
   if(test){
     modal('試験モード — 送信内容', '<div>COMPASS には書き込んでいません。実際に送る場合の内容です。</div><pre style="font-size:12px;white-space:pre-wrap;background:var(--surface2);padding:8px;border-radius:6px">POST '+esc(COMPASS.ES)+'\n'+esc(JSON.stringify(body, null, 2))+'</pre>', [{label:'閉じる', fn:c=>c()}], true);
     return;
@@ -9844,7 +9847,7 @@ async function sendCompass(b, R, body, test){
   toast('COMPASS に入力しました（'+bkLabel(b)+' / ID '+id+'）', 'ok');
   let dFail = null;
   cpProg('③ 明細を COMPASS に作成しています…');
-  try{ const tD = Date.now(); const r = await sendCompassDetails(R, id, b); if(r && r.fail) dFail = r.fail; console.info('COMPASS 入力: ③ 明細 '+(Date.now() - tD)+' ms'); }
+  try{ const tD = Date.now(); const r = await sendCompassDetails(R, id, b, X); if(r && r.fail) dFail = r.fail; console.info('COMPASS 入力: ③ 明細 '+(Date.now() - tD)+' ms'); }
   catch(e){ dFail = String(e.message || e); }
   if(dFail) cpDtlFailWarn(b, id, dFail);
   /* 作業・ドレー の行 (更新 の代わり — ユーザー 2026-12-02): 営業所・作業日 を覚えて、スイッチ ON なら 確認して作る */
@@ -9858,6 +9861,52 @@ async function sendCompass(b, R, body, test){
     if(same.length > 1) cpWarnModal(b, [{label:'COMPASS', why:'同じ Booking no.・Invoice no.（'+cpPairTxt(b.bkgno, b.invoiceno)+'）の ヘッダーが '+same.length+' 件 あります（ID '+same.map(d => d.id).join('・')+'）— COMPASS で 1 件に してください'}], '二重に なっている 可能性が あります。'); }
   catch(e){}
 }
+/* ── 明細の 前もっての 確認 (v3.57) ── ヘッダーの ID は まだ ないので 印 (CP_BKID_PH) を 入れて 本文を 作り、作った 後に 置き換える */
+const CP_BKID_PH = 'B6BKIDPLACEHOLDER';
+/* 行ごとの 確認: 販売・購買・本数・予想重量・契約が 一覧に ある (〆・残なし・削除 は 一覧に ない)・購買の 超過 */
+function cpDtlRowWhy(rows, saleItems, purItems, overOnly){
+  const why = [];
+  rows.forEach(r => { const nm = (r.packer || '追加の行')+(r.grade ? ' / '+r.grade : '');
+    if(!r.sale) why.push(nm+': 販売が 未選択');
+    else if(!saleItems.some(x => x.id===r.sale)) why.push(nm+': 販売の 契約が COMPASS に ありません（削除・〆）');
+    if(!r.pur) why.push(nm+': 購買が 未選択');
+    else if(!purItems.some(x => x.id===r.pur)) why.push(nm+': 購買の 契約が 使えません（〆・残なし・削除）');
+    if(!(+r.hon > 0)) why.push(nm+': 本数が 0 — 本数を 入れるか、まだ なら 行の「今回」の チェックを 外して「後で入力」に');
+    else if(!(+r.wt > 0)) why.push(nm+': 予想重量が 0'); });
+  const ok = rows.filter(r => r.sale && r.pur && +r.hon > 0);
+  if(ok.length) dtlOver(ok, saleItems, purItems, overOnly).pur.forEach(x => why.push(x+' — 購買は超えて入力できません'));
+  return why;
+}
+async function cpDtlPrep(R){
+  const D = R.dtl, why = [];
+  let X = null;
+  if(!D || D.err || !D.rows) why.push('明細を 読めません'+(D && D.err ? ' — '+D.err : '')+'（ヘッダーだけ は 作りません）');
+  else {
+    const now = dtlNow(D);
+    if(!now.length) why.push('明細が 1 行も ありません — 少なくとも 1 行は 販売・購買を 選んでください'+(D.rows.length ? '（全部「後で入力」です）' : ''));
+    else why.push(...cpDtlRowWhy(now, D.sale.items, D.purch.items));
+    if(!why.length){
+      try{ X = await compassDtlBodies(R, CP_BKID_PH); }catch(e){ why.push('明細の 内容を 作れません — '+String(e.message || e).slice(0, 160)); }
+      if(X){ if(X.err) why.push(X.err); X.skip.forEach(t => why.push(t));
+        if(!X.list.length && !X.err) why.push('明細が 1 行も ありません — 少なくとも 1 行は 販売・購買を 選んでください');
+        X.list.forEach(x => { if(JSON.stringify(x.body).indexOf(CP_BKID_PH) < 0) why.push(x.label+': ブッキングとの つながりを 作れません'); }); }
+    }
+  }
+  if(why.length){ const e = new Error('明細の 確認で 止めました（何も 送っていません）— '+why[0]); e.dtlBlock = why; throw e; }
+  return X;
+}
+/* 明細 1 件の POST — 失敗したら 2 秒おきに 3 回まで やり直す。やり直す 前に COMPASS を 読んで 同じ 販売・購買 の 明細が もう あれば 成功 (二重に 作らない) */
+async function cpDetailPost(bkId, x, allowed){
+  const C = S.store.compass;
+  let last = null;
+  for(let i = 0; i <= 3; i++){
+    if(i){ await new Promise(r => setTimeout(r, CFG.DEMO ? 300 : 2000));
+      if(x.sid && x.pid && C.detailRows){ try{ const ex = await C.detailRows(bkId); if(ex.some(r => str(r.s).toLowerCase()===str(x.sid).toLowerCase() && str(r.p).toLowerCase()===str(x.pid).toLowerCase())) return 'exists'; }catch(e){} } }
+    try{ return await C.createDetail(x.body, allowed); }
+    catch(e){ last = e; if(e.status===400 || /write blocked/.test(String(e.message))) break;   /* 内容の 間違いは やり直しても 同じ */ }
+  }
+  throw last;
+}
 /* ヘッダーは できたが 明細が できなかった 時 (v3.56): 目立つ 窓 + 「明細を 送る」へ */
 function cpDtlFailWarn(b, id, why){
   const bb = S.bk.get(b.bookkey) || b;
@@ -9868,9 +9917,10 @@ function cpDtlFailWarn(b, id, why){
   setTimeout(() => cpCompareSoon(S.bk.get(b.bookkey) || b), 500);
 }
 /* ヘッダーを作った後に 明細。COMPASS_DTL_WRITE が false の間は 送る内容を見せるだけ */
-async function sendCompassDetails(R, bkId, b){   /* 戻り値 {fail} = 明細が 1 つも できなかった (v3.56) */
+async function sendCompassDetails(R, bkId, b, X0){   /* 戻り値 {fail} = 明細が 1 つも できなかった (v3.56)。X0 = 前もって 作った 本文 (v3.57) */
   let X;
-  try{ X = await compassDtlBodies(R, bkId); }catch(e){ X = {list:[], skip:[], err:String(e.message || e)}; }
+  if(X0) X = Object.assign({}, X0, {list:X0.list.map(x => Object.assign({}, x, {body:JSON.parse(JSON.stringify(x.body).split(CP_BKID_PH).join(String(bkId)))}))});
+  else { try{ X = await compassDtlBodies(R, bkId); }catch(e){ X = {list:[], skip:[], err:String(e.message || e)}; } }
   if(!X.list.length && !X.skip.length && !X.err) return;
   if(X.err && !X.list.length) return {fail:X.err};
   const skipH = X.skip.length ? '<div style="margin-top:6px"><span class="bdg w">⚠</span> 送らなかった明細: '+esc(X.skip.join('、'))+'</div>' : '';
@@ -9884,7 +9934,7 @@ async function sendCompassDetails(R, bkId, b){   /* 戻り値 {fail} = 明細が
   if(b) cpGuardBk(b, '明細');   /* v3.51 (v3.56: b を 受け取る — 前は 読めずに 例外) */
   const ok = [], ng = [];
   for(const x of X.list){
-    try{ await S.store.compass.createDetail(x.body, X.allowed); ok.push(x.label); }
+    try{ await cpDetailPost(bkId, x, X.allowed); ok.push(x.label); }
     catch(e){ ng.push(x.label+' — '+String(e.message || e).slice(0, 200)); }
   }
   if(X.list.length && !ok.length) return {fail:ng.join(' ／ ') || '明細を 作れませんでした'};
@@ -11284,7 +11334,7 @@ async function compassDtlUpdate(b){
       if(X.err){ skip.push(X.err); continue; }
       if(!X.list.length){ skip.push(X.skip.join('、') || (r.packer || '行')); continue; }
       const full = X.list[0].body;
-      if(!r.cp){ post.push({label:X.list[0].label, body:full, allowed:X.allowed, r:r}); continue; }
+      if(!r.cp){ post.push({label:X.list[0].label, body:full, allowed:X.allowed, r:r, sid:X.list[0].sid, pid:X.list[0].pid}); continue; }
       const body = {}, allowed = new Set();
       const take = ks => ks.forEach(k => { if(k && k in full){ body[k] = full[k]; allowed.add(k); } });
       if(r.sale!==r.cp.s) take([kb(c.sale), kb(c.saleCo), kb(c.item)]);
@@ -11305,6 +11355,13 @@ async function compassDtlUpdate(b){
         + skipH + onlyH, [{label:'閉じる', fn:c=>c()}], true);
       return false;   /* 変更入力の画面は開いたまま */
     }
+    /* v3.57: 送る 行を 前もって 確かめる (契約が ある・〆 でない・本数・重量) — 実際の COMPASS は 読み直して */
+    { const rows = patch.map(x => x.r).concat(post.map(x => x.r));
+      let si = D.sale.items, pi = D.purch.items;
+      if(!C.demo && C.fresh){ try{ C.forget(); const N = await C.details(); const keep = (L, N2, key) => N2.concat(L.filter(x => D.rows.some(r => r.cp && r.cp[key]===x.id) && !N2.some(y => y.id===x.id))); si = keep(D.sale.items, N.sale.items, 's'); pi = keep(D.purch.items, N.purch.items, 'p'); }
+        catch(e){ cpWarnModal(b, [{label:'COMPASS', why:'販売・購買 を 読み直せません — '+String(e.message || e).slice(0, 120)}], 'まだ 何も 送っていません。'); return false; } }
+      const why = cpDtlRowWhy(rows, si, pi, D.overOnly ? D.overOnly() : null).filter(w => !/購買は超えて/.test(w));   /* 超過は 上で (今の 明細の 分を 戻した 残で) 確認済み */
+      if(why.length){ cpWarnModal(b, why.map(w => ({label:'明細', why:w})), 'まだ 何も 送っていません — 明細を 直してから もう一度。'); return false; } }
     /* 送る前の確認画面 (ユーザー 2026-11-26): 何を COMPASS に追加・変更するかを 1 つの表で */
     if(!(await dtlSendAsk(b, D, patch, post, skipH + onlyH))) return false;
     try{ cpGuardBk(b, '明細の変更入力'); }catch(e){ cpBlockShow(b, e); return false; }   /* v3.51 */
@@ -11314,7 +11371,7 @@ async function compassDtlUpdate(b){
       catch(e){ ng.push('変更 '+x.label+' — '+(e.status===412 ? '読んだ後に COMPASS で変更がありました（送っていません）' : String(e.message || e).slice(0, 200))); }
     }
     for(const x of post){
-      try{ await C.createDetail(x.body, x.allowed); ok.push('追加 '+x.label); }
+      try{ await cpDetailPost(b.compass_id, x, x.allowed); ok.push('追加 '+x.label); }   /* v3.57 やり直し つき */
       catch(e){ ng.push('追加 '+x.label+' — '+String(e.message || e).slice(0, 200)); }
     }
     if(ok.length) logHist(b, [{lv:'B', k:'_cp', from:'', to:'COMPASS の明細を変更入力\n'+ok.join('\n')}]);
