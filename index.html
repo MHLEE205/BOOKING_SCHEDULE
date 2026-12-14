@@ -1379,7 +1379,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.55', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.56', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -8053,7 +8053,8 @@ function makeMemCompass(){
   const dcol = (col, label) => ({col:col, label:label});
   const dtl = {ent:'cr49f_booking_detail', set:'cr49f_booking_details',
     cols:{sale:Object.assign(dcol('cr49f_sale_contract_detail_id','販売CO明細'), {rel:{target:'demo_sale_item'}}), purch:Object.assign(dcol('cr49f_purchase_contract_detail_id','購買CO明細'), {rel:{target:'demo_pur_item'}}),
-      item:dcol('cr49f_item_id','品目'), hon:dcol('cr49f_quantity','本数'), wt:dcol('cr49f_weight','重量')},
+      item:dcol('cr49f_item_id','品目'), hon:dcol('cr49f_quantity','本数'), wt:dcol('cr49f_weight','重量'),
+      bk:Object.assign(dcol('cr49f_booking_id','ブッキング'), {rel:{target:'cr49f_booking', nav:'cr49f_booking_id'}})},   /* v3.56: デモでも 明細を 作る (前は ブッキングの 列が なく 作れなかった) */
     sale:{target:'demo_sale_item', set:'demo', cols:{item:dcol('x','品目'), co:dcol('x','販売CO'), party:dcol('x','販売先'), remain:dcol('x','残')}, items:saleItems},
     purch:{target:'demo_pur_item', set:'demo', cols:{item:dcol('x','品目'), co:dcol('x','購買CO'), party:dcol('x','購買元'), remain:dcol('x','残')}, items:purItems}};
   return {
@@ -9752,8 +9753,11 @@ function confirmCompass(b, R, picks){
         console.info('COMPASS 入力: ① 確認 '+(Date.now() - tA)+' ms');
         if(!ok) return;
         await sendCompass(b, R, body, test); c(); console.info('COMPASS 入力: 合計 '+(Date.now() - t0)+' ms'); }
-      catch(e){ if(!cpBlockShow(b, e)) toast(e.message.slice(0,160), 'danger'); }
-      finally{ clearInterval(tick); cpProg(null); busy = false; if(cm.el.isConnected){ btns.forEach(x => x.disabled = false); pri.textContent = lbl0; } }
+      catch(e){ if(!cpBlockShow(b, e)) toast(e.message.slice(0,200), 'danger'); }
+      finally{ clearInterval(tick); cpProg(null);
+        /* ヘッダーを 作った 後は この 窓を もう 使わない (2 回目の 反映を できなくする — v3.56) */
+        if(R._hdrId){ if(cm.el.isConnected) c(); return; }
+        busy = false; if(cm.el.isConnected){ btns.forEach(x => x.disabled = false); pri.textContent = lbl0; } }
     }}]);
 }
 /* 送信中の段階の表示 (画面の上に小さく)。null で消す */
@@ -9813,7 +9817,10 @@ async function sendCompass(b, R, body, test){
   { const bk = Object.keys(body).find(k => /booking_?no$/i.test(k)); if(!bk || !cpBkOk(body[bk])) throw new Error('COMPASS への送信を中止しました — 送る内容の Booking no. が空です'); }
   /* 直前の再確認: B-06 の状態と COMPASS の重複 */
   const [cur, dup] = await Promise.all([S.store.get('B', b.id), C.findByBookingNo(firstLine(b.bkgno))]);
-  if(cur.compass_status==='SENT') throw new Error('他の人が先に COMPASS へ入力しました（ID '+cur.compass_id+'）。画面を再読込してください');
+  if(cur.compass_status==='SENT'){
+    /* v3.56: この 画面で 作った ヘッダーなら「他の人」では ない (前は 自分の ヘッダーを 他の人と 出していた) */
+    if(S._cpMine && S._cpMine.has(str(cur.compass_id).toLowerCase())) throw new Error('このブッキングは さっき この画面から COMPASS に入力しました（ID '+cur.compass_id+'）— 二重には 送りません。明細が 足りない時は ≡ →「📦 購買・販売・本数を送る」で 入れてください');
+    throw new Error('他の人が先に COMPASS へ入力しました（ID '+cur.compass_id+(cur.modifiedby ? '・'+creatorName(cur.modifiedby) : '')+'）。画面を再読込してください'); }
   if(cpPairSplit(dup, b).same.length) throw new Error('COMPASS に同じ Booking no.・Invoice no. が既にあります。送信を中止しました');
   if(test){
     modal('試験モード — 送信内容', '<div>COMPASS には書き込んでいません。実際に送る場合の内容です。</div><pre style="font-size:12px;white-space:pre-wrap;background:var(--surface2);padding:8px;border-radius:6px">POST '+esc(COMPASS.ES)+'\n'+esc(JSON.stringify(body, null, 2))+'</pre>', [{label:'閉じる', fn:c=>c()}], true);
@@ -9827,20 +9834,45 @@ async function sendCompass(b, R, body, test){
     modal('COMPASS への入力に失敗', '<div><span class="bdg d">失敗</span> '+esc(e.message.slice(0,500))+'</div><div class="muted" style="margin-top:6px">COMPASS には作成されていません。内容を直してもう一度お試しください。</div>', [{label:'閉じる', fn:c=>c()}]);
     return;
   }
-  await saveBooking(b, {compass_id:String(id), compass_status:'SENT', compass_at:new Date().toISOString()}, 'bkgno');
+  /* v3.56 (Cowork 2026-12-14 緊急): ヘッダーを 作った 後は この 流れの 中で 最後まで (明細・作業ドレー)。
+     前は 明細の 段階で 例外 (v3.51 の 安全装置が 変数 b を 読めなかった) → 確認の 窓が 開いたまま ボタンが 戻り、2 回目の「反映する」が
+     自分の ヘッダーを「他の人が先に」と 出して 明細が 作られなかった。ここから先は 例外を 外に 出さない */
+  R._hdrId = String(id);
+  (S._cpMine || (S._cpMine = new Set())).add(String(id).toLowerCase());
+  try{ await saveBooking(b, {compass_id:String(id), compass_status:'SENT', compass_at:new Date().toISOString()}, 'bkgno'); }catch(e){ console.warn('COMPASS ID の保存', e); }
   logHist(b, [{lv:'B', k:'_cpin', from:'', to:'COMPASS に入力しました（ID '+id+'）'}]);
   toast('COMPASS に入力しました（'+bkLabel(b)+' / ID '+id+'）', 'ok');
-  cpProg('③ 明細を COMPASS に作成しています…'); { const tD = Date.now(); await sendCompassDetails(R, id); console.info('COMPASS 入力: ③ 明細 '+(Date.now() - tD)+' ms'); }
+  let dFail = null;
+  cpProg('③ 明細を COMPASS に作成しています…');
+  try{ const tD = Date.now(); const r = await sendCompassDetails(R, id, b); if(r && r.fail) dFail = r.fail; console.info('COMPASS 入力: ③ 明細 '+(Date.now() - tD)+' ms'); }
+  catch(e){ dFail = String(e.message || e); }
+  if(dFail) cpDtlFailWarn(b, id, dFail);
   /* 作業・ドレー の行 (更新 の代わり — ユーザー 2026-12-02): 営業所・作業日 を覚えて、スイッチ ON なら 確認して作る */
-  cpProg(null); await ciHintsSave(b, id, R.dtl, R.dtl && R.dtl.rows && !R.dtl.err ? dtlNow(R.dtl) : []); await ciAfterSend(S.bk.get(b.bookkey) || b, id, 'COMPASS 入力');
+  cpProg(null);
+  if(!dFail){ try{ await ciHintsSave(b, id, R.dtl, R.dtl && R.dtl.rows && !R.dtl.err ? dtlNow(R.dtl) : []); await ciAfterSend(S.bk.get(b.bookkey) || b, id, 'COMPASS 入力'); }
+    catch(e){ toast('作業・ドレー: '+String(e.message || e).slice(0, 140), 'warn'); } }
   /* 割当量・Invoice の一覧が変わったので 次は読み直す */
   if(C.forget) C.forget();
+  /* 同じ Booking no.・Invoice no. の ヘッダーが COMPASS に 2 つ できていないか (読むだけ・1 回) */
+  try{ const same = cpPairSplit(await C.findByBookingNo(firstLine(b.bkgno)), b).same;
+    if(same.length > 1) cpWarnModal(b, [{label:'COMPASS', why:'同じ Booking no.・Invoice no.（'+cpPairTxt(b.bkgno, b.invoiceno)+'）の ヘッダーが '+same.length+' 件 あります（ID '+same.map(d => d.id).join('・')+'）— COMPASS で 1 件に してください'}], '二重に なっている 可能性が あります。'); }
+  catch(e){}
+}
+/* ヘッダーは できたが 明細が できなかった 時 (v3.56): 目立つ 窓 + 「明細を 送る」へ */
+function cpDtlFailWarn(b, id, why){
+  const bb = S.bk.get(b.bookkey) || b;
+  logHist(bb, [{lv:'B', k:'_cpin', from:'', to:'明細を作成できませんでした（ヘッダー ID '+id+'）: '+str(why).slice(0, 120)}]);
+  const w = cpWarnModal(bb, [{label:'明細', why:'作成されていません — '+str(why).slice(0, 200)}], 'ヘッダーは 作成しました（ID '+id+'）。明細は 作成されていません — 「COMPASS と比べる → COMPASS に送る」（≡ →「📦 購買・販売・本数を送る」）で 明細を 入れてください。');
+  const ft = w.el.querySelector('.ft'); if(ft){ const e = document.createElement('button'); e.className = 'b6-btn pri'; e.textContent = '📦 明細を 送る…';
+    e.addEventListener('click', () => { w.close(); compassDtlUpdate(S.bk.get(b.bookkey) || b); }); ft.appendChild(e); }
+  setTimeout(() => cpCompareSoon(S.bk.get(b.bookkey) || b), 500);
 }
 /* ヘッダーを作った後に 明細。COMPASS_DTL_WRITE が false の間は 送る内容を見せるだけ */
-async function sendCompassDetails(R, bkId){
+async function sendCompassDetails(R, bkId, b){   /* 戻り値 {fail} = 明細が 1 つも できなかった (v3.56) */
   let X;
   try{ X = await compassDtlBodies(R, bkId); }catch(e){ X = {list:[], skip:[], err:String(e.message || e)}; }
   if(!X.list.length && !X.skip.length && !X.err) return;
+  if(X.err && !X.list.length) return {fail:X.err};
   const skipH = X.skip.length ? '<div style="margin-top:6px"><span class="bdg w">⚠</span> 送らなかった明細: '+esc(X.skip.join('、'))+'</div>' : '';
   const errH = X.err ? '<div><span class="bdg d">✕</span> '+esc(X.err)+'</div>' : '';
   if(!CFG.COMPASS_DTL_WRITE && !S.store.compass.demo){
@@ -9849,12 +9881,13 @@ async function sendCompassDetails(R, bkId){
       [{label:'閉じる', fn:c=>c()}], true);
     return;
   }
-  cpGuardBk(b, '明細');   /* v3.51 */
+  if(b) cpGuardBk(b, '明細');   /* v3.51 (v3.56: b を 受け取る — 前は 読めずに 例外) */
   const ok = [], ng = [];
   for(const x of X.list){
     try{ await S.store.compass.createDetail(x.body, X.allowed); ok.push(x.label); }
     catch(e){ ng.push(x.label+' — '+String(e.message || e).slice(0, 200)); }
   }
+  if(X.list.length && !ok.length) return {fail:ng.join(' ／ ') || '明細を 作れませんでした'};
   if(!ng.length && !X.skip.length && !X.err){ toast('明細 '+ok.length+' 件も入力しました', 'ok'); return; }
   modal('明細の入力結果', errH+(ok.length ? '<div><span class="bdg o">✔</span> 作成 '+ok.length+' 件: '+esc(ok.join('、'))+'</div>' : '')
     + (ng.length ? '<div style="margin-top:6px"><span class="bdg d">✕</span> 失敗 — COMPASS で手入力してください:<br>'+ng.map(esc).join('<br>')+'</div>' : '')+skipH,
