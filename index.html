@@ -1379,7 +1379,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.58', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.59', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2036,8 +2036,8 @@ function visibleBookings(){
   /* BKG#未取得 の絞り込みは削除 (Booking no. 欄に番号以外のメモを書くこともある — 2026-11-17) */
   if(F.nopk) list = list.filter(b => noPacker(b));
   /* COMPASS: 入力済み・未入力・違いあり (ユーザー 2026-11-25) */
-  if(F.view==='cp') list = list.filter(b => b.compass_status==='SENT');
-  else if(F.view==='nocp') list = list.filter(b => b.compass_status!=='SENT');
+  if(F.view==='cp') list = list.filter(b => cpIsLive(b));
+  else if(F.view==='nocp') list = list.filter(b => !cpIsLive(b));
   else if(F.view==='cpdiff') list = list.filter(b => cpDiffN(b) > 0 || !!(cpCmpOf(b) || {}).gone);
   /* 検索: Packer も (日本語の表記・COMPASS 購買元の英名 (緑)・略称) — ユーザー 2026-11-25 */
   const pkWords = a => { const c = cpkOf(a), o = c && S.cpkName && S.cpkName.get(c.id); return [a.packer, c && c.name, o && o.name].concat(o && o.alt || []); };
@@ -2215,10 +2215,10 @@ function cellHtml(col, b, a){
       if(dps.length){ const sameInv = dps.some(x => cpInvSame(x.invoiceno, b.invoiceno));
         h += ' <span class="bdg '+(sameInv ? 'd' : 'w')+'" data-bkdup="1" style="cursor:pointer" title="'+esc('同じ Booking no. が ほかに '+dps.length+' 件'
           + (sameInv ? '（Invoice no. も同じ — 二重登録かも）' : '（Invoice no. は違う — 分割なら OK）')+'\n'
-          + dps.map(x => '・'+cpPairTxt(x.bkgno, x.invoiceno)+'  '+str(x.port)+(x.compass_status==='SENT' ? '  COMPASS済' : '')).join('\n')+'\n— クリックで そのブッキングへ')+'">重複'+(dps.length > 1 ? ' '+(dps.length+1) : '')+'</span>'; }
+          + dps.map(x => '・'+cpPairTxt(x.bkgno, x.invoiceno)+'  '+str(x.port)+(cpIsLive(x) ? '  COMPASS済' : cpIsGone(x) ? '  COMPASS削除' : '')).join('\n')+'\n— クリックで そのブッキングへ')+'">重複'+(dps.length > 1 ? ' '+(dps.length+1) : '')+'</span>'; }
       /* COMPASS済・COMPASS失敗 は Booking no. の下の行に (ユーザー 2026-11-27 — 横に出たり 下に折り返したり ばらばらだった) */
       /* COMPASS で削除された時は COMPASS済 を出さない (ユーザー 2026-11-27: 済 と 削除 が並んで 紛らわしい) — Invoice no. の方に 未入力 */
-      if(b.compass_status==='SENT' && !(cpCmpOf(b) || {}).gone){ const lr = ((cpCmpOf(b) || {}).rows || []).find(r => r.sub==='later');
+      if(cpIsLive(b)){ const lr = ((cpCmpOf(b) || {}).rows || []).find(r => r.sub==='later');
         h += lr ? '<br><span class="bdg w" data-cplater="1" style="cursor:pointer" title="'+esc('COMPASS に 一部の Packer だけ入力済み '+fmtDT(b.compass_at)+'\nまだ: '+lr.later.join('・')+'\n— 決まったら クリック →「変更入力」で追加')+'">COMPASS一部</span>'
           : '<br><span class="bdg o" title="COMPASS 入力済み '+esc(fmtDT(b.compass_at))+'">COMPASS済</span>'; }
       { const cw = ciBadOf(b); if(cw) h += ' <span class="bdg w" data-ciw="1" style="cursor:pointer" title="'+esc('作業・ドレー が 明細と合っていません\n'+cw.join('\n')+'\n— クリックで 🚚 作業・ドレー（明細に合わせて 作り直す）')+'">⚠ 作業・ドレー</span>'; }
@@ -2238,7 +2238,7 @@ function cellHtml(col, b, a){
     if(k==='invoiceno'){ const co = cpContracts(b);
       const cw = ((cpCmpOf(b) || {}).rows || []).filter(r => r.k==='saleco' && !r.okd);
       /* Invoice no. はあるのに まだ COMPASS 入力していない (ユーザー 2026-11-27)。失敗は Booking no. の方に「COMPASS失敗」が出るので ここは 未入力 だけ */
-      const notYet = !blank(v) && ((b.compass_status!=='SENT' && b.compass_status!=='ERROR') || (cpCmpOf(b) || {}).gone)
+      const notYet = !blank(v) && ((b.compass_status!=='SENT' && b.compass_status!=='ERROR') || cpIsGone(b))
         ? '<br><span class="bdg w" style="font-size:8.9px;padding:0 4px" title="Invoice no. はありますが まだ COMPASS に入力していません">COMPASS未入力</span>' : '';
       /* 番号は ハイフンで 折り返さない (Cowork 2026-12-07)。セル内で 自分で入れた 改行は そのまま */
       return str(v).split('\n').map(x => '<span class="invn">'+esc(x)+'</span>').join('\n') + notYet + (co && co.sale.length ? '<div class="cpco'+(cw.length ? ' ng' : '')+'" title="'+esc(cw.length ? 'COMPASS の販売契約 — 確認してください\n'+cw.map(r => r.label+': '+r.cp+' / '+r.b06).join('\n') : 'COMPASS の販売契約')+'">'+esc(co.sale.join('・'))+(cw.length ? ' ⚠' : '')+'</div>' : ''); }
@@ -2263,7 +2263,7 @@ function cellHtml(col, b, a){
     /* COMPASS 購買元 (別の列 leenai_cpacker) — クリックで選ぶ */
     if(S.hasCpk){ const c = cpkOf(a), o = c && S.cpkName && S.cpkName.get(c.id), nm = o ? o.name : c && c.name;
       h += c ? ' <span class="bdg o cpk" data-cpk="1" title="COMPASS 購買元: '+esc(nm)+(o && o.alt.length ? '（'+esc(o.alt[0])+'）' : '')+' — クリックで変更">'+esc(nm)+'</span>'
-             : b.compass_status==='SENT'
+             : cpIsLive(b)
                ? ' <span class="bdg d cpk" data-cpk="1" title="COMPASS 入力済みなのに COMPASS 購買元につながっていません — クリックで選ぶ（「COMPASS差」の画面から まとめてつなぐこともできます）">🔗?</span>'
                : ' <span class="bdg w cpk" data-cpk="1" title="COMPASS 購買元にまだつながっていません — クリックで選ぶ">🔗?</span>'; }
     const co = cpContracts(b), pc = co && co.purch.get(a.id);
@@ -2954,7 +2954,7 @@ function boardTable(region, list, F){
       cols.forEach(c => {
         if(c.lv==='B'){
           if(i>0) return;
-          h += '<td rowspan="'+n+'" class="ed'+(c.dt?' dt':'')+(c.k==='bkgno' && b.compass_status==='SENT' && !(cpCmpOf(b) || {}).gone ? ' cp-sent' : '')+(c.k==='approval' && apYellow(b) ? ' ap-y' : '')+fmtCls(b,c.k,b)+fxClass('B',b.id,c.k)+cselCls('B',b.id,c.k)+'" data-lv="B" data-f="'+c.k+'"'+cpCellAttr(b,c.k)+'>'+remoteTag('B',b.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+(c.k==='pod' && podIndo(b.pod) ? '<span class="idc" title="インドネシア向け">C</span>' : '')+'</td>';
+          h += '<td rowspan="'+n+'" class="ed'+(c.dt?' dt':'')+(c.k==='bkgno' && cpIsLive(b) ? ' cp-sent' : '')+(c.k==='approval' && apYellow(b) ? ' ap-y' : '')+fmtCls(b,c.k,b)+fxClass('B',b.id,c.k)+cselCls('B',b.id,c.k)+'" data-lv="B" data-f="'+c.k+'"'+cpCellAttr(b,c.k)+'>'+remoteTag('B',b.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+(c.k==='pod' && podIndo(b.pod) ? '<span class="idc" title="インドネシア向け">C</span>' : '')+'</td>';
         } else if(merged[c.k]){
           if(i>0) return;
           const r0 = c.k==='customs' ? cuRow : rows[0];
@@ -3703,7 +3703,7 @@ function logHist(b, ents){
   (S.histBuf[b.bookkey] = S.histBuf[b.bookkey] || []).push(...ents);
   S.histQ[b.bookkey] = (S.histQ[b.bookkey] || Promise.resolve()).then(() => flushHist(b)).catch(() => {});
   const n = ents.filter(cpRel).length;
-  if(n && b.compass_status==='SENT') bumpCpChg(b, n);
+  if(n && cpIsLive(b)) bumpCpChg(b, n);
 }
 /* ── COMPASS 入力後の変更の数 — B-06_MEMO/hist/cpchg.json {map:{<bookkey>:{since, n, at}}} (2026-11-19)
    since = その時の compass_at (秒)。COMPASS に入力し直す・変更入力すると compass_at が変わり 0 に戻る。
@@ -3719,7 +3719,7 @@ async function loadCpChg(){
   if(S.ready) renderBoard();
 }
 function cpChgOf(b){
-  if(b.compass_status!=='SENT' || !S.cpChg) return 0;
+  if(!cpIsLive(b) || !S.cpChg) return 0;
   const o = S.cpChg[b.bookkey]; return o && o.since===cpSince(b) ? o.n : 0;
 }
 /* 画面に出す「COMPASS 入力の後の変更」: COMPASS と比べて違いがない時は 0 (変えて戻した・送る必要のない項目だけ — 送るものがないのに ↺・「まだ送っていない変更」が出て紛らわしい: ユーザー 2026-11-25) */
@@ -4889,7 +4889,7 @@ function cellEmptyPatch(O, cur){
 /* Booking no. を 消す前の 確認 (ほかの人が 作った・COMPASS 済)。false = やめる */
 function bkgnoClearOk(list, cpAsked){
   for(const b of list){
-    if(!cpAsked && b.compass_status==='SENT' && !confirm('COMPASS 済のブッキングです。Booking no. を消しますか？\n\n「'+firstLine(b.bkgno)+'」（COMPASS には 送りません — COMPASS差 に なります）')) return false;
+    if(!cpAsked && cpIsLive(b) && !confirm('COMPASS 済のブッキングです。Booking no. を消しますか？\n\n「'+firstLine(b.bkgno)+'」（COMPASS には 送りません — COMPASS差 に なります）')) return false;
     const cb = str(b.createdby).trim(), me = userEmail();
     if(cb && cb.toLowerCase()!==str(me).toLowerCase()
       && !confirm('⚠ このブッキングは「'+creatorName(cb)+'」さんが作成したものです。\n\nBooking no.「'+firstLine(b.bkgno)+'」を消そうとしています。\n（B-06 のデータは Booking no. を中心に動いています）\n\n本当に消しますか？')) return false;
@@ -4915,7 +4915,7 @@ async function cellClearKeys(keys, withFmt){
   const todo = Array.from(groups.values()).filter(G => Object.keys(G.patch).length || G.fch);
   if(!todo.length){ if(skip && keys.length===1) toast('港 は 地域を 決める 列なので Delete では 消しません', 'info'); return 0; }
   /* COMPASS 済 の ブッキングで COMPASS と 比べる 列 (C) を 消す → 1 回だけ 確かめる (v3.54) */
-  const cpB = Array.from(new Set(todo.filter(G => G.b.compass_status==='SENT' && (G.ch || []).some(k => k in CP_COL_MARK)).map(G => G.b)));
+  const cpB = Array.from(new Set(todo.filter(G => cpIsLive(G.b) && (G.ch || []).some(k => k in CP_COL_MARK)).map(G => G.b)));
   if(cpB.length && !confirm('COMPASS 済のブッキングです。消しますか？\n\n'+cpB.slice(0, 8).map(b => '・'+bkLabel(b)).join('\n')+(cpB.length > 8 ? '\n… ほか '+(cpB.length-8)+' 件' : '')+'\n\n（COMPASS には 送りません — 違えば COMPASS差 に なります）')) return -1;
   /* Packer を 消すと COMPASS 購買元 の つながりも 外れる */
   if(todo.some(G => G.a && 'cpacker' in G.patch) && !confirm('Packer を消すと COMPASS 購買元の つながりも 外れます。消しますか？')) return -1;
@@ -7058,7 +7058,7 @@ function bookingMenu(ev, b){
   /* シンプルに (ユーザー 2026-11-30「너무 조잡해」): 説明は マウスを乗せた時だけ・札は 違いがある時だけ */
   const items = [];
   if(!b.deleted){
-    if(b.compass_status==='SENT'){
+    if(cpIsLive(b)){
       const o = cpCmpOf(b), live = o && o.rows ? o.rows.filter(r => !r.soft && !r.okd) : [];
       const nH = live.filter(r => !r.dtl).length, nD = live.filter(r => r.dtl).length, nc = cpChgLive(b);
       const st = n => n ? {tag:'違い '+n, tagCls:'w'} : {};
@@ -7070,12 +7070,13 @@ function bookingMenu(ev, b){
     } else {
       items.push({head:'COMPASS'});
       { const bkNg = !cpBkOk(cpBkSend(b));   /* Booking no. (送る値) が 空 → 押すと 案内だけ (v3.51) */
-        items.push({label:'🚢 COMPASS に入力', tip:bkNg ? cpBkMsg(b) : '確認画面で 内容を確かめてから入力します', tag:bkNg ? 'Booking no. なし' : b.compass_status==='ERROR' ? '前回失敗' : '', tagCls:bkNg ? 'd' : 'w', fn:()=>openCompass(b)}); }
+        items.push({label:'🚢 COMPASS に入力', tip:bkNg ? cpBkMsg(b) : '確認画面で 内容を確かめてから入力します', tag:bkNg ? 'Booking no. なし' : b.compass_status==='ERROR' ? '前回失敗' : cpIsGone(b) ? 'COMPASS削除' : '', tagCls:bkNg || cpIsGone(b) ? 'd' : 'w', fn:()=>cpIsGone(b) ? compassResend(b) : openCompass(b)}); }   /* v3.59: COMPASS で 削除 → 入れ直し (COMPASS に ない ことを 確かめて から) */
+      if(cpIsGone(b)) items.push({label:'🖨 INTEROFFICE 印刷', tip:'社内回覧の紙', fn:()=>interofficeOpen(b)});
     }
     items.push({sep:true});
     items.push({label:'📝 メモ', fn:()=>openBookingMemo(b)});
     items.push({label:'↺ 変更履歴', tip:'B-06 で変えた内容・COMPASS に送った記録', fn:()=>openBkHist(b)});
-    items.push({label:'＋ Packer 行を追加', tip:b.compass_status==='SENT' ? '同じ契約で台数を増やす時は 行を足さずに QTY の数を変える' : '', fn:()=>addRow(b)});
+    items.push({label:'＋ Packer 行を追加', tip:cpIsLive(b) ? '同じ契約で台数を増やす時は 行を足さずに QTY の数を変える' : '', fn:()=>addRow(b)});
     /* ブッキングを 1 つ上・下へ — 同じ表 (地域・港) で 同じ Cut の中 (Cut が空のものは 空どうしの中で 自由に)。画面に見えている並びで となりと入れ替える。Cut 順の時だけ (ユーザー 2026-12-01) */
     if(filt().sort==='cut'){
       const pt = x => str(x.port).trim().toUpperCase(), ct = x => str(x.cycut);
@@ -7085,7 +7086,7 @@ function bookingMenu(ev, b){
       if(j>=0 && j<grp.length-1) items.push({label:'↓ 下へ', tip:'同じ Cut の中で 1 つ下へ', fn:()=>moveBkTo(b, grp[j+1], true)});
     }
     items.push({sep:true});
-    items.push({label:'🗑 削除', tip:b.compass_status==='SENT' && !(cpCmpOf(b) || {}).gone ? 'COMPASS にデータがある間は削除できません（先に COMPASS で削除）' : 'このブッキングを削除', danger:true, fn:()=>deleteBooking(b)});
+    items.push({label:'🗑 削除', tip:cpIsLive(b) ? 'COMPASS にデータがある間は削除できません（先に COMPASS で削除）' : 'このブッキングを削除', danger:true, fn:()=>deleteBooking(b)});
   } else items.push({label:'↩ ブッキングを復元', fn:()=>restoreBooking(b)});
   items.push({meta:'更新: '+esc(b.modifiedby||'—')+' · '+esc(fmtDT(b.modifiedon))});
   menu(ev, items);
@@ -7146,7 +7147,7 @@ async function restoreRow(b, a){ await saveAsg(b, a, {deleted:false}, 'packer');
 /* COMPASS にデータがある間は B-06 から削除させない (ユーザー 2026-11-26): 先に COMPASS で削除 → その後 B-06 で削除。
    COMPASS を その場で確かめる (読み取りのみ)。COMPASS にない (404) 時だけ 削除できる。確かめられない時も 止める */
 async function deleteBooking(b){
-  if(b.compass_status==='SENT' && b.compass_id){
+  if(cpIsLive(b) && b.compass_id){   /* v3.59: COMPASS で 削除 (比べて gone) なら 確かめずに 削除できる */
     const C = S.store && S.store.compass;
     let has = true, why = '';
     if(C && C.exists){ try{ has = await C.exists(String(b.compass_id)); }catch(e){ why = String(e.message || e).slice(0, 160); } }
@@ -10931,6 +10932,10 @@ function ciBadOf(b){
   return bad.length ? bad : null;
 }
 const cpCmpOf = b => (b.compass_status==='SENT' && S.cpCmp && S.cpCmp[b.bookkey]) || null;
+/* 「COMPASS 済」の 判定 は ここ 1 つ (v3.59): 入力済み で COMPASS で 削除されていない。比べる前 (読み込み中) は 済 と みなす (安全の 側)。
+   COMPASS で 削除 (gone) は「COMPASS 未入力」と 同じ 扱い (入れ直せる・消す時の 確認なし・削除できる) — 表示は「COMPASS削除」のまま */
+function cpIsLive(b){ return !!b && b.compass_status==='SENT' && !(cpCmpOf(b) || {}).gone; }
+const cpIsGone = b => !!b && b.compass_status==='SENT' && !!(cpCmpOf(b) || {}).gone;
 const cpDiffN = b => { const o = cpCmpOf(b); return o && o.rows ? o.rows.filter(r => !r.soft && !r.okd).length : 0; };
 /* セルの印: その列が COMPASS と違う時 */
 function cpCellAttr(b, k, a){
@@ -11715,7 +11720,7 @@ async function syncPlan(R){
   const memoIds = new Set(S.memoBk || []); (S.memoCell || new Set()).forEach(x => memoIds.add(x.split('__')[0]));
   bks.forEach(b => {
     if(b.source!=='excel') tw(b.bookkey, 'B-06で作成');
-    if(b.compass_id) tw(b.bookkey, 'COMPASS済');
+    if(b.compass_id && !cpIsGone(b)) tw(b.bookkey, 'COMPASS済');
     if(memoIds.has(bkMemoId(b))) tw(b.bookkey, 'メモ');
   });
   const whyTxt = k => { const t = T.get(k); if(!t) return ''; return t.why.map(w => w==='変更' ? '変更（'+(t.by || '—')+' '+fmtDT(t.m)+'）' : w).join('・'); };
