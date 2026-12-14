@@ -1023,6 +1023,18 @@ details.rp summary{cursor:pointer;font-size:12.5px}
 .b6-menu .meta{color:var(--text3);font-size:11px;padding:4px 10px;border-top:1px solid var(--border);margin-top:4px}
 .ok{color:var(--ok)}.ng{color:var(--danger)}.wn{color:var(--warn)}
 .b6-empty{padding:40px;text-align:center;color:var(--text3)}
+/* v3.61 窓の 大きさを 変える (modalResize) */
+.b6-modal-bg .b6-modal.rsz{position:fixed;margin:0;max-width:none!important;display:flex;flex-direction:column;min-width:0}
+.b6-modal.rsz>h3,.b6-modal.rsz>.ft{flex:0 0 auto}
+.b6-modal.rsz>.bd{flex:1 1 auto;min-height:0;max-height:none}
+.b6-modal.rsz .rsz-h{position:absolute;z-index:3;touch-action:none}
+.b6-modal.rsz .rsz-n,.b6-modal.rsz .rsz-s{left:10px;right:10px;height:7px;cursor:ns-resize}
+.b6-modal.rsz .rsz-n{top:-3px}.b6-modal.rsz .rsz-s{bottom:-3px}
+.b6-modal.rsz .rsz-e,.b6-modal.rsz .rsz-w{top:10px;bottom:10px;width:7px;cursor:ew-resize}
+.b6-modal.rsz .rsz-e{right:-3px}.b6-modal.rsz .rsz-w{left:-3px}
+.b6-modal.rsz .rsz-ne,.b6-modal.rsz .rsz-nw,.b6-modal.rsz .rsz-se,.b6-modal.rsz .rsz-sw{width:14px;height:14px}
+.b6-modal.rsz .rsz-ne{top:-4px;right:-4px;cursor:nesw-resize}.b6-modal.rsz .rsz-sw{bottom:-4px;left:-4px;cursor:nesw-resize}
+.b6-modal.rsz .rsz-nw{top:-4px;left:-4px;cursor:nwse-resize}.b6-modal.rsz .rsz-se{bottom:-4px;right:-4px;cursor:nwse-resize}
 </style>
 </head>
 <body>
@@ -1379,7 +1391,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.60', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.61', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -7209,6 +7221,72 @@ async function addBooking(){
 
 /* ── モーダル ── */
 function mzOf(box){ return +box.style.zoom || 1; }
+/* ── 窓の 大きさを 変える (Cowork 2026-12-14 v3.61) — COMPASS に入力・明細の変更入力・COMPASS と比べる・INTEROFFICE
+   四隅・四辺 を つかんで 大きさ、見出しで 移動、見出しの ダブルクリック = 最初の 大きさ。最後の 大きさ・位置は 人・PC ごとに (localStorage)。
+   下の ボタンの 行 (✕ 未入力 も) は いつも 見える — 中身だけ スクロール。cp76 = 最初の 幅を 画面の 76% (最小 900px) に */
+const MRS_MIN_W = 640, MRS_MIN_H = 400;
+function modalRs(key, cp76, ...args){ const m = modal(...args); try{ modalResize(m, key, cp76); }catch(e){ console.warn('窓の 大きさ', e); } return m; }
+function mrsKey(key){ return 'b6.mrs.'+key+'.'+(userEmail() || '-'); }
+function modalResize(m, key, cp76){
+  const box = m.el.querySelector('.b6-modal'), hd = box.querySelector('h3');
+  const Z = () => { const r = box.getBoundingClientRect(); return (box.offsetWidth ? r.width / box.offsetWidth : 1) || 1; };   /* 窓の 倍率 (Ctrl+ホイール・文字の 大きさ) */
+  const W = () => window.innerWidth, H = () => window.innerHeight;
+  const natW = box.getBoundingClientRect().width;   /* 今までの 幅 (760・1100 など — 大きさを 変える 前に 測る) */
+  const defW = () => Math.min(W() - 16, cp76 ? Math.max(900, Math.round(W() * 0.76)) : Math.max(MRS_MIN_W, Math.round(natW)));
+  let st = null; try{ st = JSON.parse(localStorage.getItem(mrsKey(key)) || 'null'); }catch(e){}
+  box.classList.add('rsz');
+  ['n','s','e','w','ne','nw','se','sw'].forEach(d => { const h = document.createElement('div'); h.className = 'rsz-h rsz-'+d; h.dataset.d = d; box.appendChild(h); });
+  /* 位置・大きさ は 画面の px で 持つ (倍率で 割って CSS に) */
+  let cur = {};
+  const apply = (o, save) => {
+    const z = Z(), w = Math.max(Math.min(MRS_MIN_W, W()), Math.min(W(), o.w));
+    const h = o.h==null ? null : Math.max(Math.min(MRS_MIN_H, H()), Math.min(H(), o.h));
+    let x = Math.max(0, Math.min(W() - Math.min(w, W()), o.x)), y = Math.max(0, Math.min(H() - 40, o.y));
+    if(h!=null) y = Math.max(0, Math.min(H() - h, y));
+    cur = {w:w, h:h, x:x, y:y};
+    box.style.transform = ''; box.style.left = x/z+'px'; box.style.top = y/z+'px'; box.style.width = w/z+'px';
+    box.style.height = h==null ? '' : h/z+'px'; box.style.maxHeight = h==null ? (H() - y - 8)/z+'px' : '';
+    if(save){ try{ localStorage.setItem(mrsKey(key), JSON.stringify(cur)); }catch(e){} }
+  };
+  const reset = save => { const w = defW(); apply({w:w, h:null, x:Math.round((W() - w)/2), y:40}, false); if(save){ try{ localStorage.removeItem(mrsKey(key)); }catch(e){} } };
+  if(st && st.w) apply(st, false); else reset(false);
+  /* 見出しで 移動 (modal() の 移動 の 代わり) */
+  hd.addEventListener('pointerdown', ev => {
+    if(ev.button!==0 || ev.target.closest('button')) return;
+    ev.stopImmediatePropagation(); ev.preventDefault();
+    const r = box.getBoundingClientRect(), o = Object.assign({}, cur, {h:cur.h==null ? null : cur.h}), sx = ev.clientX, sy = ev.clientY;
+    hd.setPointerCapture(ev.pointerId); box.classList.add('drag');
+    const mv = e => apply(Object.assign({}, o, {x:o.x + e.clientX - sx, y:Math.max(0, Math.min(H() - 40, o.y + e.clientY - sy))}), false);
+    const up = () => { hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up); box.classList.remove('drag'); apply(cur, true); };
+    hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
+  }, true);
+  hd.addEventListener('dblclick', ev => { if(ev.target.closest('button')) return; ev.stopImmediatePropagation(); reset(true); }, true);
+  /* 四隅・四辺 */
+  box.addEventListener('pointerdown', ev => {
+    const hh = ev.target.closest('.rsz-h'); if(!hh || ev.button!==0) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const d = hh.dataset.d, r = box.getBoundingClientRect(), o = {w:r.width, h:r.height, x:r.left, y:r.top}, sx = ev.clientX, sy = ev.clientY;
+    hh.setPointerCapture(ev.pointerId); box.classList.add('drag');
+    const mv = e => {
+      const ddx = e.clientX - sx, ddy = e.clientY - sy, n = Object.assign({}, o);
+      const minW = Math.min(MRS_MIN_W, W()), minH = Math.min(MRS_MIN_H, H());
+      if(d.includes('e')) n.w = Math.max(minW, Math.min(W() - o.x, o.w + ddx));
+      if(d.includes('w')){ const nx = Math.max(0, Math.min(o.x + o.w - minW, o.x + ddx)); n.w = o.w + (o.x - nx); n.x = nx; }
+      if(d.includes('s')) n.h = Math.max(minH, Math.min(H() - o.y, o.h + ddy));
+      if(d.includes('n')){ const ny = Math.max(0, Math.min(o.y + o.h - minH, o.y + ddy)); n.h = o.h + (o.y - ny); n.y = ny; }
+      if(!d.includes('n') && !d.includes('s')) n.h = cur.h;   /* 横だけ の 時は 高さは そのまま (自動 なら 自動) */
+      apply(n, false);
+    };
+    const up = () => { hh.removeEventListener('pointermove', mv); hh.removeEventListener('pointerup', up); hh.removeEventListener('pointercancel', up); box.classList.remove('drag'); apply(cur, true); };
+    hh.addEventListener('pointermove', mv); hh.addEventListener('pointerup', up); hh.addEventListener('pointercancel', up);
+  });
+  /* 画面の 大きさが 変わったら 中に 収める・Ctrl+ホイール で 倍率が 変わったら 合わせる */
+  const onRs = () => { if(!box.isConnected){ window.removeEventListener('resize', onRs); return; } apply(cur, false); };
+  window.addEventListener('resize', onRs);
+  m.el.addEventListener('wheel', ev => { if(ev.ctrlKey) setTimeout(() => apply(cur, false), 0); });
+  m.el.addEventListener('keydown', ev => { if((ev.ctrlKey || ev.metaKey) && ev.key==='0') setTimeout(() => apply(cur, false), 0); });
+  return m;
+}
 function modal(title, bodyHtml, buttons, wide, sticky){
   const bg = document.createElement('div'); bg.className = 'b6-modal-bg';
   bg.innerHTML = '<div class="b6-modal'+(wide?' wide':'')+'"><h3>'+title+'<button class="b6-btn sm x">✕</button></h3><div class="bd">'+bodyHtml+'</div><div class="ft"></div></div>';
@@ -9095,7 +9173,7 @@ function openCompassUI(b, R){
     + (R.allCols ? '<div style="margin-top:4px">COMPASS ブッキングの列（'+R.allCols.length+'）: '+esc(R.allCols.join('、'))+'</div>' : '')
     + '</details>';
   let ordOk = false;   /* 日付の 順番の 確認で「このまま 進む」を 押した */
-  const m = modal('🚢 COMPASS に入力 — '+esc(bkLabel(b)), h, [
+  const m = modalRs('cpin', true, '🚢 COMPASS に入力 — '+esc(bkLabel(b)), h, [
     {label:'キャンセル', fn:c=>c()},
     {label:'送信内容を確認 →', pri:true, fn:c=>{
       { const it = reqItems(); if(it.length){ reqPaint(); cpWarnModal(b, it); return; } }   /* v3.52 押せない 見た目でも 押すと 警告の 窓 */
@@ -10352,7 +10430,7 @@ async function interofficeOpen(b){
     el.addEventListener('blur', () => fin(true));
     el.addEventListener('keydown', ev => { if(ev.isComposing) return; ev.stopPropagation();
       if(ev.key==='Escape'){ ev.preventDefault(); fin(false); } else if(ev.key==='Enter' && !(ta && ev.shiftKey)){ ev.preventDefault(); fin(true); } }); };
-  const m = modal('🖨 INTEROFFICE を印刷 — '+esc(bkLabel(b)), h, [
+  const m = modalRs('io', false, '🖨 INTEROFFICE を印刷 — '+esc(bkLabel(b)), h, [
     {label:'閉じる', fn:c=>c()},
     {label:'🖨 印刷', pri:true, fn:()=>{ read(); interofficePrint(V);
       /* 次の「変更」と比べるために 印刷した内容を残す */
@@ -11138,7 +11216,7 @@ async function compassUpdate(b){
     catch(e){ toast(String(e.message || e).slice(0, 200), 'danger'); }
     finally{ busy = false; }
   }});
-  const pm = modal('🚢 COMPASS と比べる — '+esc(bkLabel(b)), body(), btns, true);
+  const pm = modalRs('cpcmp', false, '🚢 COMPASS と比べる — '+esc(bkLabel(b)), body(), btns, true);
   /* 一覧から選ぶ (決まらなかった項目) → チェックを入れて送れるように */
   pm.el.addEventListener('change', ev => {
     const sl = ev.target.closest('.cpu-pick'); if(!sl) return;
@@ -11294,7 +11372,7 @@ async function compassDtlUpdate(b){
     return h;
   };
   let busy = false;
-  const m = modal('📦 購買・販売・本数の変更を COMPASS に送る — '+esc(bkLabel(b)), html(), [
+  const m = modalRs('cpdtl', false, '📦 購買・販売・本数の変更を COMPASS に送る — '+esc(bkLabel(b)), html(), [
     {label:'閉じる', fn:c=>c()},
     {label:test ? 'COMPASS に送る（試験: 送る内容の表示だけ）' : 'COMPASS に送る', pri:true, fn:async c=>{
       if(busy) return; busy = true;
