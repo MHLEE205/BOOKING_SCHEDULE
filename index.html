@@ -994,6 +994,14 @@ details.rp summary{cursor:pointer;font-size:12.5px}
 .b6-menu .mt{font-size:10.5px;padding:0 7px;border-radius:9px;white-space:nowrap;background:var(--surface3);color:var(--text2)}
 .b6-menu .mt.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
 .b6-menu .mt.w{background:color-mix(in srgb,#f08c00 18%,transparent);color:#f08c00;font-weight:700}
+.cp-warnm{border:2px solid var(--danger);max-width:640px}
+.cp-warnm h3{background:color-mix(in srgb,var(--danger) 14%,var(--surface));color:var(--danger);border-radius:10px 10px 0 0}
+.cp-warnlead{font-size:12.5px;margin-bottom:8px}
+.cp-warnt{width:100%;border-collapse:collapse;font-size:13px}
+.cp-warnt th{text-align:left;white-space:nowrap;padding:5px 10px 5px 0;color:var(--danger);vertical-align:top}
+.cp-warnt td{padding:5px 6px;border-top:1px solid var(--border);vertical-align:top}.cp-warnt tr:first-child td{border-top:0}
+.cp-warnt td:last-child{text-align:right;white-space:nowrap}
+.b6-btn.pri.cp-dis{opacity:.45;filter:grayscale(.4)}
 .b6-menu .mt.d{background:color-mix(in srgb,var(--danger) 16%,transparent);color:var(--danger);font-weight:700}
 .b6-menu .ms{display:block;font-size:10.5px;color:var(--text3);margin:1px 0 0 22px;line-height:1.35}
 .b6-menu .tipl{display:none}.b6-menu.tips .tipl{display:block}
@@ -1357,7 +1365,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.51', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.52', date:'2026-12-14', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -8253,12 +8261,12 @@ function cpNeedBad(b){
   COMPASS.NEED.forEach(k => {
     const lab = (COMPASS.FIELDS.find(f => f.k===k) || {}).label || COL_LABEL[k], v = cpSendVal(b, k), raw = str(b[k]);
     if(k==='bkgno' || k==='invoiceno'){
-      if(!v && blank(raw)) out.push({k:k, label:lab, empty:true, msg:lab+' が空です'});
-      else if(!v) out.push({k:k, label:lab, msg:lab+' の 1 行目が 空です — B-06 の表で 1 行目に '+lab+' を入れてください（今の内容: 「'+cpRawShow(raw)+'」）'});
-      else if(!CP_ALNUM.test(v)) out.push({k:k, label:lab, msg:lab+' の 1 行目「'+cpRawShow(v)+'」に 英数字が ありません — B-06 の表で 1 行目に '+lab+' を入れてください（今の内容: 「'+cpRawShow(raw)+'」）'});
+      if(!v && blank(raw)) out.push({k:k, label:lab, empty:true, msg:lab+' が空です', why:'空です'});
+      else if(!v) out.push({k:k, label:lab, msg:lab+' の 1 行目が 空です — B-06 の表で 1 行目に '+lab+' を入れてください（今の内容: 「'+cpRawShow(raw)+'」）', why:'1 行目が 空です（今の内容: 「'+cpRawShow(raw)+'」）'});
+      else if(!CP_ALNUM.test(v)) out.push({k:k, label:lab, msg:lab+' の 1 行目「'+cpRawShow(v)+'」に 英数字が ありません — B-06 の表で 1 行目に '+lab+' を入れてください（今の内容: 「'+cpRawShow(raw)+'」）', why:'1 行目に 英数字が ありません（今の内容: 「'+cpRawShow(raw)+'」）'});
       return; }
-    if(!v) out.push(blank(raw) ? {k:k, label:lab, empty:true, msg:lab+' が空です'} : {k:k, label:lab, msg:lab+' の 送る値が 空です（今の内容: 「'+cpRawShow(raw)+'」）'});
-    else if(DATE_FIELDS.has(k) && !cpDateOk(v)) out.push({k:k, label:lab, msg:lab+' が日付ではありません（'+v+'）'});
+    if(!v) out.push(blank(raw) ? {k:k, label:lab, empty:true, msg:lab+' が空です', why:'空です'} : {k:k, label:lab, msg:lab+' の 送る値が 空です（今の内容: 「'+cpRawShow(raw)+'」）', why:'送る値が 空です（今の内容: 「'+cpRawShow(raw)+'」）'});
+    else if(DATE_FIELDS.has(k) && !cpDateOk(v)) out.push({k:k, label:lab, msg:lab+' が日付ではありません（'+v+'）', why:'日付として 読めません（「'+cpRawShow(v)+'」）'});
   });
   return out;
 }
@@ -8268,6 +8276,34 @@ function cpGuardBk(b, where){
   const v = cpBkSend(b);
   if(!cpBkOk(v)){ const e = new Error('COMPASS への送信を中止しました — Booking no. が空です（'+where+'）。'+cpBkMsg(b)); e.bkBlock = true; throw e; }
   return v;
+}
+/* ⚠ COMPASS に送れません — 目立つ 警告の 窓 (Cowork 2026-12-14 v3.52): 前は ボタンが 押せない + 横の 字 だけで 見落としやすかった。
+   items: [{label, why, k (B-06 の列 — 「直す →」で その セルへ)}]。開いた時 1 回・送信内容を確認 を 押した時・メニューで 止まった時・送る 直前の 安全装置 */
+function cpWarnModal(b, items, lead){
+  const fixK = (items.find(x => x.k) || {}).k;
+  const body = '<div class="cp-warnlead">'+esc(lead || '次の 項目を 直してから もう一度 お願いします。Booking no. などが ないと COMPASS には 送りません。')+'</div>'
+    + '<table class="cp-warnt">'+items.map(x => '<tr><th>'+esc(x.label || '—')+'</th><td>'+esc(x.why || '')+'</td><td>'+(x.k && b ? '<button class="b6-btn sm cpw-fix" data-k="'+esc(x.k)+'" title="B-06 の表の この セルを 開く">直す →</button>' : '')+'</td></tr>').join('')+'</table>';
+  const btns = [{label:'閉じる', fn:c => c()}];
+  if(fixK && b) btns.push({label:'B-06 の表で 直す', pri:true, fn:c => { c(); cpFixCell(b, fixK); }});
+  const w = modal('⚠ COMPASS に送れません', body, btns);
+  w.el.classList.add('cp-warnbg'); w.el.querySelector('.b6-modal').classList.add('cp-warnm');
+  w.el.addEventListener('click', ev => { const f = ev.target.closest('.cpw-fix'); if(f){ w.close(); cpFixCell(b, f.dataset.k); } });
+  return w;
+}
+/* B-06 の表の その セルへ (COMPASS の 窓は 閉じる) → 編集 */
+function cpFixCell(b, k){
+  document.querySelectorAll('.b6-modal-bg').forEach(e => e.remove());
+  const td = document.querySelector('#b6-board tr[data-k="'+CSS.escape(b.bookkey)+'"] td[data-f="'+k+'"]');
+  if(td){ td.scrollIntoView({block:'center'}); startEdit(td); } else toast('表に この ブッキングの セルが 見つかりません（絞り込みを 外してください）', 'warn');
+}
+const cpNeedItems = b => cpNeedBad(b).map(x => ({k:x.k, label:x.label, why:x.why}));
+/* 送る 直前の 安全装置 (cpGuardBk・compassGuard) で 止まった 時も 同じ 窓 — 処理したら true */
+function cpBlockShow(b, e){
+  const m = String(e && e.message || e);
+  if(!(e && e.bkBlock) && !/write blocked: Booking/.test(m)) return false;
+  const it = b ? cpNeedItems(b).filter(x => x.k==='bkgno') : [];
+  cpWarnModal(b, it.length ? it : [{label:'Booking no.', why:'空です — 送るのを 中止しました', k:'bkgno'}], 'COMPASS への 送信を 中止しました（何も 送っていません）。');
+  return true;
 }
 function cpDateOrder(b){
   const ks = [['cyopen','CY Open'],['cycut','CY Cut'],['etd','ETD'],['eta','ETA']].filter(([k]) => cpDateOk(b[k])), out = [];
@@ -8316,6 +8352,7 @@ async function compassCheck(b){
       let o = await C.options(rel.target);
       if(f.k==='carrier') o = carrierOpts(o);
       L.nav = rel.nav; L.set = o.set; L.list = o.list; L.nameCol = o.nameCol; L.target = rel.target;
+      if(!(o.list || []).length) L.readErr = '0 件';   /* v3.52 */
       const c = blank(key) ? [] : cpMatch(o.list, cpAliases(f.k, key));
       let lr = !blank(key) && cpLearnedOf(learned, f.k, b, key);
       if(lr && lr.src==='hist' && c[0] && c[0].s>=80 && !(c[1] && c[1].s===c[0].s)) lr = null;
@@ -8327,7 +8364,7 @@ async function compassCheck(b){
       else L.note = blank(key) ? 'B-06 が空 — 必要なら選んでください' : c.length ? '候補から選んでください' : '「'+key+'」が一覧にない — 選んでください';
       L.auto = L.sel;
       R.allowed.add(rel.nav+'@odata.bind');
-    }catch(e){ L.note = '一覧を読めません（'+String(e.status||'')+'）→ 送らない'; }
+    }catch(e){ L.note = '一覧を読めません（'+String(e.status||'')+'）→ 送らない'; L.readErr = String(e.status || e.message || '通信'); }
     R.lookups.push(L);
   }
   /* ── 販売先・販売CO・乙仲・海上運賃区分・AM (2026-11-12 ユーザーと決めた形) ──
@@ -8360,6 +8397,7 @@ async function compassCheck(b){
     try{
       const par = f.parent ? R.lookups[exIdx[f.parent]] : null;
       const o = await C.options(tgt, par && par.target, f.k==='otsu' ? '乙仲' : '');
+      if(!(o.list || []).length) L.readErr = '0 件';   /* v3.52 */
       L.nav = rel ? rel.nav : null; L.set = o.set; L.list = f.k==='otsu' ? o.list.filter(x => otsuValid(x, otsuDay(b))) : o.list; L.target = tgt; L.hasParent = !!o.parentAttr; L.nameCol = o.nameCol;
       if(f.k==='saleco'){
         /* 〆 の販売契約は出さない (明細が全部 〆 の契約) — ユーザー 2026-11-17 */
@@ -8399,7 +8437,7 @@ async function compassCheck(b){
       }
       L.auto = L.sel;
       if(CFG.COMPASS_EXTRA_WRITE && rel) R.allowed.add(rel.nav+'@odata.bind');
-    }catch(e){ L.note = '一覧を読めません（'+String(e.status || e.message || '')+'）'; }
+    }catch(e){ L.note = '一覧を読めません（'+String(e.status || e.message || '')+'）'; L.readErr = String(e.status || e.message || '通信'); }
     R.lookups.push(L);
   }
   let amCol = null; M.attrs.forEach((a, k) => { if(!amCol && a.type==='Boolean' && /(^|\s|CUT\s*)(AM|ＡＭ)(\s|カット|$)|午前/i.test(a.label)) amCol = k; });
@@ -8926,7 +8964,7 @@ function compassBody(R, picks){
 /* ② 送る内容の確認 */
 async function openCompass(b){
   /* Booking no. (送る値) が 空なら 開かない — 案内だけ (v3.51) */
-  if(!cpBkOk(cpBkSend(b))){ modal('🚢 COMPASS に入力 — '+esc(bkLabel(b)), '<div><span class="bdg d">✕</span> <b style="color:var(--danger)">'+esc(cpBkMsg(b))+'</b></div><div class="muted" style="margin-top:6px;font-size:12px">Booking no. がないと COMPASS には 送りません。</div>', [{label:'閉じる', fn:c=>c()}]); return; }
+  if(!cpBkOk(cpBkSend(b))){ cpWarnModal(b, cpNeedItems(b)); return; }   /* v3.52 警告の 窓 */
   toast('COMPASS を確認しています（読み取りのみ）…', 'info');
   /* COMPASS に同じ Booking no. が既にあれば 入力画面は開かない (ユーザー 2026-11-17)。B-06 を「COMPASS済」にできる */
   const C = S.store.compass;
@@ -9017,7 +9055,7 @@ function openCompassUI(b, R){
   const m = modal('🚢 COMPASS に入力 — '+esc(bkLabel(b)), h, [
     {label:'キャンセル', fn:c=>c()},
     {label:'送信内容を確認 →', pri:true, fn:c=>{
-      { const ms = reqMiss(); if(ms.length || R.blocks.some(x => !/ が空です$/.test(x))){ reqPaint(); toast(ms.length ? '未入力: '+ms.join('・') : '進めません', 'danger'); return; } }
+      { const it = reqItems(); if(it.length){ reqPaint(); cpWarnModal(b, it); return; } }   /* v3.52 押せない 見た目でも 押すと 警告の 窓 */
       if(!ordOk){ const od = cpDateOrder(b);
         if(od.length){ modal('⚠ 日付の 順番', '<div>日付の 順番が 合いません（CY Open ≤ CY Cut ≤ ETD ≤ ETA）:</div><div style="margin:6px 0;color:var(--danger);font-weight:700">'+od.map(esc).join('<br>')+'</div><div class="muted" style="font-size:12px">このまま 進めますか？（B-06 の 日付を 直す時は キャンセル）</div>',
           [{label:'キャンセル', fn:x => x()}, {label:'このまま 進む', pri:true, fn:x => { x(); ordOk = true; m.el.querySelector('.ft .pri').click(); }}]); return; } }
@@ -9108,13 +9146,25 @@ function openCompassUI(b, R){
       const sl = m.el.querySelector('.cp-pick[data-i="'+i+'"]'); if(!sl || !sl.value) out.push(L.label.replace(/\s*\(港\)$/, '')); });
     return out;
   }
+  /* 警告の 窓の 中身: B-06 の 必須 (送る値)・一覧を 読めなかった・未選択・ほかの 進めない 理由 */
+  function reqItems(){
+    const it = cpNeedItems(b);
+    R.lookups.forEach((L, i) => { if(!COMPASS.NEED_PICK.includes(L.kind)) return;
+      const lab = L.label.replace(/\s*\(港\)$/, '');
+      if(L.readErr){ it.push({label:lab, why:'COMPASS の一覧を読めませんでした（'+lab+' — '+L.readErr+'）— ⟳ で読み直してください'}); return; }
+      const sl = m.el.querySelector('.cp-pick[data-i="'+i+'"]'); if(!sl || !sl.value) it.push({label:lab, why:'未選択'}); });
+    const nb = new Set(cpNeedBad(b).map(x => x.msg));
+    R.blocks.filter(x => !nb.has(x)).forEach(x => it.push({label:'進めません', why:x}));
+    return it;
+  }
   function reqPaint(){
     R.lookups.forEach((L, i) => { if(!COMPASS.NEED_PICK.includes(L.kind)) return;
       const tr = m.el.querySelector('tr[data-li="'+i+'"]'); if(!tr) return;
       const sl = tr.querySelector('.cp-pick'), miss = !sl || !sl.value;
       tr.classList.toggle('cp-miss', miss); const st = tr.querySelector('.cp-req'); if(st) st.style.visibility = miss ? '' : 'hidden'; });
     const ms = reqMiss(), oth = R.blocks.filter(x => !/ が空です$/.test(x));
-    bt.disabled = !!(ms.length || oth.length);
+    bt.classList.toggle('cp-dis', !!(ms.length || oth.length));   /* 押せない 見た目 (押すと 警告の 窓 — v3.52) */
+    bt.disabled = false;
     const parts = [];
     if(ms.length) parts.push('<div>✕ 未入力: '+esc(ms.join('・'))+'</div>');
     if(R.miss06.length) parts.push('<div style="font-weight:400;font-size:12px">'
@@ -9122,7 +9172,7 @@ function openCompassUI(b, R){
       + (R.miss06.some(x => x!=='Invoice no.') ? 'B-06 の表で 入力してから もう一度（'+esc(R.miss06.filter(x => x!=='Invoice no.').join('・'))+'）' : '')+'</div>');
     if(oth.length) parts.push('<div style="cursor:pointer" class="cp-whytop" title="クリックで 上の ✕ の項目へ">✕ 進めません: '+esc(oth.join(' ／ '))+'</div>');
     why.innerHTML = parts.join('');
-    bt.title = bt.disabled ? '進めません: '+[ms.length ? '未入力: '+ms.join('・') : ''].concat(oth).filter(Boolean).join(' ／ ') : '';
+    bt.title = bt.classList.contains('cp-dis') ? '進めません: '+[ms.length ? '未入力: '+ms.join('・') : ''].concat(oth).filter(Boolean).join(' ／ ') : '';
   }
   why.addEventListener('click', ev => {
     if(ev.target.closest('.cp-whytop')){ const bd = m.el.querySelector('.bd'); if(bd) bd.scrollTop = 0; return; }
@@ -9132,6 +9182,8 @@ function openCompassUI(b, R){
   });
   m.el.addEventListener('change', ev => { if(ev.target.closest('.cp-pick')) setTimeout(reqPaint, 0); });
   reqPaint();
+  /* 開いた時 1 回: B-06 の 必須 (送る値) が 空・読めない / COMPASS の一覧を 読めなかった → 警告の 窓 (v3.52) */
+  { const it = reqItems().filter(x => x.k || /一覧を読めません/.test(x.why)); if(it.length) cpWarnModal(b, it); }
 }
 /* 明細の画面 (dtlHtml) の操作 — COMPASS 入力 と 明細の変更入力 で共通。coId() = 今の 販売CO・paint() = 描き直し */
 function dtlWire(m, D, coId, paint){
@@ -9661,7 +9713,7 @@ function confirmCompass(b, R, picks){
         console.info('COMPASS 入力: ① 確認 '+(Date.now() - tA)+' ms');
         if(!ok) return;
         await sendCompass(b, R, body, test); c(); console.info('COMPASS 入力: 合計 '+(Date.now() - t0)+' ms'); }
-      catch(e){ toast(e.message.slice(0,160), 'danger'); }
+      catch(e){ if(!cpBlockShow(b, e)) toast(e.message.slice(0,160), 'danger'); }
       finally{ clearInterval(tick); cpProg(null); busy = false; if(cm.el.isConnected){ btns.forEach(x => x.disabled = false); pri.textContent = lbl0; } }
     }}]);
 }
@@ -11183,7 +11235,7 @@ async function compassDtlUpdate(b){
     }
     /* 送る前の確認画面 (ユーザー 2026-11-26): 何を COMPASS に追加・変更するかを 1 つの表で */
     if(!(await dtlSendAsk(b, D, patch, post, skipH + onlyH))) return false;
-    try{ cpGuardBk(b, '明細の変更入力'); }catch(e){ modal('明細の変更入力', '<div><span class="bdg d">✕</span> '+esc(e.message)+'</div>', [{label:'閉じる', fn:c=>c()}]); return false; }   /* v3.51 */
+    try{ cpGuardBk(b, '明細の変更入力'); }catch(e){ cpBlockShow(b, e); return false; }   /* v3.51 */
     const ok = [], ng = [];
     for(const x of patch){
       try{ await C.updateDetail(x.id, x.body, x.allowed, x.etag); ok.push('変更 '+x.label+'（'+x.ch.join('・')+'）'); }
@@ -11221,6 +11273,7 @@ async function sendCompassUpdate(b, X, picked, test){
   }
   try{ cpGuardBk(b, '変更入力'); await S.store.compass.update(X.id, body, allowed, X.etag); }
   catch(e){
+    if(cpBlockShow(b, e)) throw new Error('COMPASS への変更入力を中止しました — Booking no. が空です（何も送っていません）');
     if(e.status===412){ toast('COMPASS を読んだ後に COMPASS で変更がありました。もう一度「COMPASS に変更入力」を開いてください（何も送っていません）', 'warn'); return true; }
     throw new Error('COMPASS への変更入力に失敗: '+String(e.message || e).slice(0, 300));
   }
