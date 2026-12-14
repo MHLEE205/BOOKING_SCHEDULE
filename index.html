@@ -371,16 +371,62 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 .b6-t td .cmt-tri.res{border-right-color:#9ca3af}
 .b6-t td .cmt-tri.nw::before{content:'';position:absolute;top:-3px;right:-12px;width:6px;height:6px;border-radius:50%;background:#f59f00;box-shadow:0 0 0 1.5px var(--surface)}
 .b6-t tr.del td .cmt-tri{opacity:.6}
-#b6-cmtpv{position:fixed;z-index:60;max-width:300px;min-width:180px;background:#fffbe6;color:#212529;border:1px solid #e0c870;border-radius:6px;padding:6px 8px;font-size:12px;line-height:1.45;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none;white-space:pre-wrap;word-break:break-word}
-#b6-cmtpv .pi + .pi{border-top:1px dashed #e0c870;margin-top:4px;padding-top:4px}
-#b6-cmtpv .muted{color:#868e96}
-#b6-cmtpv .cm-res,.cm-res{color:#868e96;font-size:11.5px;font-weight:700}
-#b6-board > .b6-cpin{zoom:1;position:absolute;z-index:1;max-width:190px;min-width:90px;background:#fffbe6;color:#212529;border:1px solid #e0c870;border-left:3px solid #e03131;border-radius:5px;padding:3px 6px;font-size:11px;line-height:1.35;box-shadow:0 2px 8px rgba(0,0,0,.22);cursor:pointer}
-#b6-board > .b6-cpin.res{border-left-color:#9ca3af;opacity:.8}
-#b6-board > .b6-cpin.fold{min-width:0;padding:1px 5px}
+/* 吹き出し (v3.71): 付箋の ような 薄い 黄色 + セルを 指す しっぽ — メッセージ (青) とは 別の 見た目。黒い 画面は 暗い 黄色 */
+:root{--bb-bg:#fff8c5;--bb-bd:#e8d36a;--bb-tx:#3b3415;--bb-mu:#8a7d3c;--bb-ln:#efe2a0}
+[data-theme="dark"],[data-theme="focus"]{--bb-bg:#3b3514;--bb-bd:#8a7a2a;--bb-tx:#f1e9c0;--bb-mu:#bfb27a;--bb-ln:#5a5020}
+.b6-bub{position:fixed;z-index:80;width:300px;max-height:60vh;display:flex;flex-direction:column;background:var(--bb-bg);color:var(--bb-tx);border:1px solid var(--bb-bd);border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.18);font-size:12.5px;line-height:1.5;--ty:18px;--tx:30px}
+.b6-bub::before,.b6-bub::after{content:'';position:absolute;width:0;height:0;border:solid transparent}
+.b6-bub.sr::before{left:-11px;top:calc(var(--ty) - 10px);border-width:10px 11px 10px 0;border-right-color:var(--bb-bd)}
+.b6-bub.sr::after{left:-9.5px;top:calc(var(--ty) - 9px);border-width:9px 10px 9px 0;border-right-color:var(--bb-bg)}
+.b6-bub.sl::before{right:-11px;top:calc(var(--ty) - 10px);border-width:10px 0 10px 11px;border-left-color:var(--bb-bd)}
+.b6-bub.sl::after{right:-9.5px;top:calc(var(--ty) - 9px);border-width:9px 0 9px 10px;border-left-color:var(--bb-bg)}
+.b6-bub.sb::before{top:-11px;left:calc(var(--tx) - 10px);border-width:0 10px 11px 10px;border-bottom-color:var(--bb-bd)}
+.b6-bub.sb::after{top:-9.5px;left:calc(var(--tx) - 9px);border-width:0 9px 10px 9px;border-bottom-color:var(--bb-bg)}
+.b6-bub.st::before{bottom:-11px;left:calc(var(--tx) - 10px);border-width:11px 10px 0 10px;border-top-color:var(--bb-bd)}
+.b6-bub.st::after{bottom:-9.5px;left:calc(var(--tx) - 9px);border-width:10px 9px 0 9px;border-top-color:var(--bb-bg)}
+.b6-bub[hidden]{display:none}
+.b6-bub.busy{cursor:progress}
+.b6-bub .bh{display:flex;align-items:center;gap:2px;padding:6px 6px 4px 10px;border-bottom:1px solid var(--bb-ln);font-size:11px;color:var(--bb-mu)}
+.b6-bub .bt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b6-bub .bt b{color:var(--bb-tx)}
+.b6-bub .bi{display:inline-flex;gap:1px}
+.b6-bub .ic{border:0;background:none;color:var(--bb-mu);width:22px;height:22px;border-radius:6px;cursor:pointer;font-size:12px;padding:0;filter:grayscale(1);opacity:.75}
+.b6-bub .ic:hover{background:rgba(0,0,0,.08);opacity:1}
+.b6-bub .ic.on{filter:none;opacity:1;background:rgba(0,0,0,.08)}
+.b6-bub .bl{flex:1;min-height:0;overflow:auto;padding:4px 10px}
+.b6-bub .bl:empty{display:none}
+.b6-bub .bm{padding:4px 0}
+.b6-bub .bm + .bm{border-top:1px dashed var(--bb-ln)}
+.b6-bub .bw{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--bb-mu)}
+.b6-bub .bw i{width:7px;height:7px;border-radius:50%;flex:none}
+.b6-bub .bw b{color:var(--bb-tx)}
+.b6-bub .bo{margin-left:auto;visibility:hidden;display:inline-flex;gap:6px}
+.b6-bub .bm:hover .bo{visibility:visible}
+.b6-bub .bo button,.b6-bub .bo2 button{border:0;background:none;color:var(--bb-mu);font-size:10.5px;padding:0;cursor:pointer;text-decoration:underline}
+.b6-bub .bo .dg,.b6-bub .ic.dg:hover{color:#c92a2a}
+.b6-bub .bx{white-space:pre-wrap;word-break:break-word}
+.b6-bub .bg2{font-size:10.5px;color:var(--bb-mu);padding:2px 0}
+.b6-bub .br{font-size:11px;font-weight:700;color:var(--bb-mu);padding:3px 0}
+.b6-bub.res .bm{opacity:.65}
+.b6-bub .be{width:100%;box-sizing:border-box;border:1px solid var(--bb-bd);border-radius:6px;background:rgba(255,255,255,.5);color:inherit;font:inherit;resize:none;padding:3px 6px}
+.b6-bub .bo2{display:flex;justify-content:flex-end;gap:10px;margin-top:2px}
+.b6-bub .bo2 .pri{font-weight:700;color:var(--bb-tx)}
+.b6-bub .bn{display:flex;align-items:flex-end;gap:6px;padding:6px 8px 8px;border-top:1px solid var(--bb-ln)}
+.b6-bub .bn textarea{flex:1;min-height:26px;max-height:140px;box-sizing:border-box;border:1px solid var(--bb-bd);border-radius:8px;background:rgba(255,255,255,.55);color:inherit;font:inherit;resize:none;padding:3px 8px;overflow:auto}
+[data-theme="dark"] .b6-bub .bn textarea,[data-theme="focus"] .b6-bub .bn textarea,[data-theme="dark"] .b6-bub .be,[data-theme="focus"] .b6-bub .be{background:rgba(0,0,0,.25)}
+.b6-bub .bn .bs{border:1px solid var(--bb-bd);background:var(--bb-bd);color:#3b3415;border-radius:8px;height:26px;padding:0 10px;font-size:11.5px;font-weight:700;cursor:pointer}
+.b6-bub.pv{pointer-events:none;width:auto;max-width:280px;min-width:170px;padding:5px 10px;font-size:12px}
+.b6-bub.pv .bm{padding:2px 0}
+#b6-board > .b6-cpin{zoom:1;position:absolute;z-index:1;max-width:190px;min-width:90px;background:var(--bb-bg);color:var(--bb-tx);border:1px solid var(--bb-bd);border-radius:12px;padding:3px 8px;font-size:11px;line-height:1.35;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer}
+#b6-board > .b6-cpin::before,#b6-board > .b6-cpin::after{content:'';position:absolute;width:0;height:0;border:solid transparent}
+#b6-board > .b6-cpin::before{left:-8px;top:5px;border-width:6px 8px 6px 0;border-right-color:var(--bb-bd)}
+#b6-board > .b6-cpin::after{left:-6.5px;top:6px;border-width:5px 7px 5px 0;border-right-color:var(--bb-bg)}
+#b6-board > .b6-cpin.res{color:var(--bb-mu)}
+#b6-board > .b6-cpin.fold{min-width:0;padding:1px 6px}
+#b6-board > .b6-cpin .muted{color:var(--bb-mu)}
 #b6-board > .b6-cpin .cp-h{display:flex;align-items:center;gap:3px;white-space:nowrap}
-#b6-board > .b6-cpin .cp-h .muted{color:#868e96}
-#b6-board > .b6-cpin .cp-f{margin-left:auto;border:none;background:none;cursor:pointer;color:#495057;padding:0 2px;font-size:11px}
+#b6-board > .b6-cpin .cp-h .muted{color:var(--bb-mu)}
+#b6-board > .b6-cpin .cp-f{margin-left:auto;border:none;background:none;cursor:pointer;color:var(--bb-mu);padding:0 2px;font-size:11px}
 #b6-board > .b6-cpin .cp-t{white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .cm-w{display:flex;flex-direction:column;gap:8px;min-width:440px}
 .cm-l{max-height:46vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:2px}
@@ -1537,7 +1583,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.70', date:'2026-12-15', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.71', date:'2026-12-15', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -6063,68 +6109,103 @@ async function cmtDelAll(bk, tk){
   await cmtMutate(bk, d => { if(!d.th[tk]) return false; delete d.th[tk]; });
   return true;
 }
-/* 吹き出しの 窓 (スレッド) */
+/* 吹き出しを セルの 横に 置く (v3.71): 右 → 入らなければ 左 → それも だめなら 下。しっぽ (三角) は セルを 指す。
+   el = 置く 箱 (position:fixed)・td = セル。戻り値 false = セルが 表の 見える 所に ない */
+function cmtPlace(el, td){
+  const wrap = document.getElementById('b6-board'); if(!el || !td || !td.isConnected || !wrap) return false;
+  const r = td.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+  const thh = (wrap.querySelector('thead') || {getBoundingClientRect:() => ({height:0})}).getBoundingClientRect().height;
+  if(!r.width || r.bottom < wr.top + thh + 4 || r.top > wr.bottom - 4 || r.right < wr.left + 4 || r.left > wr.right - 4) return false;
+  const w = el.offsetWidth, h = el.offsetHeight, G = 11, M = 6;
+  let side = 'r', x = r.right + G, y;
+  if(x + w > innerWidth - M){ if(r.left - G - w >= M){ side = 'l'; x = r.left - G - w; } else { side = 'b'; } }
+  if(side==='b'){ x = Math.min(Math.max(M, r.left + r.width/2 - w/2), innerWidth - w - M); y = r.bottom + G; if(y + h > innerHeight - M) y = Math.max(M, r.top - G - h); }
+  else { y = Math.min(Math.max(M, r.top + Math.min(r.height, 40)/2 - 18), innerHeight - h - M); }
+  el.style.left = Math.round(x)+'px'; el.style.top = Math.round(y)+'px';
+  el.classList.remove('sr', 'sl', 'sb', 'st'); el.classList.add(side==='b' && y < r.top ? 'st' : 's'+side);
+  /* しっぽの 位置: 左右 = セルの 上の 方の 高さ・下 = セルの 真ん中 */
+  if(side==='b') el.style.setProperty('--tx', Math.round(Math.min(Math.max(14, r.left + r.width/2 - x), w - 14))+'px');
+  else el.style.setProperty('--ty', Math.round(Math.min(Math.max(12, r.top + Math.min(r.height, 40)/2 - y), h - 12))+'px');
+  return true;
+}
+/* 吹き出し (スレッド) — v3.71: 画面 真ん中の 窓 ではなく セルの 横の 付箋 の ような 吹き出し。外を 押す・Esc で 閉じる */
 function openCmt(bk, tk){
   const b = S.bk.get(bk); if(!b) return;
   if(S._cmtWin) S._cmtWin.close();
-  const k = cmtCol(tk), p = tk.split('|'), a = p[0]==='A' ? b.rows.find(x => x.id===p[1]) : null;
-  const where = esc(bkLabel(b))+' / '+esc(COL_LABEL[k] || k)+(a ? ' <span class="muted" style="font-weight:400;font-size:12px">（Packer 行 '+(b.rows.filter(x => !x.deleted).indexOf(a)+1)+'）</span>' : '');
-  const m = modal('💬 吹き出し — '+where, '<div class="cm-w"><div class="cm-l"></div><div class="cm-in"><textarea class="b6-in" rows="3" placeholder="吹き出しを 書く（Ctrl+Enter で 送信）"></textarea><div class="cm-ib"><span class="muted cm-st"></span><button class="b6-btn pri cm-send">送信</button></div></div></div>', [], false, true);
-  const ft = m.el.querySelector('.ft'); ft.style.display = '';
-  const L = m.el.querySelector('.cm-l'), ta = m.el.querySelector('textarea'), stx = m.el.querySelector('.cm-st');
-  const W = S._cmtWin = {bk:bk, tk:tk, edit:null, close:() => { m.el.remove(); if(S._cmtWin===W) S._cmtWin = null; }};
-  m.el.querySelector('.x').addEventListener('click', () => { if(S._cmtWin===W) S._cmtWin = null; });
-  const busy = async (fn, msg) => { stx.textContent = '保存中…'; try{ await fn(); stx.textContent = msg || ''; }catch(e){ stx.textContent = ''; toast('吹き出しを 保存できません: '+String(e.message || e).slice(0, 120), 'danger'); } };
+  const k = cmtCol(tk);
+  const el = document.createElement('div'); el.id = 'b6-cbub'; el.className = 'b6-bub';
+  el.innerHTML = '<div class="bh"><span class="bt">💬 <b>'+esc(bkLabel(b))+'</b> · '+esc(COL_LABEL[k] || k)+'</span><span class="bi"></span><button class="ic" data-bx="1" title="閉じる（Esc）">✕</button></div>'
+    + '<div class="bl"></div><div class="bn"><textarea rows="1" placeholder="この セルに 吹き出しを 書く…（Ctrl+Enter で 送信）"></textarea><button class="bs" title="送信（Ctrl+Enter）">送信</button></div>';
+  document.body.appendChild(el);
+  const L = el.querySelector('.bl'), ta = el.querySelector('textarea'), IC = el.querySelector('.bi');
+  const W = S._cmtWin = {bk:bk, tk:tk, edit:null, el:el};
+  const td = () => cmtTd(bk, tk);
+  W.place = () => { const t = td(); if(!t){ if(!W.noCell){ W.noCell = true; el.classList.add('sb'); el.style.left = Math.max(6, innerWidth/2 - el.offsetWidth/2)+'px'; el.style.top = '120px'; } return; }
+    W.noCell = false; if(!cmtPlace(el, t)) W.close(); };
+  const onDown = ev => { if(el.contains(ev.target)) return; if(ev.target.closest && (ev.target.closest('.cmt-tri') || ev.target.closest('.b6-cpin'))) return; W.close(); };
+  const onKey = ev => { if(ev.key==='Escape' && S._cmtWin===W){ ev.preventDefault(); ev.stopPropagation(); if(W.edit){ W.edit = null; W.draw(); } else W.close(); } };
+  const onMove = () => { if(S._cmtWin===W) W.place(); };
+  const wrap = document.getElementById('b6-board');
+  W.close = () => { el.remove(); if(S._cmtWin===W) S._cmtWin = null;
+    document.removeEventListener('mousedown', onDown, true); document.removeEventListener('keydown', onKey, true);
+    if(wrap) wrap.removeEventListener('scroll', onMove); removeEventListener('resize', onMove); };
+  setTimeout(() => document.addEventListener('mousedown', onDown, true), 0);
+  document.addEventListener('keydown', onKey, true);
+  if(wrap) wrap.addEventListener('scroll', onMove, {passive:true}); addEventListener('resize', onMove);
+  const busy = async fn => { el.classList.add('busy'); try{ await fn(); }catch(e){ toast('吹き出しを 保存できません: '+String(e.message || e).slice(0, 120), 'danger'); } finally{ el.classList.remove('busy'); } };
+  const grow = t => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 140)+'px'; };
   W.draw = () => {
     const th = cmtTh(bk, tk), me = cmtMe();
-    L.innerHTML = !th ? '<div class="muted" style="padding:10px 4px">まだ 吹き出しは ありません。下に 書いて 送信。</div>'
-      : (th.res ? '<div class="cm-res">✔ 解決済み — '+esc(th.res.nm || th.res.em)+' · '+esc(cmtFmtAt(th.res.at))+'</div>' : '')
-      + th.items.map(x => x.del ? '<div class="cm-gone" data-id="'+esc(x.id)+'">（'+esc(x.del.nm || x.del.em)+'さんが 削除しました · '+esc(cmtFmtAt(x.del.at))+'）</div>' : '<div class="cm-it'+(th.res ? ' done' : '')+'" data-id="'+esc(x.id)+'"><div class="cm-h"><span class="cm-av" style="--pc:'+presColor(x.em)+'">'+esc(presInit(x.nm || x.em))+'</span><b>'+esc(x.nm || x.em)+'</b><span class="muted">'+esc(cmtFmtAt(x.at))+(x.ed ? '（編集済み）' : '')+'</span>'
-        + (W.edit!==x.id ? '<span class="cm-ops">'+(x.em===me ? '<button class="b6-btn sm" data-ced="'+esc(x.id)+'">編集</button>' : '')+'<button class="b6-btn sm dng" data-cdl="'+esc(x.id)+'" title="'+(x.em===me ? '自分の コメントを 削除' : 'この コメントを 削除（誰でも）')+'">削除</button></span>' : '')+'</div>'
-        + (W.edit===x.id ? '<textarea class="b6-in cm-et" rows="3">'+esc(x.t)+'</textarea><div class="cm-ib"><button class="b6-btn sm" data-cec="1">キャンセル</button><button class="b6-btn sm pri" data-ces="'+esc(x.id)+'">保存</button></div>'
-          : '<div class="cm-t">'+esc(x.t)+'</div>')+'</div>').join('');
-    ft.innerHTML = '';
-    const btn = (label, fn, cls) => { const e = document.createElement('button'); e.className = 'b6-btn'+(cls ? ' '+cls : ''); e.textContent = label; e.addEventListener('click', fn); ft.appendChild(e); };
-    if(th){
-      btn(th.pin ? '📌 常に表示 ON' : '📌 常に表示', () => busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t) return false; t.pin = !t.pin; })), th.pin ? 'on' : '');
-      btn(th.res ? '↺ 再開' : '✔ 解決', () => busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t) return false; t.res = t.res ? null : {em:me, nm:myName() || me, at:new Date().toISOString()}; })));
-      btn('🗑 この吹き出しを 全部 削除', () => busy(() => cmtDelAll(bk, tk)), 'dng');
-    }
-    btn('閉じる', () => W.close(), 'pri');
-    if(th){ cmtMarkRead(bk, tk); const td0 = cmtTd(bk, tk), tri = td0 && td0.querySelector('.cmt-tri'); if(tri) tri.classList.remove('nw'); }   /* 読んだ — 点を すぐ 消す */
+    IC.innerHTML = th ? '<button class="ic'+(th.pin ? ' on' : '')+'" data-bpin="1" title="'+(th.pin ? '常に表示 を やめる' : '📌 常に表示（全員の 表に 出す）')+'">📌</button>'
+      + '<button class="ic'+(th.res ? ' on' : '')+'" data-bres="1" title="'+(th.res ? '↺ 再開' : '✔ 解決')+'">✔</button>'
+      + '<button class="ic dg" data-ball="1" title="🗑 この吹き出しを 全部 削除">🗑</button>' : '';
+    el.classList.toggle('res', !!(th && th.res));
+    L.innerHTML = !th ? '' : (th.res ? '<div class="br">✔ 解決済み — '+esc(th.res.nm || th.res.em)+' · '+esc(cmtFmtAt(th.res.at))+'</div>' : '')
+      + th.items.map(x => x.del ? '<div class="bg2">（'+esc(x.del.nm || x.del.em)+'さんが 削除しました · '+esc(cmtFmtAt(x.del.at))+'）</div>'
+        : '<div class="bm" data-id="'+esc(x.id)+'"><div class="bw"><i style="background:'+presColor(x.em)+'"></i><b>'+esc(x.nm || x.em)+'</b><span class="tm">'+esc(cmtFmtAt(x.at))+(x.ed ? '（編集済み）' : '')+'</span>'
+          + (W.edit!==x.id ? '<span class="bo">'+(x.em===me ? '<button data-ced="'+esc(x.id)+'">編集</button>' : '')+'<button class="dg" data-cdl="'+esc(x.id)+'">削除</button></span>' : '')+'</div>'
+          + (W.edit===x.id ? '<textarea class="be">'+esc(x.t)+'</textarea><div class="bo2"><button data-cec="1">キャンセル</button><button class="pri" data-ces="'+esc(x.id)+'">保存</button></div>'
+            : '<div class="bx">'+esc(x.t)+'</div>')+'</div>').join('');
+    if(th){ cmtMarkRead(bk, tk); const t0 = td(), tri = t0 && t0.querySelector('.cmt-tri'); if(tri) tri.classList.remove('nw'); }   /* 読んだ — 点を すぐ 消す */
     L.scrollTop = L.scrollHeight;
+    W.place();
   };
-  const send = () => { const t = ta.value.replace(/\s+$/, ''); if(!t.trim()) return; ta.value = '';
+  const send = () => { const t = ta.value.replace(/\s+$/, ''); if(!t.trim()) return; ta.value = ''; grow(ta);
     busy(() => cmtMutate(bk, d => { const t0 = d.th[tk] || (d.th[tk] = {items:[], res:null, pin:false}); t0.items.push({id:cmtNewId(), em:cmtMe(), nm:myName() || cmtMe(), at:new Date().toISOString(), t:t.slice(0, 4000)}); if(t0.res) t0.res = null; })); };
-  m.el.querySelector('.cm-send').addEventListener('click', send);
-  ta.addEventListener('keydown', ev => { if(ev.key==='Enter' && (ev.ctrlKey || ev.metaKey)){ ev.preventDefault(); send(); } ev.stopPropagation(); });
-  L.addEventListener('keydown', ev => ev.stopPropagation());
-  L.addEventListener('click', ev => {
+  el.querySelector('.bs').addEventListener('click', send);
+  ta.addEventListener('input', () => grow(ta));
+  el.addEventListener('keydown', ev => { if(ev.key==='Escape') return; if(ev.key==='Enter' && (ev.ctrlKey || ev.metaKey) && ev.target===ta){ ev.preventDefault(); send(); } ev.stopPropagation(); });
+  el.addEventListener('click', ev => {
+    ev.stopPropagation();
     const bt = ev.target.closest('button'); if(!bt) return;
-    if(bt.dataset.ced){ W.edit = bt.dataset.ced; W.draw(); const e = L.querySelector('.cm-et'); if(e){ e.focus(); e.setSelectionRange(e.value.length, e.value.length); } return; }
+    const me = cmtMe();
+    if(bt.dataset.bx){ W.close(); return; }
+    if(bt.dataset.bpin){ busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t) return false; t.pin = !t.pin; })); return; }
+    if(bt.dataset.bres){ busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t) return false; t.res = t.res ? null : {em:me, nm:myName() || me, at:new Date().toISOString()}; })); return; }
+    if(bt.dataset.ball){ busy(() => cmtDelAll(bk, tk)); return; }
+    if(bt.dataset.ced){ W.edit = bt.dataset.ced; W.draw(); const e = L.querySelector('.be'); if(e){ grow(e); e.focus(); e.setSelectionRange(e.value.length, e.value.length); } return; }
     if(bt.dataset.cec){ W.edit = null; W.draw(); return; }
-    if(bt.dataset.ces){ const id = bt.dataset.ces, v = (L.querySelector('.cm-et') || {}).value || ''; if(!v.trim()) return; W.edit = null;
-      busy(() => cmtMutate(bk, d => { const x = d.th[tk] && d.th[tk].items.find(y => y.id===id); if(!x || x.em!==cmtMe()) return false; x.t = v.replace(/\s+$/, '').slice(0, 4000); x.ed = new Date().toISOString(); })); return; }
+    if(bt.dataset.ces){ const id = bt.dataset.ces, v = (L.querySelector('.be') || {}).value || ''; if(!v.trim()) return; W.edit = null;
+      busy(() => cmtMutate(bk, d => { const x = d.th[tk] && d.th[tk].items.find(y => y.id===id); if(!x || x.em!==cmtMe() || x.del) return false; x.t = v.replace(/\s+$/, '').slice(0, 4000); x.ed = new Date().toISOString(); })); return; }
     if(bt.dataset.cdl){ const id = bt.dataset.cdl, th = cmtTh(bk, tk), x0 = th && th.items.find(y => y.id===id); if(!x0) return;
       if(!confirm(x0.em===cmtMe() ? 'この 吹き出しを 削除しますか？（全員の 画面から 消えます）' : (x0.nm || x0.em)+'さんの 吹き出しを 削除しますか？（全員の 画面から 消えます）')) return;
       /* v3.69: 削除は 誰でも (編集は 本人だけ のまま)。本文は 消して 印だけ 残す */
       busy(() => cmtMutate(bk, d => { const t = d.th[tk], y = t && t.items.find(z => z.id===id); if(!y || y.del) return false; delete y.t; delete y.ed; y.del = {em:cmtMe(), nm:myName() || cmtMe(), at:new Date().toISOString()}; })); return; }
   });
   W.draw();
-  setTimeout(() => ta.focus(), 100);
+  setTimeout(() => ta.focus(), 50);
 }
-/* マウスを 乗せた 時の 小さい 見本 (最後の 2 つ) */
+/* マウスを 乗せた 時の 小さい 見本 (最後の 2 つ) — 同じ 付箋の 形・しっぽ付き (v3.71) */
 function cmtPreview(td, show){
   let pv = document.getElementById('b6-cmtpv');
-  if(!show){ if(pv) pv.hidden = true; return; }
+  if(!show || S._cmtWin){ if(pv) pv.hidden = true; return; }
   const tr = td.closest('tr'), bk = tr && tr.dataset.k, tri = td.querySelector('.cmt-tri'), th = tri && cmtTh(bk, tri.dataset.cmt); if(!th){ if(pv) pv.hidden = true; return; }
-  if(!pv){ pv = document.createElement('div'); pv.id = 'b6-cmtpv'; document.body.appendChild(pv); }
-  pv.innerHTML = (th.res ? '<div class="cm-res">✔ 解決済み</div>' : '') + cmtLive(th).slice(-2).map(x => '<div class="pi"><b style="color:'+presColor(x.em)+'">'+esc(x.nm || x.em)+'</b> <span class="muted">'+esc(cmtFmtAt(x.at))+'</span><div>'+esc(x.t.length > 160 ? x.t.slice(0, 160)+'…' : x.t)+'</div></div>').join('')
-    + (cmtLive(th).length > 2 ? '<div class="muted" style="font-size:11px">… ほか '+(cmtLive(th).length-2)+' 件</div>' : '') + '<div class="muted" style="font-size:10.5px;margin-top:3px">右上の 三角を 押すと 開く</div>';
+  if(!pv){ pv = document.createElement('div'); pv.id = 'b6-cmtpv'; pv.className = 'b6-bub pv'; document.body.appendChild(pv); }
+  pv.classList.toggle('res', !!th.res);
+  pv.innerHTML = (th.res ? '<div class="br">✔ 解決済み</div>' : '') + cmtLive(th).slice(-2).map(x => '<div class="bm"><div class="bw"><i style="background:'+presColor(x.em)+'"></i><b>'+esc(x.nm || x.em)+'</b><span class="tm">'+esc(cmtFmtAt(x.at))+'</span></div><div class="bx">'+esc(x.t.length > 160 ? x.t.slice(0, 160)+'…' : x.t)+'</div></div>').join('')
+    + (cmtLive(th).length > 2 ? '<div class="bg2">… ほか '+(cmtLive(th).length-2)+' 件</div>' : '') + '<div class="bg2">右上の 三角を 押すと 開く</div>';
   pv.hidden = false;
-  const r = td.getBoundingClientRect(), w = pv.offsetWidth, h = pv.offsetHeight;
-  let x = r.right + 6, y = r.top; if(x + w > innerWidth - 4) x = Math.max(4, r.left - w - 6); if(y + h > innerHeight - 4) y = Math.max(4, innerHeight - h - 4);
-  pv.style.left = x+'px'; pv.style.top = y+'px';
+  if(!cmtPlace(pv, td)) pv.hidden = true;
 }
 /* 📌 常に表示: セルの 横に 小さい 吹き出し (表と 一緒に スクロール)。▾ で たたむ (自分だけ) */
 const cmtFoldKey = () => 'b6.cmtFold.'+cmtMe();
@@ -6139,7 +6220,7 @@ function cmtPinPaint(){
       const td = cmtTd(bk, tk); if(!td) return; const r = td.getBoundingClientRect(); if(!r.width) return;
       const x = lv[lv.length-1], fold = F.has(bk+'#'+tk);
       const d = document.createElement('div'); d.className = 'b6-cpin'+(fold ? ' fold' : '')+(th.res ? ' res' : ''); d.dataset.bk = bk; d.dataset.tk = tk;
-      d.style.left = (r.right - wr.left - wrap.clientLeft + wrap.scrollLeft + 3)+'px'; d.style.top = (r.top - wr.top - wrap.clientTop + wrap.scrollTop)+'px';
+      d.style.left = (r.right - wr.left - wrap.clientLeft + wrap.scrollLeft + 10)+'px'; d.style.top = (r.top - wr.top - wrap.clientTop + wrap.scrollTop)+'px';
       d.innerHTML = fold ? '<span class="cp-o" title="開く">💬'+lv.length+'</span>'
         : '<div class="cp-h"><b style="color:'+presColor(x.em)+'">'+esc(x.nm || x.em)+'</b>'+(lv.length > 1 ? '<span class="muted"> ほか '+(lv.length-1)+'</span>' : '')+'<button class="cp-f" title="たたむ（自分の 画面だけ）">▾</button></div><div class="cp-t">'+esc(x.t)+'</div>';
       wrap.appendChild(d); });
