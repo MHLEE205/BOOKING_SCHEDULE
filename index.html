@@ -232,7 +232,7 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 .b6-fmt button.pre.fb{font-weight:800}.b6-fmt button.pre.fit{font-style:italic}.b6-fmt button.pre.ful{text-decoration:underline}.b6-fmt button.pre.fst{text-decoration:line-through}.b6-fmt button.pre.ful.fst{text-decoration:underline line-through}
 .b6-fmt button:disabled{opacity:.45;cursor:default}
 /* 書式の 窓 (v3.68 Cowork 2026-12-15 — 形だけ): 幅 360px・左 名札 70px の 格子・見本 20px・ボタン 24px の 組 */
-.b6-fmt.b6-fmt2{width:360px;min-width:0;box-sizing:border-box;padding:10px 12px 12px;max-height:calc(100vh - 16px);overflow-y:auto;overflow-x:hidden}
+.b6-fmt.b6-fmt2{width:380px;min-width:0;box-sizing:border-box;padding:10px 12px 12px;max-height:calc(100vh - 16px);overflow-y:auto;overflow-x:hidden}
 .b6-fmt2 .fx-h{display:flex;align-items:center;gap:6px;margin-bottom:4px;padding-bottom:7px;border-bottom:1px solid var(--border)}
 .b6-fmt2 .fx-t{flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .b6-fmt2 .fx-t b{font-weight:800}
@@ -241,7 +241,14 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 .b6-fmt2 .fx-hb .hb{height:24px;box-sizing:border-box;padding:0 8px;border-radius:6px;border:1px solid var(--border);background:var(--read);color:var(--text);font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:3px}
 .b6-fmt2 .fx-hb .hb:hover{border-color:var(--accent)}
 .b6-fmt2 .fx-hb .hb.has{background:color-mix(in srgb,#f59f00 22%,transparent);border-color:#f59f00}
-.b6-fmt2 .fx-hb .hb.del{padding:0 5px;color:var(--danger);font-weight:400}
+.b6-fmt2 .fx-hb{gap:6px}
+.b6-fmt2 .fx-hg{display:inline-flex;gap:3px}
+.b6-fmt2 .fx-hb .hb{padding:0 5px;font-size:10.5px;gap:2px}
+.b6-fmt2 .fx-t{display:flex;flex-direction:column;line-height:1.25}
+.b6-fmt2 .fx-t>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b6-fmt2 .fx-k{font-size:10.5px}
+.b6-fmt2 .fx-hb .hb.del{color:var(--danger);font-weight:600}
+.b6-fmt2 .fx-hb .hb:disabled{opacity:.4;cursor:default;border-color:var(--border)}
 .b6-fmt2 .fx-s{display:flex;align-items:center;margin:9px 0 4px;padding-top:6px;border-top:1px solid var(--border);font-size:10.5px;font-weight:700;color:var(--text3);letter-spacing:.04em}
 .b6-fmt2 .fx-h + .fx-s{border-top:none;padding-top:0}
 .b6-fmt2 .fx-x{margin-left:auto;border:none;background:none;padding:0 2px;font-size:10.5px;font-weight:400;letter-spacing:0;color:var(--text3);cursor:pointer}
@@ -1530,7 +1537,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.69', date:'2026-12-15', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.70', date:'2026-12-15', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -3672,8 +3679,8 @@ function openColPick(){
       + '<td>'+(sp ? inSeg(k) : '<span class="muted">—</span>')+'</td></tr>'; };
   const h = '<div class="muted" style="font-size:12px;margin-bottom:6px">自分の画面だけに 反映されます</div>'
     + '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;margin-bottom:8px" title="ほかの 人が No. で 選んだ ブッキングに その人の 色の 枠と 名前を 出す（自分の 画面だけ）"><input type="checkbox" id="cpk-psel"'+(presSelOn() ? ' checked' : '')+'>他の人の 選択を 表示</label>'
-    + '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;margin:0 0 8px 14px" title="セルの 💬 コメント (三角・常に表示の 吹き出し) を 出す（自分の 画面だけ）"><input type="checkbox" id="cpk-cmt"'+(cmtOn() ? ' checked' : '')+'>コメントを 表示</label>'
-    + '<button type="button" class="b6-btn sm" id="cpk-cmtl" style="margin:0 0 8px 10px" title="解決して いない コメントの 一覧 — 押すと その セルへ">💬 コメント 一覧</button>'
+    + '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;margin:0 0 8px 14px" title="セルの 💬 吹き出し (三角・常に表示の 吹き出し) を 出す（自分の 画面だけ）"><input type="checkbox" id="cpk-cmt"'+(cmtOn() ? ' checked' : '')+'>吹き出しを 表示</label>'
+    + '<button type="button" class="b6-btn sm" id="cpk-cmtl" style="margin:0 0 8px 10px" title="解決して いない 吹き出しの 一覧 — 押すと その セルへ">💬 吹き出し 一覧</button>'
     + '<table class="cpk-t"><thead><tr><th class="c">表示</th><th>列の名前</th><th class="c">まとめ方</th><th>入力</th></tr></thead><tbody>'+optKs.map(row).join('')+'</tbody></table>'
     + '<details class="cpk-fx"><summary>COMPASS 列（いつも表示）</summary><div class="l">'
     + fixKs.map(k => '<span>'+esc(COL_LABEL[k])+(k==='customs' ? ' <span title="1 ブッキング 1 業者 — 結合・入力方式 固定">（結合 固定）</span>' : '')+'</span>').join('')+'</div></details>';
@@ -5162,10 +5169,12 @@ function openFmt(ev, td, opt){
     const tg2 = (key, label, st, tip) => '<button class="sz'+(f[key] ? ' on' : '')+'" data-fk="'+key+'" data-v="'+(f[key] ? '' : '1')+'" style="'+st+'" title="'+tip+'">'+label+'</button>';
     const BDI = [['o','□','外枠'+(multi || rowMode ? '（選んだ 範囲の 外側）' : '')],['t','▔','上'],['b','▁','下'],['l','▏','左'],['r','▕','右'],['n','⊘','枠なし']];
     m.classList.add('b6-fmt2');
-    m.innerHTML = '<div class="fx-h"><span class="fx-t">'+(rowMode ? '<b>行全体</b>（'+T.length+' セル）' : multi ? '<b>'+T.length+' セル</b> をまとめて' : '<b>'+esc(bkLabel(bb))+'</b><span class="fx-k"> · '+esc(COL_LABEL[k]||k)+'</span>')+'</span>'
-      + (MEMO_COLS.has(k) && !(opt && opt.no) ? '<span class="fx-hb"><button class="hb'+(hasMemo ? ' has' : '')+'" data-memo1="1" title="このセルに メモ'+(multi || rowMode ? '（'+esc(COL_LABEL[k]||k)+'）' : '')+(hasMemo ? ' — メモあり' : '')+'">📝 メモ</button>'
-        + (hasMemo ? '<button class="hb del" data-memodel="1" title="このセルのメモを削除">🗑</button>' : '')
-        + (multi || rowMode ? '' : '<button class="hb'+(hasCmt ? ' has' : '')+'" data-cmt1="1" title="このセルに コメント（Shift+F2）— 全員に 見える 吹き出し">💬 コメント</button>')+'</span>' : '')+'</div>'
+    m.innerHTML = '<div class="fx-h"><span class="fx-t">'+(rowMode ? '<b>行全体</b>（'+T.length+' セル）' : multi ? '<b>'+T.length+' セル</b> をまとめて' : '<b title="'+esc(bkLabel(bb))+'">'+esc(bkLabel(bb))+'</b><span class="fx-k" title="'+esc(COL_LABEL[k]||k)+'">'+esc(COL_LABEL[k]||k)+'</span>')+'</span>'
+      /* v3.70: 4 つ (同じ 形・24px・2 つずつ): 📝 メモ / 🗑 メモ削除 | 💬 吹き出し / 🗑 吹き出し削除。削除は ある 時だけ 押せる */
+      + (MEMO_COLS.has(k) && !(opt && opt.no) ? '<span class="fx-hb"><span class="fx-hg"><button class="hb'+(hasMemo ? ' has' : '')+'" data-memo1="1" title="このセルに メモ'+(multi || rowMode ? '（'+esc(COL_LABEL[k]||k)+'）' : '')+(hasMemo ? ' — メモあり' : '')+'">📝 メモ</button>'
+        + '<button class="hb del" data-memodel="1"'+(hasMemo ? ' title="このセルの メモを 削除"' : ' disabled title="メモは ありません"')+'>🗑 メモ削除</button></span>'
+        + (multi || rowMode ? '' : '<span class="fx-hg"><button class="hb'+(hasCmt ? ' has' : '')+'" data-cmt1="1" title="このセルに 吹き出し（Shift+F2）— 全員に 見える">💬 吹き出し</button>'
+          + '<button class="hb del" data-cmtdel="1"'+(hasCmt ? ' title="この セルの 吹き出しを 全部 削除（'+cmtLive(hasCmt).length+' 件）"' : ' disabled title="吹き出しは ありません"')+'>🗑 吹き出し削除</button></span>')+'</span>' : '')+'</div>'
       + (rowOk ? row2('どこに', seg('<button class="sz'+(rowMode ? ' on' : '')+'" data-mode="row">行全体</button><button class="sz'+(!rowMode ? ' on' : '')+'" data-mode="cell">このセルだけ</button>')) : '')
       + (rec.length ? row2('よく使う', '<span class="fx-sws">'+rec.map((p, i) => '<button class="pre'+fmtPreCls(p)+'" data-pre="'+i+'" title="'+esc(fmtPreTip(p))+'">Aa</button>').join('')+'</span>') : '')
       + sec2('文字', '<button class="fx-x" data-clr="t" title="'+esc(where)+'の 文字の色・サイズ・太字・斜体・線を消す">× 文字の書式を消す</button>')
@@ -5184,7 +5193,7 @@ function openFmt(ev, td, opt){
         + '<button class="sz" data-cpaste="1"'+(S.cellClip ? ' title="このセルを 左上にして 貼り付け (Ctrl+V) — '+S.cellClip.length+' セル"' : ' disabled title="先に セルをコピー (Ctrl+C)"')+'>貼り付け</button>')
         + '<span class="fx-dot">·</span><span class="fx-l2">書式だけ</span>'+seg('<button class="sz" data-copy="1"'+(multi ? ' disabled title="1 つのセルで コピーしてください"' : ' title="このセルの書式をコピー (Alt+C)"')+'>コピー</button>'
         + '<button class="sz" data-paste="1"'+(clip ? ' title="'+esc((fmtPreTip(clip) || '書式なし')+' を貼り付け (Alt+V)')+'"' : ' disabled title="先に 書式をコピー (Alt+C)"')+'>貼り付け</button>')+'</div>'
-      + '<div class="fx-f"><button class="fx-q'+(S._fmtHelp ? ' on' : '')+'" data-help="1">? 使い方</button><button class="sz dz call" data-clear="1" title="'+esc(where)+'の 文字・背景・枠線の 書式を 全部消す（メモ・コメントは消えません）">🧹 書式を全部クリア</button></div>'
+      + '<div class="fx-f"><button class="fx-q'+(S._fmtHelp ? ' on' : '')+'" data-help="1">? 使い方</button><button class="sz dz call" data-clear="1" title="'+esc(where)+'の 文字・背景・枠線の 書式を 全部消す（メモ・吹き出しは消えません）">🧹 書式を全部クリア</button></div>'
       + (S._fmtHelp ? '<div class="hint">👥 書式は 全員に 共有されます。<br>・Ctrl+クリック = セルを 足す / Shift+クリック = 範囲 → 右クリックで まとめて<br>・No. を 押して 行を 選ぶと「行全体」に まとめて<br>・「よく使う」= 最近 使った 書式<br>・コピー: 文字＋書式 = Ctrl+C / Ctrl+V、書式だけ = Alt+C / Alt+V<br>・文字を ドラッグで 選んで 右クリック = 選んだ 文字だけに 書式</div>' : '')
       + '<div class="fmz" title="ドラッグで メニュー全体を 大きく・小さく（ダブルクリックで 元の大きさ）"></div>';
   };
@@ -5195,6 +5204,7 @@ function openFmt(ev, td, opt){
     const bt = e.target.closest('button'); if(!bt || bt.disabled) return;
     if(bt.dataset.memo1){ closeMenu(); openCellMemo(b, a, k); return; }
     if(bt.dataset.cmt1){ closeMenu(); openCmt(b.bookkey, cmtTk(td.dataset.lv, td.dataset.aid, k)); return; }
+    if(bt.dataset.cmtdel){ closeMenu(); try{ await cmtDelAll(b.bookkey, cmtTk(td.dataset.lv, td.dataset.aid, k)); }catch(err){ toast('吹き出しを 削除できません: '+String(err.message || err).slice(0, 120), 'danger'); } return; }
     /* メモ削除 (ユーザー 2026-12-03) */
     if(bt.dataset.memodel){ const {bb, aa} = cur(), id = cellMemoId(bb, aa, k);
       closeMenu(); if(!confirm('このセルのメモを削除しますか？（全員のメモから消えます）')) return;
@@ -5951,7 +5961,7 @@ function cmtMarkRead(bk, tk){ const th = cmtTh(bk, tk); if(!th) return; const R 
 /* セルに 付ける 三角 */
 function cmtDeco(lv, b, aid, k){
   if(!cmtOn() || !b) return ''; const tk = cmtTk(lv, aid, k), th = cmtTh(b.bookkey, tk); if(!th) return '';
-  return '<span class="cmt-tri'+(th.res ? ' res' : '')+(cmtUnread(b.bookkey, tk, th) ? ' nw' : '')+'" data-cmt="'+esc(tk)+'" title="💬 コメント '+cmtLive(th).length+' 件'+(th.res ? '（解決済み）' : '')+' — 押すと 開く"></span>';
+  return '<span class="cmt-tri'+(th.res ? ' res' : '')+(cmtUnread(b.bookkey, tk, th) ? ' nw' : '')+'" data-cmt="'+esc(tk)+'" title="💬 吹き出し '+cmtLive(th).length+' 件'+(th.res ? '（解決済み）' : '')+' — 押すと 開く"></span>';
 }
 /* 書く (読む → 変える → etag で 保存。ほかの 人と 重なったら やり直す) */
 async function cmtMutate(bk, fn){
@@ -6030,7 +6040,7 @@ function cmtToast(who, b, tk){
   let box = document.getElementById('b6-cnote');
   if(!box){ box = document.createElement('div'); box.id = 'b6-cnote'; document.body.appendChild(box); }
   const el = document.createElement('div'); el.className = 'cn'; el.title = '押すと その セルへ';
-  el.innerHTML = '💬 <b>'+esc(who)+'</b>さんが <b>'+esc(bkLabel(b))+'</b> の '+esc(COL_LABEL[cmtCol(tk)] || cmtCol(tk))+' に コメント<button class="x" title="閉じる">✕</button>';
+  el.innerHTML = '💬 <b>'+esc(who)+'</b>さんが <b>'+esc(bkLabel(b))+'</b> の '+esc(COL_LABEL[cmtCol(tk)] || cmtCol(tk))+' に 吹き出し<button class="x" title="閉じる">✕</button>';
   el.addEventListener('click', ev => { el.remove(); if(ev.target.closest('.x')) return; cmtGo(b.bookkey, tk, true); });
   box.appendChild(el); setTimeout(() => el.remove(), 15e3);
 }
@@ -6046,21 +6056,28 @@ function cmtGo(bk, tk, openWin){
   td.scrollIntoView({block:'center', inline:'center'}); setCellSel(td);
   if(openWin) openCmt(bk, tk);
 }
+/* その セルの 吹き出しを 全部 削除 (誰でも・確認) — 窓の 下 と 書式 窓の「🗑 吹き出し削除」(v3.70) */
+async function cmtDelAll(bk, tk){
+  const th = cmtTh(bk, tk); if(!th) return false;
+  if(!confirm('この セルの 吹き出しを 全部 削除しますか？（'+cmtLive(th).length+' 件・全員の 画面から 消えます）')) return false;
+  await cmtMutate(bk, d => { if(!d.th[tk]) return false; delete d.th[tk]; });
+  return true;
+}
 /* 吹き出しの 窓 (スレッド) */
 function openCmt(bk, tk){
   const b = S.bk.get(bk); if(!b) return;
   if(S._cmtWin) S._cmtWin.close();
   const k = cmtCol(tk), p = tk.split('|'), a = p[0]==='A' ? b.rows.find(x => x.id===p[1]) : null;
   const where = esc(bkLabel(b))+' / '+esc(COL_LABEL[k] || k)+(a ? ' <span class="muted" style="font-weight:400;font-size:12px">（Packer 行 '+(b.rows.filter(x => !x.deleted).indexOf(a)+1)+'）</span>' : '');
-  const m = modal('💬 コメント — '+where, '<div class="cm-w"><div class="cm-l"></div><div class="cm-in"><textarea class="b6-in" rows="3" placeholder="コメントを 書く（Ctrl+Enter で 送信）"></textarea><div class="cm-ib"><span class="muted cm-st"></span><button class="b6-btn pri cm-send">送信</button></div></div></div>', [], false, true);
+  const m = modal('💬 吹き出し — '+where, '<div class="cm-w"><div class="cm-l"></div><div class="cm-in"><textarea class="b6-in" rows="3" placeholder="吹き出しを 書く（Ctrl+Enter で 送信）"></textarea><div class="cm-ib"><span class="muted cm-st"></span><button class="b6-btn pri cm-send">送信</button></div></div></div>', [], false, true);
   const ft = m.el.querySelector('.ft'); ft.style.display = '';
   const L = m.el.querySelector('.cm-l'), ta = m.el.querySelector('textarea'), stx = m.el.querySelector('.cm-st');
   const W = S._cmtWin = {bk:bk, tk:tk, edit:null, close:() => { m.el.remove(); if(S._cmtWin===W) S._cmtWin = null; }};
   m.el.querySelector('.x').addEventListener('click', () => { if(S._cmtWin===W) S._cmtWin = null; });
-  const busy = async (fn, msg) => { stx.textContent = '保存中…'; try{ await fn(); stx.textContent = msg || ''; }catch(e){ stx.textContent = ''; toast('コメントを 保存できません: '+String(e.message || e).slice(0, 120), 'danger'); } };
+  const busy = async (fn, msg) => { stx.textContent = '保存中…'; try{ await fn(); stx.textContent = msg || ''; }catch(e){ stx.textContent = ''; toast('吹き出しを 保存できません: '+String(e.message || e).slice(0, 120), 'danger'); } };
   W.draw = () => {
     const th = cmtTh(bk, tk), me = cmtMe();
-    L.innerHTML = !th ? '<div class="muted" style="padding:10px 4px">まだ コメントは ありません。下に 書いて 送信。</div>'
+    L.innerHTML = !th ? '<div class="muted" style="padding:10px 4px">まだ 吹き出しは ありません。下に 書いて 送信。</div>'
       : (th.res ? '<div class="cm-res">✔ 解決済み — '+esc(th.res.nm || th.res.em)+' · '+esc(cmtFmtAt(th.res.at))+'</div>' : '')
       + th.items.map(x => x.del ? '<div class="cm-gone" data-id="'+esc(x.id)+'">（'+esc(x.del.nm || x.del.em)+'さんが 削除しました · '+esc(cmtFmtAt(x.del.at))+'）</div>' : '<div class="cm-it'+(th.res ? ' done' : '')+'" data-id="'+esc(x.id)+'"><div class="cm-h"><span class="cm-av" style="--pc:'+presColor(x.em)+'">'+esc(presInit(x.nm || x.em))+'</span><b>'+esc(x.nm || x.em)+'</b><span class="muted">'+esc(cmtFmtAt(x.at))+(x.ed ? '（編集済み）' : '')+'</span>'
         + (W.edit!==x.id ? '<span class="cm-ops">'+(x.em===me ? '<button class="b6-btn sm" data-ced="'+esc(x.id)+'">編集</button>' : '')+'<button class="b6-btn sm dng" data-cdl="'+esc(x.id)+'" title="'+(x.em===me ? '自分の コメントを 削除' : 'この コメントを 削除（誰でも）')+'">削除</button></span>' : '')+'</div>'
@@ -6071,8 +6088,7 @@ function openCmt(bk, tk){
     if(th){
       btn(th.pin ? '📌 常に表示 ON' : '📌 常に表示', () => busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t) return false; t.pin = !t.pin; })), th.pin ? 'on' : '');
       btn(th.res ? '↺ 再開' : '✔ 解決', () => busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t) return false; t.res = t.res ? null : {em:me, nm:myName() || me, at:new Date().toISOString()}; })));
-      btn('🗑 このコメントを 全部 削除', () => { if(!confirm('この セルの コメントを 全部 削除しますか？（'+cmtLive(th).length+' 件・全員の 画面から 消えます）')) return;
-        busy(() => cmtMutate(bk, d => { if(!d.th[tk]) return false; delete d.th[tk]; })); }, 'dng');
+      btn('🗑 この吹き出しを 全部 削除', () => busy(() => cmtDelAll(bk, tk)), 'dng');
     }
     btn('閉じる', () => W.close(), 'pri');
     if(th){ cmtMarkRead(bk, tk); const td0 = cmtTd(bk, tk), tri = td0 && td0.querySelector('.cmt-tri'); if(tri) tri.classList.remove('nw'); }   /* 読んだ — 点を すぐ 消す */
@@ -6090,7 +6106,7 @@ function openCmt(bk, tk){
     if(bt.dataset.ces){ const id = bt.dataset.ces, v = (L.querySelector('.cm-et') || {}).value || ''; if(!v.trim()) return; W.edit = null;
       busy(() => cmtMutate(bk, d => { const x = d.th[tk] && d.th[tk].items.find(y => y.id===id); if(!x || x.em!==cmtMe()) return false; x.t = v.replace(/\s+$/, '').slice(0, 4000); x.ed = new Date().toISOString(); })); return; }
     if(bt.dataset.cdl){ const id = bt.dataset.cdl, th = cmtTh(bk, tk), x0 = th && th.items.find(y => y.id===id); if(!x0) return;
-      if(!confirm(x0.em===cmtMe() ? 'この コメントを 削除しますか？（全員の 画面から 消えます）' : (x0.nm || x0.em)+'さんの コメントを 削除しますか？（全員の 画面から 消えます）')) return;
+      if(!confirm(x0.em===cmtMe() ? 'この 吹き出しを 削除しますか？（全員の 画面から 消えます）' : (x0.nm || x0.em)+'さんの 吹き出しを 削除しますか？（全員の 画面から 消えます）')) return;
       /* v3.69: 削除は 誰でも (編集は 本人だけ のまま)。本文は 消して 印だけ 残す */
       busy(() => cmtMutate(bk, d => { const t = d.th[tk], y = t && t.items.find(z => z.id===id); if(!y || y.del) return false; delete y.t; delete y.ed; y.del = {em:cmtMe(), nm:myName() || cmtMe(), at:new Date().toISOString()}; })); return; }
   });
@@ -6149,12 +6165,12 @@ async function cmtMoveCut(pairs){
       n++;
     }catch(e){ console.warn('コメントを 移す', e); }
   }
-  if(n) toast('💬 コメント '+n+' 件も 一緒に 移しました', 'info');
+  if(n) toast('💬 吹き出し '+n+' 件も 一緒に 移しました', 'info');
 }
 /* 💬 コメント 一覧 (解決して いない もの) */
 function openCmtList(){
   if(S._cmtListWin) S._cmtListWin.close();
-  const m = modal('💬 コメント 一覧（解決して いない もの）', '<div class="cm-ll"></div>', [{label:'閉じる', pri:true, fn:c => { c(); S._cmtListWin = null; }}], true);
+  const m = modal('💬 吹き出し 一覧（解決して いない もの）', '<div class="cm-ll"></div>', [{label:'閉じる', pri:true, fn:c => { c(); S._cmtListWin = null; }}], true);
   const box = m.el.querySelector('.cm-ll');
   const W = S._cmtListWin = {close:() => { m.el.remove(); S._cmtListWin = null; }};
   m.el.querySelector('.x').addEventListener('click', () => { S._cmtListWin = null; });
@@ -6163,8 +6179,8 @@ function openCmtList(){
     (S.cmt || new Map()).forEach((o, bk) => { const b = S.bk.get(bk); if(!b || !o.doc || !o.doc.th) return;
       Object.keys(o.doc.th).forEach(tk => { const th = o.doc.th[tk], lv = cmtLive(th); if(th.res || !lv.length) return; rows.push({b:b, bk:bk, tk:tk, th:th, n:lv.length, last:lv[lv.length-1]}); }); });
     rows.sort((x, y) => x.last.at < y.last.at ? 1 : -1);
-    box.innerHTML = !rows.length ? '<div class="muted" style="padding:12px">解決して いない コメントは ありません</div>'
-      : '<table class="b6-tbl cm-lt"><thead><tr><th>ブッキング</th><th>列</th><th>最後の コメント</th><th>人</th><th>日時</th><th>件</th></tr></thead><tbody>'
+    box.innerHTML = !rows.length ? '<div class="muted" style="padding:12px">解決して いない 吹き出しは ありません</div>'
+      : '<table class="b6-tbl cm-lt"><thead><tr><th>ブッキング</th><th>列</th><th>最後の 吹き出し</th><th>人</th><th>日時</th><th>件</th></tr></thead><tbody>'
       + rows.map(x => '<tr data-bk="'+esc(x.bk)+'" data-tk="'+esc(x.tk)+'"'+(x.b.deleted ? ' class="muted" title="削除済みの ブッキング"' : '')+'><td>'+(cmtUnread(x.bk, x.tk, x.th) ? '<span class="cm-dot"></span>' : '')+esc(bkLabel(x.b))+'</td><td>'+esc(COL_LABEL[cmtCol(x.tk)] || cmtCol(x.tk))+'</td><td class="cm-lt-t">'+esc(x.last.t.length > 80 ? x.last.t.slice(0, 80)+'…' : x.last.t)+'</td><td>'+esc(x.last.nm || x.last.em)+'</td><td>'+esc(cmtFmtAt(x.last.at))+'</td><td>'+x.n+'</td></tr>').join('')+'</tbody></table>';
   };
   box.addEventListener('click', ev => { const tr = ev.target.closest('tr[data-bk]'); if(!tr) return; W.close(); cmtGo(tr.dataset.bk, tr.dataset.tk, true); });
