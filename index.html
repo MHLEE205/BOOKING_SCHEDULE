@@ -1603,7 +1603,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.82', date:'2026-12-17', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.83', date:'2026-12-17', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -6908,12 +6908,10 @@ async function startBorrowed(){
   h.innerHTML = '<div class="ln-logo">LEEN<span>AI</span></div><span class="ln-sys">'+APP.sys+'</span><div class="ln-hdr-sep"></div>'
     + '<span class="ln-hdr-name">'+esc(APP.name)+'</span><span class="ln-hdr-ver">v'+esc(APP.version)+' · '+esc(APP.date)+'</span>'
     + '<div class="ln-hdr-right"><span class="ln-user"><span class="ln-avatar">'+esc(u.initials || '??')+'</span><span>'+esc(u.name || u.email)+'</span></span>'
-    + '<button class="ln-btn-ghost" id="b6b-diag" title="テーブル・権限・マスターの確認">⚙ 診断</button>'
     + '<button class="ln-btn-ghost" id="b6b-theme" data-ln="themeBtn">テーマ</button></div>';
   app.insertBefore(h, app.firstChild);
   const f = document.createElement('div'); f.className = 'ln-footer'; f.textContent = '✦ Powered by LEENAI Automation System'; app.appendChild(f);
   $('#b6b-theme').addEventListener('click', () => LEENAI._toggleTheme());
-  $('#b6b-diag').addEventListener('click', openDiag);
   startTool();
 }
 /* 専用の窓で 開いた直後 (表を出し終わったら) 自動で たたむ。押さずに 開けない時は 案内 */
@@ -11905,6 +11903,16 @@ function cpOpenApp(b){
   else S._cpWin = window.open(url, 'LEENAI_COMPASS');
   if(cp) cp.then(ok => toast(ok ? '📋 '+no+' をコピーしました — COMPASS の検索欄に Ctrl+V' : 'コピー できませんでした（'+no+'）', ok ? 'info' : 'warn'));
 }
+/* ⚙ 診断 (見出し) も 管理者 だけ (v3.83) — ほかの 人には ボタンを 作らない */
+function diagBtn(ok){
+  const cur = document.getElementById('b6-diag');
+  if(!ok){ if(cur) cur.remove(); return; }
+  if(cur) return;
+  const bt = document.createElement('button'); bt.className = 'ln-btn-ghost'; bt.id = 'b6-diag'; bt.title = 'テーブル・権限・マスターの確認'; bt.textContent = '⚙ 診断';
+  bt.addEventListener('click', openDiag);
+  const ex = document.getElementById('ln-hdr-extra-btns'), th = document.querySelector('.ln-header [data-ln="themeBtn"]');
+  if(ex) ex.insertBefore(bt, ex.firstChild); else if(th) th.before(bt);
+}
 /* ⚙ 設定 (COMPASS URL) は 管理者 だけ — ボタンを 作らない。ログインの メール (小文字) の SHA-256 で 比べる (メールを コードに 書かない) */
 const CP_ADMIN_H = ['e35d4fdc28f1595af68def58ee18b3888800b3ae2f808cca728c0ba74eb36a53'];
 async function cpIsAdmin(){
@@ -11914,6 +11922,7 @@ async function cpIsAdmin(){
 }
 async function cpAdminBtn(){
   const ok = await cpIsAdmin(), cur = document.getElementById('b6-set');
+  diagBtn(ok);
   if(!ok){ if(cur) cur.remove(); return; }
   if(cur) return;
   const go = document.getElementById('b6-cpgo'); if(!go) return;
@@ -13245,6 +13254,7 @@ async function compassInspect(q, el){
   }catch(e){ el.innerHTML = '<span class="ng">読めません: '+esc(e.message.slice(0, 300))+'</span>'; }
 }
 async function openDiag(){
+  if(!(await cpIsAdmin())) return;   /* 管理者 だけ (v3.83) */
   if(CFG.DEMO){ modal('⚙ 診断', '<div class="muted">デモモードでは Dataverse に接続しないため診断できません。ログインして使ってください。</div>'); return; }
   const md = modal('⚙ 診断', '<div style="border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:10px"><b>🔎 COMPASS の既存ブッキングを調べる</b> <span class="muted" style="font-size:11.5px">（読み取りのみ — 各項目がどのテーブルのどのレコードにつながっているか）</span>'
     + '<div style="margin-top:6px;display:flex;gap:6px"><input id="dg-cpq" class="b6-in" placeholder="Booking no. か Invoice no.（例 NXX2611-03）" style="width:300px"><button class="b6-btn sm pri" id="dg-cpgo">調べる</button></div><div id="dg-cpr" style="margin-top:6px"></div></div><div id="dg">確認中…</div>', [], true);
@@ -13988,7 +13998,6 @@ if(B6_PARKED){
 } else if(b6CanBorrow()){
   startBorrowed();   /* PCウィジェットの 専用の窓 — ログイン画面なし */
 } else {
-  LEENAI.addHeaderButton({label:'⚙ 診断', title:'テーブル・権限・マスターの確認', onClick:openDiag});
   LEENAI.init({ sys:APP.sys, name:APP.name, version:APP.version, date:APP.date, desc:APP.desc, onReady:startTool });
   /* 第一画面にデモへの入口 */
   const card = document.querySelector('.ln-splash-card');
