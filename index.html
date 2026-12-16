@@ -826,8 +826,12 @@ tr.hist-new td{background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .cp-qf .ar{color:var(--text3);margin:0 4px}
 .cp-qf .aft.zero,.cp-qf .aft.zero *{color:var(--text3)}
 .cp-qf .aft.over,.cp-qf .aft.over *{color:var(--danger);font-weight:700}
-.cp-qg{display:inline-flex;width:140px;height:6px;border-radius:3px;overflow:hidden;background:var(--surface3);margin:2px 0 1px;vertical-align:middle}
-.cp-qg i{display:block;height:100%}.cp-qg .a{background:#94a3b8}.cp-qg .n{background:#3b82f6}.cp-qg .l{background:#86efac}
+.cp-qg{display:inline-flex;width:140px;height:6px;border-radius:3px;overflow:hidden;background:#fff;border:1px solid #c4c9d2;box-sizing:content-box;margin:2px 0 1px;vertical-align:middle}
+.cp-qg i{display:block;height:100%}.cp-qg .a{background:#f4b6b6}.cp-qg .n{background:#3b82f6}.cp-qg .l{background:#fff}
+/* v3.84: 割当済 = 薄い 赤・残り = 白 (枠 1px 灰)。黒い 画面は 暗い 赤・明るい 灰 */
+[data-theme=dark] .cp-qg,[data-theme=focus] .cp-qg{background:#d5d9e0;border-color:#7b8494}
+[data-theme=dark] .cp-qg .a,[data-theme=focus] .cp-qg .a{background:#9b4a4a}
+[data-theme=dark] .cp-qg .l,[data-theme=focus] .cp-qg .l{background:#d5d9e0}
 .cp-qg.over{box-shadow:0 0 0 1.5px var(--danger)}
 .cp-dtl select{min-width:170px;max-width:260px;font-size:12px}
 .cp-dtl .cp-dq{width:60px;font-size:11.5px}
@@ -1603,7 +1607,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.83', date:'2026-12-17', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.84', date:'2026-12-17', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -9887,7 +9891,7 @@ const dtlPtyCo = x => '<td class="w cp-pc"><div class="pty">'+esc(x.party || '�
 const DTL_QFHS = '<th title="契約 → 割当済 → 残り（t）/ 今回 = この ブッキングで 使う 重量 → 後 = その後に 残る（販売は 超えても 入力できます — 確認あり）">数量 <small class="muted" style="font-weight:400">契約 → 割当済 → 残り ／ 今回 → 後</small></th>';
 /* 購買の 数量 1 列 (v3.45 Cowork 2026-12-11 — 表示だけ。計算・送る値は 前と同じ):
    契約 N本 (t) → 割当済 → 残り、下に 今回 ▶ (この ブッキングの 明細で この契約を 使う 本数 — まだ なら 選んでいる 行の 本数 =「選ぶと」) → 後。
-   本数 = 今までの 残り本数 (割り当て パネルと 同じ 計算)。本数の ない 契約は t だけ。棒 = 割当済 (灰)・今回 (青)・残る (薄い緑) */
+   本数 = 今までの 残り本数 (割り当て パネルと 同じ 計算)。本数の ない 契約は t だけ。棒 = 割当済 (薄い赤)・今回 (青)・残る (白) */
 const DTL_QFH = '<th title="契約 → 割当済 → 残り（本数は 割り当て パネルと 同じ 計算・本数の ない 契約は 重量だけ）/ 今回 = この ブッキングで 使う 本数 → 後 = その後に 残る">数量 <small class="muted" style="font-weight:400">契約 → 割当済 → 残り ／ 今回 → 後</small></th>';
 function dtlQf(D, cur, x, live, sale){
   const hasH = !sale && x.remainHon!=null && x.hon!=null;
