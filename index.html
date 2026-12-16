@@ -713,6 +713,25 @@ html[data-msgd=letter] .b6-mcl .b6-ml .mi{border-radius:6px}
 .me-st{font-size:10.5px}
 .me-ed{flex:1;overflow:auto;padding:10px 12px;font-size:13px;line-height:1.55;outline:none;min-height:180px;color:var(--text);word-break:break-word}
 .me-ed:empty::before{content:attr(data-ph);color:var(--text3)}
+/* メモ帳の ページ (Cowork 2026-12-16 v3.76): 道具の 下に タブ 1 行・ページごとに 薄い 色 (黒い 画面は 同じ 色を 暗く) */
+.mp-tabs{display:flex;align-items:flex-end;gap:2px;padding:4px 6px 0;border-bottom:1px solid var(--border);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;flex:none;background:var(--surface2)}
+.mp-tab{flex:none;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 10px;font-size:11.5px;line-height:16px;color:var(--text2);background:var(--pgc, var(--read));border:1px solid var(--border);border-bottom:none;border-radius:5px 5px 0 0;cursor:pointer;opacity:.72;user-select:none}
+.mp-tab:hover{opacity:1}
+.mp-tab.on{opacity:1;color:var(--text);font-weight:700;box-shadow:inset 0 2px 0 var(--accent);position:relative;top:1px}
+.mp-tab.drag{opacity:.35}
+.mp-tab.dropl{box-shadow:inset 2px 0 0 var(--accent)}
+.mp-tab input{width:90px;font:inherit;font-weight:400;border:1px solid var(--accent);border-radius:3px;padding:0 3px;background:var(--read);color:var(--text)}
+.mp-add{flex:none;background:none;border:1px dashed var(--border);border-bottom:none;border-radius:5px 5px 0 0;color:var(--text2);font-size:13px;line-height:16px;padding:3px 8px;cursor:pointer}
+.mp-add:hover{color:var(--text);border-color:var(--accent)}
+.b6-memo .me-ed{background:var(--pgc, transparent)}
+.mp-menu{position:fixed;z-index:1100;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;box-shadow:0 8px 22px rgba(0,0,0,.2);padding:4px;font-size:12.5px;min-width:150px}
+.mp-menu .mi{padding:5px 10px;border-radius:4px;cursor:pointer}
+.mp-menu .mi:hover{background:var(--surface2)}
+.mp-menu .mi.dis{color:var(--text3);cursor:default;background:none}
+.mp-menu .sw{display:flex;flex-wrap:wrap;gap:4px;padding:4px 8px 6px}
+.mp-menu .sw span{width:20px;height:20px;border-radius:4px;border:1px solid var(--border);cursor:pointer;background:var(--pgc)}
+.mp-menu .sw span.on{outline:2px solid var(--accent);outline-offset:1px}
+.mp-menu hr{border:0;border-top:1px solid var(--border);margin:3px 0}
 .me-ed img{max-width:100%;height:auto;display:block;margin:4px 0;border:1px solid var(--border);border-radius:4px;cursor:zoom-in}
 .me-ed img.up{opacity:.5}
 .me-ed table{border-collapse:collapse;margin:4px 0;font-size:12px}
@@ -1579,7 +1598,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.75', date:'2026-12-16', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.76', date:'2026-12-16', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -7424,6 +7443,8 @@ function toggleMemo(open){
         + '<div class="me-host" id="mp-host"></div><div class="mp-grip" title="ドラッグで幅を変更"></div>'
         + ['n','s','w','e','nw','ne','sw','se'].map(d => '<div class="ae" data-ed="'+d+'" title="ドラッグで大きさを変える"></div>').join('');
       S.memoEd = makeMemoEditor($('#mp-host'), {placeholder:'このメモ帳は空です — 連絡先・注意事項・画像などを自由に'});
+      $('.me-bar', p).insertAdjacentHTML('afterend', '<div class="mp-tabs" id="mp-tabs" title="ページ — 右クリックで 名前・色・削除、ドラッグで 並べ替え"></div>');
+      mpTabsInit($('#mp-tabs'));
       $('#mp-x').addEventListener('click', () => toggleMemo(false));
       $('#mp-sel').addEventListener('change', ev => { S.memoKey = ev.target.value; S.memoPin = true; memoShow(); });
       memoFloatInit(p);
@@ -7519,7 +7540,146 @@ function memoShow(){
     + (staff.length ? '<optgroup label="担当">'+staff.map(opt).join('')+'</optgroup>' : '')
     + (mine.length ? '<optgroup label="港 — '+esc(staffName(me))+' の担当">'+mine.map(p => opt('port:'+p)).join('')+'</optgroup>' : '')
     + '<optgroup label="'+(mine.length ? '港 — その他' : '港')+'">'+others.map(p => opt('port:'+p)).join('')+'</optgroup>';
-  S.memoEd.load(memoPathOf(key));
+  mpPagesShow(key);
+}
+
+/* ── メモ帳の ページ (Cowork 2026-12-16 v3.76) ──
+   港 (担当も) ごとに ページを 分ける。1 ページ目 (id main) = 今までの メモ (port/NAHA.json) そのまま — 移す 処理は なく、データは 消えない。
+   2 ページ目 から = port/NAHA__pg_<id>.json (中身の 形は 今までの メモと 同じ — 保存・画像・先に 更新された 時の 処理も 同じ)。
+   ページの 一覧 (id・名前・色・順) = port/NAHA.pages.json。無い 時は「メモ」1 ページだけ (今までと 同じ 見た目)。
+   一覧を 変える 時は 最新を 読み直して から 変えて 書く (先に 誰かが 変えていたら 読み直して もう 1 回)。最後に 見た ページは 自分の 画面だけ (IDB) */
+const MP_COLORS = [['yellow','黄','#FFF9DB'],['blue','水色','#E7F3FF'],['green','黄緑','#EAF7E6'],['pink','ピンク','#FDECEF'],['purple','紫','#F1ECFB'],['gray','灰','#F3F4F6'],['orange','橙','#FFF0DE'],['mint','ミント','#E3F8F2']];
+const mpColor = c => MP_COLORS.some(y => y[0]===c) ? 'var(--mp-'+c+')' : '';   /* 色は CSS (黒い 画面は 暗く) — テーマを 変えても そのまま */
+(function(){ const st = document.createElement('style'); st.id = 'b6-mp-css';
+  st.textContent = ':root{'+MP_COLORS.map(c => '--mp-'+c[0]+':'+c[2]).join(';')+'}'
+    + '[data-theme=dark],[data-theme=focus]{'+MP_COLORS.map(c => '--mp-'+c[0]+':color-mix(in srgb,'+c[2]+' 24%,var(--read))').join(';')+'}';
+  document.head.appendChild(st); })();
+const mpIdxPath = key => memoPathOf(key).replace(/\.json$/, '.pages.json');
+const mpPagePath = (key, id) => id==='main' ? memoPathOf(key) : memoPathOf(key).replace(/\.json$/, '__pg_'+id+'.json');
+const MP_DEF = () => [{id:'main', name:'メモ', color:''}];
+function mpPagesOk(L){ return Array.isArray(L) && L.length && L.every(x => x && /^[\w-]{1,40}$/.test(str(x.id))); }
+async function mpLoadIdx(key){
+  const r = await memoStore().get(mpIdxPath(key));
+  const L = r.doc && mpPagesOk(r.doc.pages) ? r.doc.pages.map(x => ({id:str(x.id), name:str(x.name).slice(0, 40) || 'ページ', color:str(x.color)})) : MP_DEF();
+  return {pages:L, etag:r.etag};
+}
+/* 一覧を 変える: fn(pages) が 新しい 一覧を 返す (null = 変えない)。先に 更新されていたら 読み直して やり直す */
+async function mpEditIdx(key, fn){
+  for(let i = 0; i < 4; i++){
+    const cur = await mpLoadIdx(key), nx = fn(cur.pages.map(x => Object.assign({}, x)));
+    if(!nx) return cur.pages;
+    try{
+      await memoStore().put(mpIdxPath(key), {pages:nx, updated_at:new Date().toISOString(), updated_by:(LEENAI.user && LEENAI.user.name) || userEmail()}, cur.etag);
+      return nx;
+    }catch(e){ if(e.status!==412 || i===3) throw e; }
+  }
+}
+async function mpPagesShow(key){
+  const seq = S.mpSeq = (S.mpSeq || 0) + 1;
+  let L;
+  try{ L = (await mpLoadIdx(key)).pages; }catch(e){ L = MP_DEF(); }   /* 一覧を 読めない 時も 1 ページ目 (今までの メモ) は 開ける */
+  if(seq!==S.mpSeq) return;
+  let last = {}; try{ last = (await IDB.get('memoPg')) || {}; }catch(e){}
+  const id = L.some(x => x.id===last[key]) ? last[key] : L[0].id;
+  S.mpPages = {key:key, list:L, cur:id};
+  mpTabsDraw(); S.memoEd.load(mpPagePath(key, id));
+}
+function mpTabsDraw(){
+  const T = S.mpPages, box = $('#mp-tabs'), p = $('#b6-memo'); if(!T || !box) return;
+  const cur = T.list.find(x => x.id===T.cur) || T.list[0];
+  box.innerHTML = T.list.map(x => '<div class="mp-tab'+(x.id===T.cur ? ' on' : '')+'" draggable="true" data-pg="'+esc(x.id)+'" title="'+esc(x.name)+'"'
+      + (mpColor(x.color) ? ' style="--pgc:'+mpColor(x.color)+'"' : '')+'>'+esc(x.name)+'</div>').join('')
+    + '<button class="mp-add" title="ページを 追加">＋</button>';
+  const c = cur && mpColor(cur.color); if(c) p.style.setProperty('--pgc', c); else p.style.removeProperty('--pgc');
+  const on = $('.mp-tab.on', box); if(on) on.scrollIntoView({block:'nearest', inline:'nearest'});
+}
+async function mpGo(id){
+  const T = S.mpPages; if(!T || T.cur===id) return;
+  T.cur = id; mpTabsDraw();
+  try{ const last = (await IDB.get('memoPg')) || {}; last[T.key] = id; IDB.set('memoPg', last); }catch(e){}
+  S.memoEd.load(mpPagePath(T.key, id));
+}
+/* タブの 中で 名前を 打つ (新しい ページ・名前変更)。Enter = 決定・Esc = やめる */
+function mpNameInput(tab, v0, done){
+  tab.innerHTML = '<input maxlength="40">'; const q = $('input', tab); q.value = v0; q.focus(); q.select();
+  let fin = false;
+  const end = ok => { if(fin) return; fin = true; done(ok ? q.value.trim() : null); };
+  q.addEventListener('keydown', ev => { ev.stopPropagation(); if(ev.key==='Enter'){ ev.preventDefault(); end(true); } else if(ev.key==='Escape'){ ev.preventDefault(); end(false); } });
+  q.addEventListener('blur', () => end(true));
+  q.addEventListener('mousedown', ev => ev.stopPropagation());
+}
+async function mpAdd(){
+  const T = S.mpPages; if(!T) return;
+  const box = $('#mp-tabs'), add = $('.mp-add', box);
+  const tab = document.createElement('div'); tab.className = 'mp-tab on'; box.insertBefore(tab, add);
+  const used = new Set(T.list.map(x => x.color)), col = (MP_COLORS.find(c => !used.has(c[0])) || MP_COLORS[T.list.length % MP_COLORS.length])[0];
+  tab.style.setProperty('--pgc', mpColor(col));
+  mpNameInput(tab, '', async name => {
+    if(name==null){ mpTabsDraw(); return; }
+    const id = Date.now().toString(36)+Math.random().toString(36).slice(2, 6);
+    try{
+      const L = await mpEditIdx(T.key, L => { L.push({id:id, name:name || 'ページ'+(L.length + 1), color:col}); return L; });
+      if(S.mpPages!==T) return;
+      T.list = L; T.cur = null; await mpGo(id);
+    }catch(e){ toast('ページを 追加できませんでした: '+e.message, 'danger'); mpTabsDraw(); }
+  });
+}
+async function mpChange(id, fn, msg){
+  const T = S.mpPages; if(!T) return;
+  try{ const L = await mpEditIdx(T.key, L => { const x = L.find(y => y.id===id); if(!x) return null; return fn(L, x); });
+    if(S.mpPages!==T) return; T.list = L; if(!L.some(x => x.id===T.cur)){ T.cur = null; await mpGo(L[0].id); } else mpTabsDraw(); }
+  catch(e){ toast(msg+': '+e.message, 'danger'); mpTabsDraw(); }
+}
+function mpMenu(id, ev){
+  const T = S.mpPages, x = T && T.list.find(y => y.id===id); if(!x) return;
+  $$('.mp-menu').forEach(m => m.remove());
+  const m = document.createElement('div'); m.className = 'mp-menu';
+  const one = T.list.length <= 1;
+  m.innerHTML = '<div class="mi" data-a="ren">✎ 名前変更</div><div class="muted" style="font-size:11px;padding:4px 10px 0">色変更</div><div class="sw">'
+    + '<span data-c="" title="なし" style="--pgc:var(--read)"></span>'
+    + MP_COLORS.map(c => '<span data-c="'+c[0]+'" title="'+esc(c[1])+'" class="'+(x.color===c[0] ? 'on' : '')+'" style="--pgc:'+mpColor(c[0])+'"></span>').join('')+'</div><hr>'
+    + '<div class="mi'+(one ? ' dis' : '')+'" data-a="del"'+(one ? ' title="最後の 1 ページは 削除できません"' : '')+'>🗑 削除</div>';
+  document.body.appendChild(m);
+  m.style.left = Math.max(4, Math.min(innerWidth - m.offsetWidth - 4, ev.clientX))+'px';
+  m.style.top = Math.max(4, Math.min(innerHeight - m.offsetHeight - 4, ev.clientY))+'px';
+  const close = () => { m.remove(); document.removeEventListener('mousedown', out, true); };
+  const out = e => { if(!m.contains(e.target)) close(); };
+  setTimeout(() => document.addEventListener('mousedown', out, true), 0);
+  m.addEventListener('click', async e => {
+    const sw = e.target.closest('.sw span');
+    if(sw){ close(); mpChange(id, (L, y) => { y.color = sw.dataset.c; return L; }, '色を 変えられませんでした'); return; }
+    const a = e.target.closest('.mi'); if(!a || a.classList.contains('dis')) return;
+    close();
+    if(a.dataset.a==='ren'){ const tab = $('.mp-tab[data-pg="'+id+'"]'); if(!tab) return;
+      mpNameInput(tab, x.name, name => { if(name==null || !name || name===x.name){ mpTabsDraw(); return; } mpChange(id, (L, y) => { y.name = name; return L; }, '名前を 変えられませんでした'); }); }
+    if(a.dataset.a==='del'){
+      if(!confirm('ページ「'+x.name+'」を 削除しますか？\n（中の メモも 消えます — 全員の 画面から）')) return;
+      const key = T.key, path = mpPagePath(key, id);
+      if(T.cur===id){ const nx = T.list.find(y => y.id!==id); if(nx) await mpGo(nx.id); }   /* 先に 別の ページへ (保存中の 内容を 書き終えてから) */
+      await mpChange(id, (L, y) => L.length > 1 ? L.filter(z => z!==y) : null, '削除できませんでした');
+      if(S.mpPages && !S.mpPages.list.some(z => z.id===id)) memoStore().del(path).catch(() => {});
+    }
+  });
+}
+function mpTabsInit(box){
+  box.addEventListener('click', ev => {
+    if(ev.target.closest('input')) return;
+    if(ev.target.closest('.mp-add')){ mpAdd(); return; }
+    const t = ev.target.closest('.mp-tab[data-pg]'); if(t) mpGo(t.dataset.pg);
+  });
+  box.addEventListener('contextmenu', ev => { const t = ev.target.closest('.mp-tab[data-pg]'); if(!t) return; ev.preventDefault(); mpMenu(t.dataset.pg, ev); });
+  box.addEventListener('mousedown', ev => ev.stopPropagation());   /* 見出しの ドラッグ (窓の 移動) と 混ざらないように */
+  /* ドラッグで 並べ替え */
+  let dragId = null;
+  box.addEventListener('dragstart', ev => { const t = ev.target.closest('.mp-tab[data-pg]'); if(!t){ ev.preventDefault(); return; } dragId = t.dataset.pg; t.classList.add('drag'); ev.dataTransfer.effectAllowed = 'move'; try{ ev.dataTransfer.setData('text/plain', dragId); }catch(e){} });
+  box.addEventListener('dragover', ev => { if(!dragId) return; ev.preventDefault(); $$('.mp-tab.dropl', box).forEach(x => x.classList.remove('dropl')); const t = ev.target.closest('.mp-tab[data-pg]'); if(t) t.classList.add('dropl'); });
+  box.addEventListener('dragend', () => { dragId = null; $$('.mp-tab', box).forEach(x => x.classList.remove('drag', 'dropl')); });
+  box.addEventListener('drop', ev => {
+    if(!dragId) return; ev.preventDefault();
+    const t = ev.target.closest('.mp-tab[data-pg]'), from = dragId, to = t ? t.dataset.pg : null; dragId = null;
+    if(from===to) { mpTabsDraw(); return; }
+    mpChange(from, (L, y) => { const r = L.filter(z => z!==y), i = to ? r.findIndex(z => z.id===to) : r.length; r.splice(i < 0 ? r.length : i, 0, y); return r; }, '並べ替えできませんでした');
+  });
 }
 
 /* ── ブッキングごとのメモ (≡ メニュー・Booking no. の 📝) ── */
