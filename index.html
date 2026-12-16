@@ -832,7 +832,8 @@ tr.hist-new td{background:color-mix(in srgb,var(--warn) 10%,transparent)}
 [data-theme=dark] .cp-qg,[data-theme=focus] .cp-qg{background:#d5d9e0;border-color:#7b8494}
 [data-theme=dark] .cp-qg .a,[data-theme=focus] .cp-qg .a{background:#9b4a4a}
 [data-theme=dark] .cp-qg .l,[data-theme=focus] .cp-qg .l{background:#d5d9e0}
-.cp-qg.over{box-shadow:0 0 0 1.5px var(--danger)}
+.cp-qg.over{border-color:#000}   /* 超過 = 細い 黒 (v3.85 — 前は 太い 赤) */
+[data-theme=dark] .cp-qg.over,[data-theme=focus] .cp-qg.over{border-color:#e5e7eb}
 .cp-dtl select{min-width:170px;max-width:260px;font-size:12px}
 .cp-dtl .cp-dq{width:60px;font-size:11.5px}
 .cp-dtl td.cp-dn{font-size:11.5px;line-height:1.5;min-width:160px}
@@ -922,6 +923,17 @@ tr.cp-miss:not(:has(.cp-pick)) td:last-child{outline:1.5px solid var(--danger);o
 .b6-modal-bg .b6-modal:has(.cp-sp){max-width:95vw}
 .cp-sp .cp-pan>div.muted,.cp-sp .cp-pan>div[style*="font-size:11px"]{margin-top:6px;line-height:1.5}
 .cp-sp .cp-it td,.cp-sp .cp-it th{padding-left:4px;padding-right:4px}
+/* v3.85 販売・購買 の 表を 詰める (文字の 大きさ・列・内容は 同じ — 上下の 余白・行間 だけ) */
+.cp-sp .cp-it td{padding-top:1px;padding-bottom:1px;line-height:1.18}
+.cp-sp .cp-it th{padding-top:3px;padding-bottom:3px;line-height:1.2}
+.cp-sp .cp-it td.cp-qf{line-height:1.18}
+.cp-sp .cp-it td.cp-qf .l2{margin-top:0}
+.cp-sp .cp-it td.cp-qf .cp-qg{height:5px;margin:1px 0;display:flex}
+.cp-sp .cp-it td.cp-pc .pty,.cp-sp .cp-it td.cp-pc .co{line-height:1.2}
+.cp-sp .cp-it .b6-btn.sm{padding:0 6px;line-height:1.35}
+.cp-sp .cp-panh{padding:4px 0 3px}
+.cp-sp>.cp-pan{padding-bottom:6px}
+.cp-sp .cp-pan>div.muted,.cp-sp .cp-pan>div[style*="font-size:11px"]{margin-top:3px;line-height:1.3}
 /* Invoice の次の番号 (ユーザー 2026-11-16) */
 /* Invoice の次の番号 (ユーザー 2026-11-27 改め): 文字は v1.43 の 85%・使えそうな契約は ごく薄い青 (緑以外: ユーザー 2026-11-27)・品目は 1 行ずつ 残 と並べる */
 .inv-help{position:fixed;z-index:60;width:auto;max-width:min(540px,calc(100vw - 16px));max-height:340px;overflow:auto;background:var(--surface);color:var(--text);border:1px solid color-mix(in srgb,var(--border) 80%,transparent);border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.16),0 1px 3px rgba(0,0,0,.08);padding:8px 10px 7px;font-size:10.6px;line-height:1.4}
@@ -1607,7 +1619,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.84', date:'2026-12-17', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.85', date:'2026-12-17', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
