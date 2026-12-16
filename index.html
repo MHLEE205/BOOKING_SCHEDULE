@@ -1602,7 +1602,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.77', date:'2026-12-16', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.78', date:'2026-12-16', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -7592,7 +7592,13 @@ const MP_DEF = () => [{id:'main', name:'メモ', color:''}];
 function mpPagesOk(L){ return Array.isArray(L) && L.length && L.every(x => x && /^[\w-]{1,40}$/.test(str(x.id))); }
 async function mpLoadIdx(key){
   const r = await memoStore().get(mpIdxPath(key));
-  const L = r.doc && mpPagesOk(r.doc.pages) ? r.doc.pages.map(x => ({id:str(x.id), name:str(x.name).slice(0, 40) || 'ページ', color:str(x.color)})) : MP_DEF();
+  const L = r.doc && mpPagesOk(r.doc.pages) ? r.doc.pages.map((x, i) => ({id:str(x.id), name:str(x.name).trim().slice(0, 40) || mpPgName(null, i), color:str(x.color)})) : MP_DEF();
+  /* 一覧に 無い ページの ファイル (保存の 途中で 止まった 等) も ページとして 出す (v3.78) — 1 ページ目 (今までの メモ) は そのまま */
+  try{
+    const base = memoPathOf(key), dir = base.split('/')[0], stem = base.split('/')[1].replace(/\.json$/, '')+'__pg_';
+    (await memoStore().list(dir)).forEach(n => { const m = n.startsWith(stem) && /^([\w-]{1,40})\.json$/.exec(n.slice(stem.length));
+      if(m && !L.some(x => x.id===m[1])) L.push({id:m[1], name:mpPgName(null, L.length), color:''}); });
+  }catch(e){}
   return {pages:L, etag:r.etag};
 }
 /* 一覧を 変える: fn(pages) が 新しい 一覧を 返す (null = 変えない)。先に 更新されていたら 読み直して やり直す */
@@ -7619,48 +7625,76 @@ async function mpPagesShow(key){
 function mpTabsDraw(){
   const T = S.mpPages, box = $('#mp-tabs'), p = $('#b6-memo'); if(!T || !box) return;
   const cur = T.list.find(x => x.id===T.cur) || T.list[0];
+  S.mpNameEnd = null;   /* 描き直すと 入力欄は 消える */
   box.innerHTML = T.list.map(x => '<div class="mp-tab'+(x.id===T.cur ? ' on' : '')+'" draggable="true" data-pg="'+esc(x.id)+'" title="'+esc(x.name)+'"'
       + (mpColor(x.color) ? ' style="--pgc:'+mpColor(x.color)+'"' : '')+'>'+esc(x.name)+'</div>').join('')
     + '<button class="mp-add" title="ページを 追加">＋</button>';
   const c = cur && mpColor(cur.color); if(c) p.style.setProperty('--pgc', c); else p.style.removeProperty('--pgc');
   const on = $('.mp-tab.on', box); if(on) on.scrollIntoView({block:'nearest', inline:'nearest'});
 }
-async function mpGo(id){
+async function mpGo(id, focus){
   const T = S.mpPages; if(!T || T.cur===id) return;
   T.cur = id; mpTabsDraw();
+  const ld = S.memoEd.load(mpPagePath(T.key, id));
   try{ const last = (await IDB.get('memoPg')) || {}; last[T.key] = id; IDB.set('memoPg', last); }catch(e){}
-  S.memoEd.load(mpPagePath(T.key, id));
+  if(focus){ await ld; const ed = $('#mp-host .me-ed'); if(ed && S.mpPages===T && T.cur===id) ed.focus(); }
 }
 /* タブの 中で 名前を 打つ (新しい ページ・名前変更)。Enter = 決定・Esc = やめる */
+/* タブの 中で 名前を 打つ (新しい ページ・名前変更)。
+   v3.78 (Cowork 2026-12-16 不具合): 日本語入力の 変換を 決める Enter (isComposing・keyCode 229) は 無視して 次の Enter で 決定。外を 押す (blur) = 決定・Esc = やめる。
+   入力欄は いつも 1 つだけ — 入力中に ＋ を 押したら 今の 入力を 先に 決める */
 function mpNameInput(tab, v0, done){
+  mpNameCommit();
+  tab.classList.add('ed');
   tab.innerHTML = '<input maxlength="40">'; const q = $('input', tab); q.value = v0; q.focus(); q.select();
-  let fin = false;
-  const end = ok => { if(fin) return; fin = true; done(ok ? q.value.trim() : null); };
-  q.addEventListener('keydown', ev => { ev.stopPropagation(); if(ev.key==='Enter'){ ev.preventDefault(); end(true); } else if(ev.key==='Escape'){ ev.preventDefault(); end(false); } });
+  let fin = false, comp = false;
+  const end = ok => { if(fin) return; fin = true; S.mpNameEnd = null; done(ok ? q.value.trim() : null); };
+  S.mpNameEnd = () => end(true);
+  q.addEventListener('compositionstart', () => { comp = true; });
+  q.addEventListener('compositionend', () => { setTimeout(() => { comp = false; }, 0); });   /* 変換を 決めた Enter の keydown が compositionend の 後に 来る ブラウザも ある */
+  q.addEventListener('keydown', ev => { ev.stopPropagation();
+    if(ev.key==='Enter'){ if(ev.isComposing || ev.keyCode===229 || comp) return; ev.preventDefault(); end(true); }
+    else if(ev.key==='Escape'){ if(ev.isComposing || comp) return; ev.preventDefault(); end(false); } });
   q.addEventListener('blur', () => end(true));
   q.addEventListener('mousedown', ev => ev.stopPropagation());
 }
+/* 入力中の 名前を 決める (＋ を もう一度 押した・ほかの タブを 押した 時) */
+function mpNameCommit(){ if(S.mpNameEnd) S.mpNameEnd(); }
+const mpPgName = (L, i) => 'ページ'+(i + 1);
+/* ＋: 決めたら すぐに 新しい ページを 開く (タブを 選んで 本文は 空・カーソルも 本文へ)。一覧の 保存は 後ろで —
+   v3.77 は 保存 (SharePoint) が 終わるまで 入力欄の まま 待ち、その間に 一覧を 読み直すと 結果を 捨てていた → 入力欄が 残り ページが 開かなかった。
+   保存に 失敗したら 知らせて その ページを 外す (1 ページ目 の メモは 触らない) */
 async function mpAdd(){
+  mpNameCommit();
   const T = S.mpPages; if(!T) return;
   const box = $('#mp-tabs'), add = $('.mp-add', box);
+  $$('.mp-tab.on', box).forEach(x => x.classList.remove('on'));
   const tab = document.createElement('div'); tab.className = 'mp-tab on'; box.insertBefore(tab, add);
   const used = new Set(T.list.map(x => x.color)), col = (MP_COLORS.find(c => !used.has(c[0])) || MP_COLORS[T.list.length % MP_COLORS.length])[0];
   tab.style.setProperty('--pgc', mpColor(col));
-  mpNameInput(tab, '', async name => {
-    if(name==null){ mpTabsDraw(); return; }
+  tab.scrollIntoView({block:'nearest', inline:'nearest'});
+  mpNameInput(tab, '', name => {
+    if(name==null || S.mpPages!==T){ mpTabsDraw(); return; }
     const id = Date.now().toString(36)+Math.random().toString(36).slice(2, 6);
-    try{
-      const L = await mpEditIdx(T.key, L => { L.push({id:id, name:name || 'ページ'+(L.length + 1), color:col}); return L; });
-      if(S.mpPages!==T) return;
-      T.list = L; T.cur = null; await mpGo(id);
-    }catch(e){ toast('ページを 追加できませんでした: '+e.message, 'danger'); mpTabsDraw(); }
+    const pg = {id:id, name:name || mpPgName(T.list, T.list.length), color:col};
+    T.list = T.list.concat([pg]);
+    mpGo(id, true);
+    mpEditIdx(T.key, L => { if(L.some(y => y.id===id)) return null; L.push(pg); return L; })
+      .then(L => { if(S.mpPages===T && L){ T.list = L.some(y => y.id===id) ? L : L.concat([pg]); mpTabsDraw(); } })
+      .catch(e => {
+        toast('ページを 追加できませんでした: '+e.message, 'danger');
+        if(S.mpPages!==T) return;
+        T.list = T.list.filter(y => y.id!==id);
+        if(T.cur===id) mpGo((T.list[0] || {id:'main'}).id); else mpTabsDraw();
+      });
   });
 }
 async function mpChange(id, fn, msg){
   const T = S.mpPages; if(!T) return;
   try{ const L = await mpEditIdx(T.key, L => { const x = L.find(y => y.id===id); if(!x) return null; return fn(L, x); });
-    if(S.mpPages!==T) return; T.list = L; if(!L.some(x => x.id===T.cur)){ T.cur = null; await mpGo(L[0].id); } else mpTabsDraw(); }
-  catch(e){ toast(msg+': '+e.message, 'danger'); mpTabsDraw(); }
+    if(S.mpPages!==T){ return; } T.list = L; if(!L.some(x => x.id===T.cur)){ T.cur = null; await mpGo(L[0].id); } else mpTabsDraw(); }
+  catch(e){ toast(msg+': '+e.message, 'danger'); mpTabsDraw();
+    mpLoadIdx(T.key).then(r => { if(S.mpPages===T){ T.list = r.pages; mpTabsDraw(); } }).catch(() => {}); }   /* 失敗 → 保存されている 一覧に 戻す */
 }
 function mpMenu(id, ev){
   const T = S.mpPages, x = T && T.list.find(y => y.id===id); if(!x) return;
@@ -7683,7 +7717,9 @@ function mpMenu(id, ev){
     const a = e.target.closest('.mi'); if(!a || a.classList.contains('dis')) return;
     close();
     if(a.dataset.a==='ren'){ const tab = $('.mp-tab[data-pg="'+id+'"]'); if(!tab) return;
-      mpNameInput(tab, x.name, name => { if(name==null || !name || name===x.name){ mpTabsDraw(); return; } mpChange(id, (L, y) => { y.name = name; return L; }, '名前を 変えられませんでした'); }); }
+      mpNameInput(tab, x.name, name => { if(name==null || !name || name===x.name){ mpTabsDraw(); return; }
+        x.name = name; mpTabsDraw();   /* すぐ 表示 (保存は 後ろで — 失敗したら 知らせて 元の 一覧に) */
+        mpChange(id, (L, y) => { y.name = name; return L; }, '名前を 変えられませんでした'); }); }
     if(a.dataset.a==='del'){
       if(!confirm('ページ「'+x.name+'」を 削除しますか？\n（中の メモも 消えます — 全員の 画面から）')) return;
       const key = T.key, path = mpPagePath(key, id);
