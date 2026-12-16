@@ -1056,9 +1056,11 @@ table.b6-t{font-family:"BIZ UDPGothic","BIZ UDゴシック","Meiryo UI","Yu Goth
 .b6-t td .cp-go:hover{opacity:1;background:#1c7ed6;color:#fff}
 [data-theme=dark] .b6-t td .cp-go,[data-theme=focus] .b6-t td .cp-go{border-color:#74c0fc;color:#74c0fc}
 [data-theme=dark] .b6-t td .cp-go:hover,[data-theme=focus] .b6-t td .cp-go:hover{background:#74c0fc;color:#0b1a2a}
-.b6-t td:has(.cp-go){padding-right:19px!important}
-.b6-t td:has(.cmt-tri) .cp-go{right:11px}
-.b6-t td:has(.cmt-tri):has(.cp-go){padding-right:28px!important}
+/* ↗ が ある セルの 右上は 1 列に: 右から ↗ → 📝+ (4px あける) → 💬 三角 (v3.80 — 重なっていた) */
+.b6-t td:has(.cp-go){padding-right:44px!important}
+.b6-t td:has(.cp-go) .bk-memo.add{right:20px;top:2px;width:22px;height:14px;line-height:14px;padding:0;text-align:center;overflow:hidden;white-space:nowrap;box-sizing:border-box}
+.b6-t td:has(.cp-go) .cmt-tri{right:46px}
+.b6-t td:has(.cp-go):has(.cmt-tri){padding-right:59px!important}
 .b6-t td .idc{position:absolute;top:2px;right:2px;width:13px;height:13px;border:1.5px solid #e03131;border-radius:50%;color:#e03131;font-size:9px;font-weight:700;line-height:10.5px;text-align:center;box-sizing:border-box;background:var(--surface);pointer-events:none;font-family:Arial,sans-serif}
 .b6-t td .bk-memo.add{position:absolute;right:2px;top:1px;float:none;margin:0;background:var(--read);border-radius:3px;padding:0 2px}
 .b6-t td .amtg:not(.on){position:absolute;right:2px;bottom:1px;margin:0;background:var(--read)}
@@ -1609,7 +1611,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.79', date:'2026-12-17', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.80', date:'2026-12-17', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
