@@ -759,7 +759,10 @@ tr.hist-new td{background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .bq.add{opacity:0;font-weight:400}
 .b6-t td:hover .bq.add{opacity:.75}
 .cp-lk{display:flex;gap:4px;align-items:center}
-.cp-lk select{min-width:150px;max-width:220px}
+.b6-s td>select.b6-sel{width:100%;box-sizing:border-box}
+.b6-s td>input.cp-dh{width:100%!important;min-width:52px;box-sizing:border-box}
+/* v3.74: ▼ は セルの 幅 いっぱい (前は 最大 220px で セルの 半分 ほどに なっていた)。幅 0 + flex で 伸ばすので 長い 候補名で 列が 広がらない */
+.cp-lk select{flex:1 1 0;width:0;min-width:150px;max-width:none;box-sizing:border-box}
 .cp-lk .cp-q{width:90px;font-size:11.5px}
 .cp-dl td,.cp-it td{font-size:12px}
 .cp-dl tr.cp-dr{cursor:pointer}
@@ -1576,7 +1579,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.73', date:'2026-12-15', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.74', date:'2026-12-16', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -4651,14 +4654,14 @@ function startEdit(td, opt){
   /* 入力欄はセルの上に重ねる (セルの中身は見えないまま残す) — 表の 行の高さ・列の幅 が一切変わらない。
      押すと一度広がってから縮んでいた (ユーザー 2026-11-16・11-17「처음부터 고정된 셀높이로」)。
      複数行の入力 (textarea) は 2 行分まで下に重ねて広げる (ほかの行は動かない) */
-  const rc = td.getBoundingClientRect(), cw = Math.round(rc.width), ch = Math.round(rc.height);
+  /* 大きさは セルに 合わせて 100% (v3.74) — 列の幅・画面・文字の大きさ・Ctrl+ホイール を 変えても 入力中に そのまま ついて行く */
   td.style.position = 'relative';
   const ghost = document.createElement('div'); ghost.style.visibility = 'hidden';
   while(td.firstChild) ghost.appendChild(td.firstChild);
   td.appendChild(ghost);
-  Object.assign(el.style, {position:'absolute', left:'0', top:'0', width:Math.max(cw, el.tagName==='SELECT' ? 120 : 0)+'px', height:ch+'px', minWidth:'0', minHeight:'0',
+  Object.assign(el.style, {position:'absolute', left:'0', top:'0', width:'100%', height:'100%', maxWidth:'100%', minWidth:'0', minHeight:'0',
     margin:'0', zIndex:'5', fontSize:'inherit', boxSizing:'border-box', resize:'none', textAlign:'inherit', borderRadius:'0'});
-  if(el.tagName==='TEXTAREA') el.style.height = Math.max(ch, 44)+'px';
+  if(el.tagName==='TEXTAREA') el.style.minHeight = '44px';
   if(DATE_KEYS.includes(k)) Object.assign(el.style, {paddingRight:'20px', textAlign:'center'});
   td.appendChild(el); td.classList.remove('saved','fail');
   let picking = false;   /* カレンダーを開いている間は blur で確定しない */
