@@ -1296,6 +1296,7 @@ details.rp summary{cursor:pointer;font-size:12.5px}
         <span class="muted b6-sync" id="b6-sync" title="5秒ごとに自動更新。セルを右クリック → 文字色・サイズ・ハイライト"></span>
         <button class="b6-btn sm" id="b6-resort" title="Cut・ETD を変えた行は、押すまで元の位置に置いています">↕ 並べ替える</button>
         <button class="b6-btn sm" id="b6-cols" title="表示する列を選ぶ（COMPASS に入れる列は いつも表示）">☰ 列</button>
+        <button class="b6-btn sm" id="b6-set" title="チーム 共有の 設定（COMPASS URL）">⚙ 設定</button>
         <button class="b6-btn" id="b-memo" hidden>📝 メモ帳</button>
       </div>
       </div><div class="b6-map" id="b6-map"><div class="mapc" id="b6-mapc" title="港をクリックで絞り込み"></div><div class="msearch"><input id="b6-site-q" class="b6-in" list="dl-site" placeholder="🔍 住所・営業所" autocomplete="off" title="住所・COMPASS 営業所・工場名を入力 → Enter"></div></div></div>
@@ -1611,7 +1612,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.80', date:'2026-12-17', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.81', date:'2026-12-17', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -1651,7 +1652,6 @@ const CFG = {
      2026-11-12 承認 → true (実データで試しながら修正) */
   COMPASS_WRITE: true,
   COMPASS_EXTRA_WRITE: true,    /* 販売先・販売CO・乙仲・海上運賃区分・AM を COMPASS に送るか — 2026-11-16 ユーザー承認で true */
-  COMPASS_APPID: '',   /* COMPASS (モデル駆動アプリ) の appid — 空なら 環境の 既定アプリで 開く (↗ COMPASS で開く — v3.79) */
   COMPASS_DTL_WRITE: true,      /* 明細 (cr49f_booking_details) を作るか — 2026-11-16 ABCD0000000001 の試験 JSON をユーザーと確認して true */
   /* COMPASS 入力済みのブッキングの 変更入力 (ヘッダーの PATCH)。false の間は 違い・送る内容を見せるだけ (2026-11-19 — 試験 JSON を確認してから true) */
   COMPASS_UPDATE_WRITE: true,   /* 2026-11-19 ユーザー「추천하는대로 진행」で true (ヘッダーのみ・明細は変えない) */
@@ -3194,7 +3194,7 @@ function boardTable(region, list, F){
       cols.forEach(c => {
         if(c.lv==='B'){
           if(i>0) return;
-          h += '<td rowspan="'+n+'" class="ed'+(c.dt?' dt':'')+(c.k==='bkgno' && cpIsLive(b) ? ' cp-sent' : '')+(c.k==='approval' && apYellow(b) ? ' ap-y' : '')+fmtCls(b,c.k,b)+fxClass('B',b.id,c.k)+cselCls('B',b.id,c.k)+'" data-lv="B" data-f="'+c.k+'"'+cpCellAttr(b,c.k)+'>'+remoteTag('B',b.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+cmtDeco('B',b,'',c.k)+(c.k==='bkgno' && cpIsLive(b) ? '<span class="cp-go" title="COMPASS で開く">↗</span>' : '')+(c.k==='pod' && podIndo(b.pod) ? '<span class="idc" title="インドネシア向け">C</span>' : '')+'</td>';
+          h += '<td rowspan="'+n+'" class="ed'+(c.dt?' dt':'')+(c.k==='bkgno' && cpIsLive(b) ? ' cp-sent' : '')+(c.k==='approval' && apYellow(b) ? ' ap-y' : '')+fmtCls(b,c.k,b)+fxClass('B',b.id,c.k)+cselCls('B',b.id,c.k)+'" data-lv="B" data-f="'+c.k+'"'+cpCellAttr(b,c.k)+'>'+remoteTag('B',b.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+cmtDeco('B',b,'',c.k)+(c.k==='bkgno' && cpIsLive(b) ? '<span class="cp-go" title="COMPASS を開く（Booking No. をコピー）">↗</span>' : '')+(c.k==='pod' && podIndo(b.pod) ? '<span class="idc" title="インドネシア向け">C</span>' : '')+'</td>';
         } else if(merged[c.k]){
           if(i>0) return;
           const r0 = c.k==='customs' ? cuRow : rows[0];
@@ -11878,28 +11878,72 @@ const cpCmpOf = b => (b.compass_status==='SENT' && S.cpCmp && S.cpCmp[b.bookkey]
 /* 「COMPASS 済」の 判定 は ここ 1 つ (v3.59): 入力済み で COMPASS で 削除されていない。比べる前 (読み込み中) は 済 と みなす (安全の 側)。
    COMPASS で 削除 (gone) は「COMPASS 未入力」と 同じ 扱い (入れ直せる・消す時の 確認なし・削除できる) — 表示は「COMPASS削除」のまま */
 function cpIsLive(b){ return !!b && b.compass_status==='SENT' && !(cpCmpOf(b) || {}).gone; }
-/* ↗ COMPASS で開く (v3.79 — 読むだけ・書き込みなし): COMPASS ID が あれば その レコード、無ければ Booking no.+Invoice no. の 組で 探す (1 件だけの時) */
-function cpRecUrl(id){
-  return CFG.DV_URL+'/main.aspx?'+(CFG.COMPASS_APPID ? 'appid='+encodeURIComponent(CFG.COMPASS_APPID)+'&' : '')
-    +'pagetype=entityrecord&etn='+encodeURIComponent(COMPASS.LOGICAL)+'&id='+encodeURIComponent(String(id).replace(/[{}]/g, ''));
+/* ↗ = COMPASS を 開く + Booking no. を コピー (v3.81)。COMPASS (キャンバス アプリ) は 外の 会社の アプリで 変えられない — レコードへ 直接は 開けない。
+   開いた COMPASS の 検索欄に Ctrl+V → 検索。アプリの URL (テナント・アプリ ID 入り) は コードに 書かない — SharePoint cfg/compass_app.json (⚙ 設定 で 登録・全員 共有) */
+const CP_APP = 'cfg/compass_app.json', CP_APP_DEMO = 'https://apps.powerapps.com/play/e/demo/a/demo';
+function cpAppUrlNorm(v){
+  let u; try{ u = new URL(str(v).trim()); }catch(e){ return null; }
+  if(u.protocol!=='https:' || u.host!=='apps.powerapps.com' || !u.pathname.startsWith('/play/')) return null;
+  ['hint','sourcetime','source'].forEach(k => u.searchParams.delete(k));
+  return u.toString();
 }
-async function cpOpenRec(b){
+async function cpAppLoad(){
+  try{ const r = await memoStore().get(CP_APP); S.cpApp = str(r.doc && r.doc.url) || ''; }
+  catch(e){ if(e && e.status===404) S.cpApp = ''; else console.warn('COMPASS URL の 読み込み', e); }
+  if(!S.cpApp && CFG.DEMO) S.cpApp = CP_APP_DEMO;
+  return S.cpApp;
+}
+async function cpAppSave(url){
+  for(let i = 0; i < 3; i++){
+    const r = await memoStore().get(CP_APP).catch(e => ({err:e}));
+    if(r.err && r.err.status!==404) throw r.err;
+    try{ await memoStore().put(CP_APP, {url:url, updated_at:new Date().toISOString(), by:(LEENAI.user && LEENAI.user.name) || userEmail()}, r.etag); S.cpApp = url; return; }
+    catch(e){ if(e.status!==412) throw e; }
+  }
+  throw new Error('同時に 更新が 重なりました');
+}
+async function cpCopy(t){
+  try{ await navigator.clipboard.writeText(t); return true; }catch(e){}
+  try{ const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;left:-9999px;top:0'; document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove(); return ok; }catch(e){ return false; }
+}
+function cpOpenApp(b){
   if(!b) return;
-  const NF = 'COMPASS にレコードが見つかりません';
-  if(b.compass_id){ window.open(cpRecUrl(b.compass_id), '_blank'); return; }
-  const C = S.store && S.store.compass;
-  if(!C || !C.findByBookingNo || blank(b.bkgno)){ toast(NF, 'warn'); return; }
-  const w = window.open('', '_blank');   /* 先に 開く (調べた 後だと ポップアップが 止められる) */
-  let id = null;
-  try{ const same = cpPairSplit(await C.findByBookingNo(firstLine(b.bkgno)), b).same; if(same.length===1) id = same[0].id; }catch(e){ console.warn('COMPASS 検索', e); }
-  if(!id){ try{ w && w.close(); }catch(e){} toast(NF, 'warn'); return; }
-  if(w) w.location.href = cpRecUrl(id); else window.open(cpRecUrl(id), '_blank');
+  const no = firstLine(b.bkgno).trim(), url = S.cpApp;
+  const cp = no ? cpCopy(no) : Promise.resolve(false);
+  if(url){   /* 先に 開く (コピーを 待つと ポップアップが 止められる)。この 画面で 開いた COMPASS が まだ あれば 読み直さず 前に 出す */
+    if(S._cpWin && !S._cpWin.closed){ try{ S._cpWin.focus(); }catch(e){} }
+    else S._cpWin = window.open(url, 'LEENAI_COMPASS');
+  }
+  cp.then(ok => {
+    const c = !no ? 'Booking no. が 空です' : ok ? '📋 '+no+' をコピーしました — COMPASS の検索欄に Ctrl+V' : 'コピー できませんでした（'+no+'）';
+    toast(url ? c : c+'\nCOMPASS URL が未設定です（⚙ 設定で登録）', url && ok ? 'info' : 'warn');
+  });
+  if(S.cpApp===undefined) cpAppLoad();
+}
+function openSettings(){
+  const cur = str(S.cpApp && S.cpApp!==CP_APP_DEMO ? S.cpApp : '');
+  const h = '<div class="muted" style="font-size:12px;margin-bottom:8px">チーム 全員で 共有（SharePoint に 保存）</div>'
+    + '<label style="display:block;font-weight:600;font-size:12.5px;margin-bottom:4px">COMPASS URL</label>'
+    + '<input id="set-cpapp" class="b6-in" style="width:100%;box-sizing:border-box" placeholder="https://apps.powerapps.com/play/…" value="'+esc(cur)+'">'
+    + '<div class="muted" style="font-size:11.5px;margin-top:5px">Booking no. の ↗ で 開く COMPASS アプリ。ブラウザで COMPASS を 開いて アドレス欄の URL を そのまま 貼り付け（https://apps.powerapps.com/play/ で 始まる URL だけ）</div>'
+    + '<div id="set-cpapp-e" style="color:var(--danger);font-size:12px;margin-top:4px"></div>';
+  const m = modal('⚙ 設定', h, [
+    {label:'閉じる', fn:c => c()},
+    {label:'保存', pri:true, fn:async c => {
+      const inp = m.el.querySelector('#set-cpapp'), er = m.el.querySelector('#set-cpapp-e'), v = inp.value.trim();
+      const u = v ? cpAppUrlNorm(v) : '';
+      if(u===null){ er.textContent = 'https://apps.powerapps.com/play/ で 始まる URL を 貼り付けてください'; return; }
+      try{ await cpAppSave(u); c(); toast(u ? 'COMPASS URL を 保存しました（全員）' : 'COMPASS URL を 消しました', 'info'); }
+      catch(e){ er.textContent = '保存 できません: '+str(e.message || e).slice(0, 120); }
+    }}]);
+  cpAppLoad().then(v => { const inp = m.el.querySelector('#set-cpapp'); if(inp && !inp.value && v && v!==CP_APP_DEMO) inp.value = v; });
 }
 /* 押しても セルの 選択・編集を 始めない (先に 受けて 止める) */
 ['pointerdown','mousedown','mouseup','click','dblclick','contextmenu'].forEach(t => document.addEventListener(t, e => {
   const g = e.target && e.target.closest && e.target.closest('.b6-t td .cp-go'); if(!g) return;
   e.stopPropagation(); e.preventDefault();
-  if(t==='click'){ const tr = g.closest('tr[data-k]'); cpOpenRec(tr && S.bk.get(tr.dataset.k)); }
+  if(t==='click'){ const tr = g.closest('tr[data-k]'); cpOpenApp(tr && S.bk.get(tr.dataset.k)); }
 }, true));
 const cpIsGone = b => !!b && b.compass_status==='SENT' && !!(cpCmpOf(b) || {}).gone;
 const cpDiffN = b => { const o = cpCmpOf(b); return o && o.rows ? o.rows.filter(r => !r.soft && !r.okd).length : 0; };
@@ -13421,6 +13465,7 @@ function initUI(){
   $('#f-q').addEventListener('input', qSearchSoon);
   $('#f-reload').addEventListener('click', loadBoard);
   $('#b6-cols').addEventListener('click', openColPick);
+  $('#b6-set').addEventListener('click', openSettings);
   /* 期間・未定もを変えたらすぐ読み直す (以前は ⟳ を押すまで反映されなかった) */
   const rangeChanged = () => {
     clearTimeout(S.rangeT);
@@ -13889,6 +13934,7 @@ async function startTool(){
   try{ await detectCpk(); }catch(e){ setHasCpk(false); }
   if(S.hasCpk) cpkLoadNames();
   await loadBoard();
+  cpAppLoad();   /* ↗ COMPASS の URL (先に 読んで おく — 押した 時に 待つと ポップアップが 止められる) */
   await restoreMemo();
   presStart(); msgStart();
   /* COMPASS の一覧・明細を裏で先読み (権限がなければ何もしない) */
@@ -13931,6 +13977,7 @@ function startDemo(){
   });
   initUI();
   restorePrefs().then(loadBoard).then(fillDatalists).then(restoreMemo).then(applyStaffPin);
+  cpAppLoad();
   presStart(); msgStart();
 }
 
