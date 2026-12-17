@@ -742,6 +742,26 @@ html[data-msgd=letter] .b6-mcl .b6-ml .mi{border-radius:6px}
 .mp-menu hr{border:0;border-top:1px solid var(--border);margin:3px 0}
 .me-ed img{max-width:100%;height:auto;display:block;margin:4px 0;border:1px solid var(--border);border-radius:4px;cursor:zoom-in}
 .me-ed img.up{opacity:.5}
+/* v3.87 PDF の 箱 (ページは 白い 紙 そのまま・まわりは テーマの 色) */
+.me-ed .pdfb{display:block;margin:6px 0;border:1px solid var(--border);border-radius:6px;background:var(--surface2);overflow:hidden;user-select:none;cursor:default}
+.me-ed .pdfb.sel{outline:2px solid var(--accent);outline-offset:1px}
+.me-ed .pdfb.up{opacity:.75}
+.pdfh{display:flex;align-items:center;gap:6px;padding:3px 8px;font-size:12px;border-bottom:1px solid var(--border);background:var(--surface)}
+.pdfh .pdfn{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pdfh .pdfm{color:var(--text3);white-space:nowrap;font-size:11px}
+.pdfh .pdfo{margin-left:auto;border:1px solid var(--border);background:var(--read);color:var(--text);border-radius:4px;padding:0 8px;height:20px;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
+.pdfh .pdfo:hover{border-color:var(--accent)}
+.pdfbar0{height:4px;background:var(--surface3)}.pdfbar0 i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.pdfps{display:flex;flex-direction:column;gap:6px;padding:6px}
+.pdfpg{width:100%;aspect-ratio:1 / 1.414;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.18)}
+.pdfpg canvas{display:block;width:100%;height:auto}
+.pdfld,.pdferr{font-size:11.5px;color:var(--text3);padding:6px}.pdferr{color:var(--danger)}
+.pdfbig{display:flex;flex-direction:column;height:100%;min-height:60vh}
+.pdfbar{display:flex;align-items:center;gap:4px;padding:0 0 6px;flex-wrap:wrap;font-size:12px}
+.pdfbar .pdfz{min-width:44px;text-align:center}.pdfbar .pdfnav{display:inline-flex;align-items:center;gap:3px;margin-left:10px}
+.pdfbar .pdfno{width:56px;height:24px;padding:0 4px}
+.pdfsc{flex:1;overflow:auto;background:var(--surface3);border-radius:6px;min-height:50vh;max-height:72vh}
+.pdfps.big{margin:0 auto;padding:12px;gap:10px;box-sizing:content-box}
 .me-ed table{border-collapse:collapse;margin:4px 0;font-size:12px}
 .me-ed td,.me-ed th{border:1px solid var(--border);padding:2px 6px;vertical-align:top}
 .me-ed ul,.me-ed ol{margin:4px 0;padding-left:22px}
@@ -1623,7 +1643,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.86', date:'2026-12-17', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.87', date:'2026-12-17', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -5911,6 +5931,24 @@ const SpMemo = {
     const r = await this._f(this._item(p)+':/content', {method:'PUT', headers:{'Content-Type':blob.type||'application/octet-stream'}, body:blob});
     if(!r.ok) throw new Error('画像の保存に失敗 ('+r.status+')');
   },
+  /* PDF (v3.87): 4MB まで = そのまま PUT、それより 大きい = アップロード セッション (5MB ずつ)。onProg(0〜1) */
+  async putBig(p, blob, onProg){
+    if(blob.size <= 4e6){ await this.putImg(p, blob); if(onProg) onProg(1); return; }
+    const r = await this._f(this._item(p)+':/createUploadSession', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({item:{'@microsoft.graph.conflictBehavior':'fail'}})});
+    if(!r.ok) throw new Error('PDF の保存に失敗 ('+r.status+')');
+    const up = (await r.json()).uploadUrl, CH = 320*1024*16;
+    for(let o = 0; o < blob.size; o += CH){
+      const e = Math.min(blob.size, o + CH);
+      let q;
+      for(let i = 0; i < 4; i++){
+        q = await fetch(up, {method:'PUT', headers:{'Content-Range':'bytes '+o+'-'+(e-1)+'/'+blob.size}, body:blob.slice(o, e)});   /* uploadUrl には トークンを 付けない */
+        if(q.ok || (q.status!==429 && q.status<500)) break;
+        await new Promise(res => setTimeout(res, 2000*(i+1)));
+      }
+      if(!q.ok){ try{ await fetch(up, {method:'DELETE'}); }catch(x){} throw new Error('PDF の保存に失敗 ('+q.status+')'); }
+      if(onProg) onProg(e / blob.size);
+    }
+  },
   async imgUrl(p){
     if(this._img.has(p)) return this._img.get(p);
     const r = await this._f(this._item(p)+':/content');
@@ -7238,6 +7276,8 @@ function makeMemMemo(){
     async put(p, doc, etag){ const x = T.get(p); if(x && etag && x.etag!==etag){ const e=new Error('412'); e.status=412; throw e; } const n='"'+(v++)+'"'; T.set(p, {doc:JSON.parse(JSON.stringify(doc)), etag:n}); return n; },
     async del(p){ T.delete(p); },
     async putImg(p, blob){ I.set(p, URL.createObjectURL(blob)); },
+    async putBig(p, blob, onProg){ if(this.failBig) throw new Error('PDF の保存に失敗 (デモ)'); for(let k = 1; k <= 4; k++){ await new Promise(r => setTimeout(r, 60)); if(onProg) onProg(k/4); } I.set(p, URL.createObjectURL(blob)); },
+    files:I,
     async imgUrl(p){ if(!I.has(p)) throw new Error('画像なし'); return I.get(p); },
     async list(folder){ return Array.from(T.keys()).filter(k=>k.startsWith(folder+'/')).map(k=>k.slice(folder.length+1)); },
     async listMod(folder){ return Array.from(T.keys()).filter(k=>k.startsWith(folder+'/')).map(k=>({name:k.slice(folder.length+1), mod:T.get(k).etag})); },
@@ -7250,6 +7290,7 @@ const MEMO_TAGS = new Set(['B','STRONG','I','EM','U','S','STRIKE','BR','DIV','P'
 const MEMO_DROP = new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','LINK','META','TITLE','HEAD','SVG','MATH','FORM','INPUT','BUTTON','TEXTAREA','SELECT','TEMPLATE','NOSCRIPT','VIDEO','AUDIO','CANVAS']);
 const MEMO_CSS = /^(color|background-color|background|font-weight|font-style|font-size|text-decoration|text-align|vertical-align|border|border-(top|right|bottom|left|collapse|color|width|style)|padding|width|white-space)$/;
 const MEMO_IMG = /^img\/\d{6}\/[0-9a-f-]{36}\.(png|jpe?g|gif|webp)$/;
+const MEMO_PDF = /^memo_files\/[A-Za-z0-9_-]{1,60}\/[0-9a-f-]{36}\.pdf$/;   /* v3.87 PDF (SharePoint の 元の ファイル — メモには 場所・名前・ページ数・大きさ だけ) */
 function memoSanitize(html){
   const doc = new DOMParser().parseFromString('<div>'+str(html)+'</div>', 'text/html');
   const walk = el => {
@@ -7265,6 +7306,16 @@ function memoSanitize(html){
       if(tag==='TD' || tag==='TH'){ ['colspan','rowspan'].forEach(a => { const v = n.getAttribute(a); if(v && /^\d{1,2}$/.test(v)) keep[a] = v; }); }
       if(tag==='FONT'){ const c = n.getAttribute('color'); if(c && /^#?[\w]{1,20}$/.test(c)) keep.color = c; }
       if(tag==='LI' || tag==='DIV' || tag==='P' || tag==='SPAN'){ const cl = n.getAttribute('class'); if(cl==='chk' || cl==='chk done') keep['class'] = cl; }
+      if(tag==='DIV' && /(^|\s)pdfb(\s|$)/.test(n.getAttribute('class') || '')){   /* PDF の 箱: 中身 (描いた ページ) は 捨てて 参照 だけ */
+        const pp = n.getAttribute('data-pdf'); if(!pp || !MEMO_PDF.test(pp)){ n.remove(); return; }
+        const nm = str(n.getAttribute('data-name')).replace(/[<>"\\\u0000-\u001f]/g, '').slice(0, 200) || 'PDF';
+        const pg = /^\d{1,5}$/.test(n.getAttribute('data-pages') || '') ? n.getAttribute('data-pages') : '';
+        const sz = /^\d{1,10}$/.test(n.getAttribute('data-size') || '') ? n.getAttribute('data-size') : '';
+        Array.from(n.attributes).forEach(a => n.removeAttribute(a.name)); n.textContent = '';
+        n.setAttribute('class', 'pdfb'); n.setAttribute('data-pdf', pp); n.setAttribute('data-name', nm);
+        if(pg) n.setAttribute('data-pages', pg); if(sz) n.setAttribute('data-size', sz);
+        return;
+      }
       const st = n.getAttribute('style');
       if(st){
         const ok = st.split(';').map(x=>x.trim()).filter(Boolean).filter(d => {
@@ -7283,7 +7334,105 @@ function memoSanitize(html){
 }
 function memoEmpty(html){
   const d = document.createElement('div'); d.innerHTML = html;
-  return !d.textContent.trim() && !d.querySelector('img,table,hr');
+  return !d.textContent.trim() && !d.querySelector('img,table,hr,div.pdfb');
+}
+
+/* ══════════ メモの PDF (v3.87 — Cowork 2026-12-17): メモ帳 (港・担当) に PDF を 入れて 1 ページ目から そのまま 読む
+   元の PDF = SharePoint B-06_MEMO/memo_files/<港>/<uuid>.pdf (1 つ 20MB まで)。メモの HTML には <div class="pdfb" data-pdf data-name data-pages data-size> だけ。
+   表示 = pdf.js (cdnjs 3.11.174 — 使う 時だけ 読み込む)、見えて いる ページから 描く。メモから 消しても SharePoint の ファイルは 消さない ══════════ */
+const PDF_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/', PDF_MAX = 20*1024*1024;
+let _pdfLibP = null;
+function pdfLib(){
+  if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if(!_pdfLibP) _pdfLibP = new Promise((res, rej) => {
+    const sc = document.createElement('script'); sc.src = PDF_LIB+'pdf.min.js';
+    sc.onload = () => { if(!window.pdfjsLib){ rej(new Error('pdf.js を 読めません')); return; } window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDF_LIB+'pdf.worker.min.js'; res(window.pdfjsLib); };
+    sc.onerror = () => { _pdfLibP = null; rej(new Error('pdf.js を 読めません（ネットワーク）')); };
+    document.head.appendChild(sc);
+  });
+  return _pdfLibP;
+}
+const _pdfDoc = new Map();   /* path → Promise<{doc, url}> */
+function pdfDocOf(path){
+  if(!_pdfDoc.has(path)){
+    const P = (async () => {
+      const [lib, url] = await Promise.all([pdfLib(), memoStore().imgUrl(path)]);
+      const buf = await (await fetch(url)).arrayBuffer();
+      return {doc:await lib.getDocument({data:buf}).promise, url:url};
+    })();
+    P.catch(() => _pdfDoc.delete(path));
+    _pdfDoc.set(path, P);
+  }
+  return _pdfDoc.get(path);
+}
+const pdfSize = n => !n ? '' : n >= 1048576 ? (n/1048576).toFixed(1)+' MB' : Math.max(1, Math.round(n/1024))+' KB';
+/* 1 ページ を 描く (幅 w の CSS px に 合わせる) */
+async function pdfPaint(doc, no, box, w){
+  const pg = await doc.getPage(no), v1 = pg.getViewport({scale:1});
+  box.style.aspectRatio = v1.width+' / '+v1.height;
+  const dpr = Math.min(2, window.devicePixelRatio || 1), sc = w / v1.width, vp = pg.getViewport({scale:sc * dpr});
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+  const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+  await pg.render({canvasContext:cx, viewport:vp}).promise;
+  box.replaceChildren(cv); box.dataset.w = String(Math.round(w));
+}
+/* ページを 並べて 見えて いる 所から 描く (メモの 箱・大きく開く の 両方) */
+function pdfPages(host, path, getW){
+  let doc = null; const busy = new Set();
+  const draw = box => { if(!doc || busy.has(box)) return; const w = getW(); if(!(w > 20) || box.dataset.w===String(Math.round(w))) return;
+    busy.add(box); pdfPaint(doc, +box.dataset.no, box, w).catch(e => { box.textContent = '（ページを 描けません）'; console.warn('PDF', e); }).finally(() => busy.delete(box)); };
+  const io = new IntersectionObserver(es => es.forEach(e => { if(e.isIntersecting) draw(e.target); }), {rootMargin:'300px 0px'});
+  const ro = new ResizeObserver(() => { clearTimeout(host._prt); host._prt = setTimeout(() => host.querySelectorAll('.pdfpg').forEach(b => { b.dataset.w = ''; const r = b.getBoundingClientRect();
+    if(r.bottom > -300 && r.top < innerHeight + 300) draw(b); }), 200); });
+  const P = pdfDocOf(path).then(x => {
+    doc = x.doc; host.replaceChildren();
+    for(let i = 1; i <= doc.numPages; i++){ const b = document.createElement('div'); b.className = 'pdfpg'; b.dataset.no = i; b.title = i+' / '+doc.numPages; host.appendChild(b); io.observe(b); }
+    ro.observe(host); return x;
+  });
+  P.catch(e => { host.innerHTML = '<div class="pdferr">⚠ PDF を 読めません: '+esc(String(e.message || e).slice(0, 120))+'</div>'; });
+  return {ready:P, stop(){ io.disconnect(); ro.disconnect(); }, redraw(){ host.querySelectorAll('.pdfpg').forEach(b => { b.dataset.w = ''; }); io.disconnect(); host.querySelectorAll('.pdfpg').forEach(b => io.observe(b)); }};
+}
+/* メモの 中の 箱 を 作る (読込・貼り付け の 後) */
+function pdfHydrate(root){
+  root.querySelectorAll('div.pdfb[data-pdf]').forEach(bx => {
+    if(bx._pdf) return; bx._pdf = true; bx.contentEditable = 'false';
+    const path = bx.dataset.pdf, nm = bx.dataset.name || 'PDF', pages = bx.dataset.pages;
+    bx.innerHTML = '<div class="pdfh"><span class="pdfn" title="'+esc(nm)+'">📄 '+esc(nm)+'</span><span class="pdfm">'+(pages ? pages+'ページ' : '')+(bx.dataset.size ? ' · '+pdfSize(+bx.dataset.size) : '')+'</span>'
+      + '<button type="button" class="pdfo" title="大きい 窓で 開く（拡大・ページ移動・ダウンロード・印刷）">大きく開く</button></div><div class="pdfps"><div class="pdfld">読込中…</div></div>';
+    const ps = bx.querySelector('.pdfps');
+    bx._pv = pdfPages(ps, path, () => ps.clientWidth);
+    bx._pv.ready.then(x => { if(!pages){ bx.dataset.pages = x.doc.numPages; bx.querySelector('.pdfm').textContent = x.doc.numPages+'ページ'+(bx.dataset.size ? ' · '+pdfSize(+bx.dataset.size) : ''); } }).catch(() => {});
+  });
+}
+/* 大きく開く: 大きさを 変えられる 窓。拡大・縮小 (Ctrl+ホイール も)・ページ移動・ダウンロード・印刷 (元の PDF) */
+function pdfOpenBig(path, name){
+  let z = 1;
+  const h = '<div class="pdfbig"><div class="pdfbar"><button class="b6-btn sm" data-z="-">−</button><span class="pdfz">100%</span><button class="b6-btn sm" data-z="+">＋</button><button class="b6-btn sm" data-z="1" title="幅に 合わせる">幅</button>'
+    + '<span class="pdfnav"><button class="b6-btn sm" data-pg="-1" title="前の ページ">▲</button><input class="b6-in pdfno" type="number" min="1" value="1"> / <span class="pdftot">…</span><button class="b6-btn sm" data-pg="1" title="次の ページ">▼</button></span>'
+    + '<span style="flex:1"></span><button class="b6-btn sm" data-act="dl">⬇ ダウンロード</button><button class="b6-btn sm" data-act="pr">🖨 印刷</button></div>'
+    + '<div class="pdfsc"><div class="pdfps big"></div></div></div>';
+  const m = modalRs('pdfbig', true, '📄 '+esc(name || 'PDF'), h, [{label:'閉じる', pri:true, fn:c => c()}], true);
+  const sc = m.el.querySelector('.pdfsc'), ps = m.el.querySelector('.pdfps'), zl = m.el.querySelector('.pdfz'), no = m.el.querySelector('.pdfno');
+  const baseW = () => Math.max(200, sc.clientWidth - 24);
+  const pv = pdfPages(ps, path, () => baseW() * z);
+  const setZ = v => { const at = sc.scrollTop / Math.max(1, sc.scrollHeight); z = Math.max(0.5, Math.min(4, Math.round(v*100)/100)); ps.style.width = (baseW()*z)+'px'; zl.textContent = Math.round(z*100)+'%'; pv.redraw(); requestAnimationFrame(() => { sc.scrollTop = at * sc.scrollHeight; }); };
+  let url = '';
+  pv.ready.then(x => { url = x.url; m.el.querySelector('.pdftot').textContent = x.doc.numPages; no.max = x.doc.numPages; ps.style.width = baseW()+'px'; }).catch(() => {});
+  const go = n => { const b = ps.querySelector('.pdfpg[data-no="'+n+'"]'); if(b){ sc.scrollTop = b.offsetTop - 8; no.value = n; } };
+  sc.addEventListener('scroll', () => { const bs = ps.querySelectorAll('.pdfpg'); let cur = 1; bs.forEach(b => { if(b.offsetTop - sc.scrollTop < sc.clientHeight/3) cur = +b.dataset.no; }); if(document.activeElement!==no) no.value = cur; });
+  sc.addEventListener('wheel', ev => { if(!(ev.ctrlKey || ev.metaKey)) return; ev.preventDefault(); setZ(z * (ev.deltaY < 0 ? 1.1 : 1/1.1)); }, {passive:false});
+  no.addEventListener('change', () => go(Math.max(1, Math.min(+no.max || 1, +no.value || 1))));
+  m.el.querySelector('.pdfbar').addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if(!b) return;
+    if(b.dataset.z){ setZ(b.dataset.z==='+' ? z*1.25 : b.dataset.z==='-' ? z/1.25 : 1); return; }
+    if(b.dataset.pg){ go(Math.max(1, Math.min(+no.max || 1, (+no.value || 1) + +b.dataset.pg))); return; }
+    if(!url) return;
+    if(b.dataset.act==='dl'){ const a = document.createElement('a'); a.href = url; a.download = name || 'memo.pdf'; document.body.appendChild(a); a.click(); a.remove(); return; }
+    if(b.dataset.act==='pr'){ const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0'; f.src = url;
+      f.onload = () => { try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ window.open(url, '_blank'); } setTimeout(() => f.remove(), 60000); }; document.body.appendChild(f); }
+  });
+  const ob = new MutationObserver(() => { if(!m.el.isConnected){ pv.stop(); ob.disconnect(); } }); ob.observe(document.body, {childList:true});
+  return m;
 }
 
 /* ── メモ エディター (貼り付け: Excel の範囲・スクリーンショットは画像、ふつうの文章・表は HTML) ── */
@@ -7298,18 +7447,20 @@ function makeMemoEditor(host, opt){
     + '<button data-c="insertUnorderedList" title="箇条書き">•≡</button>'
     + '<button data-c="removeFormat" title="書式を消す">⌫</button>'
     + '<button data-c="img" title="画像を追加（Ctrl+V の貼り付け・ドロップも可）">🖼</button>'
+    + (opt.pdf ? '<button data-c="pdf" title="PDF を 入れる（1 つ 20MB まで・ドロップ・Ctrl+V も可）— メモの 中で 1 ページ目から 読めます">📎</button>' : '')
     + '<button data-c="save" class="me-save" title="今すぐ保存 (Ctrl+S) — 入力を止めると自動でも保存されます">💾</button></div>'
-    + '<div class="me-ed" contenteditable="true" spellcheck="false"></div><div class="me-ft"><span class="me-st muted"></span></div><input type="file" accept="image/*" multiple hidden>';
-  const ed = $('.me-ed', host), st = $('.me-st', host), fileIn = $('input[type=file]', host);
+    + '<div class="me-ed" contenteditable="true" spellcheck="false"></div><div class="me-ft"><span class="me-st muted"></span></div><input type="file" accept="image/*" multiple hidden>'
+    + (opt.pdf ? '<input type="file" class="me-pdfin" accept="application/pdf,.pdf" multiple hidden>' : '');
+  const ed = $('.me-ed', host), st = $('.me-st', host), fileIn = $('input[type=file]', host), pdfIn = $('.me-pdfin', host);
   const E = {path:null, etag:null, dirty:false, saving:false, uploads:0, timer:null, meta:null, loadSeq:0};
   ed.setAttribute('data-ph', opt.placeholder || 'メモを入力 — 画像は Ctrl+V で貼り付け');
   const setSt = (t, cls) => { st.textContent = t; st.className = 'me-st '+(cls||'muted'); };
   const showMeta = () => setSt(E.meta ? '✔ '+fmtDT(E.meta.at)+' '+E.meta.by : '', 'muted');
-  const hydrate = () => $$('img[data-sp]', ed).forEach(im => {
+  const hydrate = () => { $$('img[data-sp]', ed).forEach(im => {
     if(im.src) return;
     memoStore().imgUrl(im.getAttribute('data-sp')).then(u => { im.src = u; }).catch(() => { im.alt = '（画像を読めません）'; });
-  });
-  const serialize = () => { fsFix(); const c = ed.cloneNode(true); $$('img', c).forEach(im => im.removeAttribute('src')); return memoSanitize(c.innerHTML); };
+  }); pdfHydrate(ed); };
+  const serialize = () => { fsFix(); const c = ed.cloneNode(true); $$('img', c).forEach(im => im.removeAttribute('src')); $$('div.pdfb.up', c).forEach(x => x.remove()); return memoSanitize(c.innerHTML); };
   /* 文字の 大きさ (Cowork 2026-12-11 v3.49): 小 11・中 13 (ふつう)・大 16・特大 20 px — INTEROFFICE と 同じ。
      選んだ 文字だけ (選ばずに 押すと 次に 打つ 文字から)。execCommand の <font size=7> を <span style="font-size:Npx"> に 置き換える */
   const FS = [11, 13, 16, 20];
@@ -7416,15 +7567,49 @@ function makeMemoEditor(host, opt){
     }catch(e){ im.remove(); toast(e.message, 'danger'); }
     E.uploads--; schedule();
   }
+  /* PDF (v3.87): 1 つ 20MB まで。保存中は 箱に 進み具合、失敗 = 知らせて 箱を 外す */
+  const isPdf = f => f && (f.type==='application/pdf' || /\.pdf$/i.test(f.name || ''));
+  function pdfFolder(){
+    const m = /^port\/([^/]+?)(?:__pg_[^/]+)?\.json$/.exec(E.path || '') || /^(?:staff|bk)\/([^/]+?)\.json$/.exec(E.path || '');
+    return (m ? (E.path.startsWith('port/') ? '' : E.path.split('/')[0]+'_')+m[1] : 'misc').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60);
+  }
+  async function addPdf(file){
+    if(!E.path || !opt.pdf) return;
+    if(file.size > PDF_MAX){ toast('PDF が 大きすぎます（'+pdfSize(file.size)+' — 1 つ 20MB まで）: '+(file.name || ''), 'warn'); return; }
+    E.uploads++; setSt('PDF を保存中…');
+    const bx = document.createElement('div'); bx.className = 'pdfb up'; bx.contentEditable = 'false';
+    bx.innerHTML = '<div class="pdfh"><span class="pdfn">📄 '+esc(file.name || 'PDF')+'</span><span class="pdfm">保存中 <b>0%</b></span></div><div class="pdfbar0"><i></i></div>';
+    insertNode(bx);
+    const pct = v => { const b = bx.querySelector('.pdfm b'); if(b) b.textContent = Math.round(v*100)+'%'; const i = bx.querySelector('.pdfbar0 i'); if(i) i.style.width = Math.round(v*100)+'%'; };
+    try{
+      let pages = '';
+      try{ const lib = await pdfLib(); const d = await lib.getDocument({data:await file.arrayBuffer()}).promise; pages = d.numPages; d.destroy(); }
+      catch(e){ if(/Invalid PDF|PDF header/i.test(String(e && e.message))) throw new Error('PDF として 読めません: '+(file.name || '')); }
+      const p = 'memo_files/'+pdfFolder()+'/'+uuid()+'.pdf';
+      await memoStore().putBig(p, file, pct);
+      const nb = document.createElement('div'); nb.className = 'pdfb';
+      nb.setAttribute('data-pdf', p); nb.setAttribute('data-name', str(file.name || 'PDF').replace(/[<>"\\]/g, '').slice(0, 200));
+      if(pages) nb.setAttribute('data-pages', pages); nb.setAttribute('data-size', file.size);
+      if(bx.isConnected){ bx.replaceWith(nb); pdfHydrate(ed); }
+    }catch(e){ bx.remove(); toast('PDF を 入れられません: '+e.message, 'danger'); }
+    E.uploads--; schedule();
+  }
   function insertNode(node){
     ed.focus();
     const sel = getSelection();
     if(sel.rangeCount && ed.contains(sel.anchorNode)){
-      const r = sel.getRangeAt(0); r.deleteContents(); r.insertNode(node); r.setStartAfter(node); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+      const r = sel.getRangeAt(0);
+      const inPdf = n => { const e = n && (n.nodeType===1 ? n : n.parentElement); return e && e.closest && e.closest('div.pdfb'); };
+      const pb = inPdf(r.startContainer) || inPdf(r.endContainer);   /* PDF の 箱の 中には 入れない — 箱の 後ろへ */
+      if(pb && ed.contains(pb)){ r.setStartAfter(pb); r.collapse(true); }
+      else r.deleteContents();
+      r.insertNode(node); r.setStartAfter(node); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
     } else ed.appendChild(node);
   }
   ed.addEventListener('paste', ev => {
     const cd = ev.clipboardData; if(!cd) return;
+    const pdfs = opt.pdf ? Array.from(cd.files||[]).filter(isPdf) : [];
+    if(pdfs.length){ ev.preventDefault(); pdfs.forEach(addPdf); return; }
     const imgs = Array.from(cd.files||[]).filter(f => /^image\//.test(f.type));
     const html = cd.getData('text/html');
     const fromExcel = /urn:schemas-microsoft-com:office:(excel|spreadsheet)|ProgId content=Excel/i.test(html);
@@ -7435,8 +7620,12 @@ function makeMemoEditor(host, opt){
   });
   ed.addEventListener('dragover', ev => { if(Array.from(ev.dataTransfer.items||[]).some(i=>i.kind==='file')) ev.preventDefault(); });
   ed.addEventListener('drop', ev => {
-    const fs = Array.from(ev.dataTransfer.files||[]).filter(f => /^image\//.test(f.type));
-    if(!fs.length) return; ev.preventDefault(); fs.forEach(addImage);
+    const all = Array.from(ev.dataTransfer.files||[]), pdfs = opt.pdf ? all.filter(isPdf) : [];
+    const fs = all.filter(f => /^image\//.test(f.type));
+    if(!fs.length && !pdfs.length) return; ev.preventDefault();
+    if(pdfs.length){ /* 落とした 所に 入れる */ const r = document.caretRangeFromPoint && document.caretRangeFromPoint(ev.clientX, ev.clientY);
+      if(r && ed.contains(r.startContainer)){ ed.focus(); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } pdfs.forEach(addPdf); }
+    fs.forEach(addImage);
   });
   ed.addEventListener('input', () => {
     if(!E.fsBusy) E.fsPend = null;
@@ -7456,18 +7645,33 @@ function makeMemoEditor(host, opt){
       ev.preventDefault(); fsStep(ev.key==='>' || ev.code==='Period' ? 1 : -1); }
   });
   ed.addEventListener('blur', () => { if(E.dirty) save(); });
+  /* PDF の 箱: 押すと 選ぶ (枠)・Delete / Backspace で メモから 外す (SharePoint の ファイルは 消さない)・「大きく開く」 */
+  ed.addEventListener('mousedown', ev => {
+    const bx = ev.target.closest && ev.target.closest('div.pdfb');
+    $$('div.pdfb.sel', ed).forEach(x => { if(x!==bx) x.classList.remove('sel'); });
+    if(!bx) return;
+    if(ev.target.closest('.pdfo')){ ev.preventDefault(); if(bx.dataset.pdf) pdfOpenBig(bx.dataset.pdf, bx.dataset.name); return; }
+    bx.classList.add('sel');
+  });
+  ed.addEventListener('keydown', ev => {
+    const bx = $('div.pdfb.sel', ed); if(!bx) return;
+    if(ev.key==='Delete' || ev.key==='Backspace'){ ev.preventDefault(); if(bx._pv) bx._pv.stop(); bx.remove(); schedule(); setSt('PDF を メモから 外しました（ファイルは SharePoint に 残ります）'); }
+    else if(ev.key==='Escape') bx.classList.remove('sel');
+  });
   ed.addEventListener('click', ev => { const im = ev.target.closest('img'); if(im && im.src && (ev.ctrlKey || ev.metaKey)) window.open(im.src, '_blank'); });
   ed.addEventListener('dblclick', ev => { const im = ev.target.closest('img'); if(im && im.src) window.open(im.src, '_blank'); });
   $('.me-bar', host).addEventListener('mousedown', ev => { if(ev.target.closest('button')) ev.preventDefault(); });
   $('.me-bar', host).addEventListener('click', ev => {
     const b = ev.target.closest('button[data-c]'); if(!b) return;   /* 状態欄のボタン (再読込など) は別処理 */
     if(b.dataset.c==='img'){ fileIn.click(); return; }
+    if(b.dataset.c==='pdf'){ if(pdfIn) pdfIn.click(); return; }
     if(b.dataset.c==='save'){ saveNow(); return; }
     if(b.dataset.c==='fsUp' || b.dataset.c==='fsDown'){ fsStep(b.dataset.c==='fsUp' ? 1 : -1); return; }
     ed.focus(); document.execCommand('styleWithCSS', false, true);
     document.execCommand(b.dataset.c, false, b.dataset.v || null); schedule();
   });
   fileIn.addEventListener('change', () => { Array.from(fileIn.files).forEach(addImage); fileIn.value = ''; });
+  if(pdfIn) pdfIn.addEventListener('change', () => { Array.from(pdfIn.files).filter(isPdf).forEach(addPdf); pdfIn.value = ''; });
   return {load:load, flush:() => save(), get path(){ return E.path; }, get busy(){ return E.dirty || E.saving || E.uploads>0; }};
 }
 
@@ -7493,7 +7697,7 @@ function toggleMemo(open){
       p.innerHTML = '<div class="mp-hd" title="担当・港ごとのメモ帳。全員で共有・自動保存。Excel の範囲やスクショは Ctrl+V で画像として貼れます（Ctrl+Shift+V は文字だけ）。"><span>📝</span><select class="b6-sel" id="mp-sel"></select><button class="mp-x mp-dock" id="mp-dock" title="右の枠に戻す">⇥</button><button class="mp-x" id="mp-x" title="閉じる">✕</button></div>'
         + '<div class="me-host" id="mp-host"></div><div class="mp-grip" title="ドラッグで幅を変更"></div>'
         + ['n','s','w','e','nw','ne','sw','se'].map(d => '<div class="ae" data-ed="'+d+'" title="ドラッグで大きさを変える"></div>').join('');
-      S.memoEd = makeMemoEditor($('#mp-host'), {placeholder:'このメモ帳は空です — 連絡先・注意事項・画像などを自由に'});
+      S.memoEd = makeMemoEditor($('#mp-host'), {pdf:true, placeholder:'このメモ帳は空です — 連絡先・注意事項・画像・PDF などを自由に'});
       $('.me-bar', p).insertAdjacentHTML('afterend', '<div class="mp-tabs" id="mp-tabs" title="ページ — 右クリックで 名前・色・削除、ドラッグで 並べ替え"></div>');
       mpTabsInit($('#mp-tabs'));
       $('#mp-x').addEventListener('click', () => toggleMemo(false));
