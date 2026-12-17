@@ -1655,7 +1655,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.88', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.89', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -12131,13 +12131,26 @@ async function cpCopy(t){
   try{ const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;left:-9999px;top:0'; document.body.appendChild(ta); ta.select();
     const ok = document.execCommand('copy'); ta.remove(); return ok; }catch(e){ return false; }
 }
+/* v3.89: B-06 を 読み直した 後も 同じ 名前の COMPASS タブを 使う — まず URL なしで 名前だけで 掴む。
+   別の サイト (= もう COMPASS が 開いて いる) なら 読み直さず 前に 出すだけ。空の 新しい タブなら そこで COMPASS を 開く */
+function cpWinGrab(url){
+  let w = null;
+  try{ w = window.open('', 'LEENAI_COMPASS'); }catch(e){ w = null; }
+  if(!w) return null;
+  let blank = false;
+  try{ const h = String(w.location.href || ''); blank = !h || h==='about:blank'; }catch(e){ blank = false; }   /* 読めない = 別の サイト = 開いて いる */
+  if(blank){ try{ w.location.href = url; }catch(e){ return window.open(url, 'LEENAI_COMPASS'); } }
+  try{ w.focus(); }catch(e){}
+  return w;
+}
 function cpOpenApp(b){
   const no = b ? firstLine(b.bkgno).trim() : '', url = S.cpApp;
   const cp = no ? cpCopy(no) : null;   /* 選んだ ブッキングが 無ければ 開くだけ (コピー・知らせ なし) */
   if(!url){ toast('COMPASS URL が未設定です', 'warn'); if(S.cpApp===undefined) cpAppLoad(); return; }
   /* 先に 開く (コピーを 待つと ポップアップが 止められる)。この 画面で 開いた COMPASS が まだ あれば 読み直さず 前に 出す */
   if(S._cpWin && !S._cpWin.closed){ try{ S._cpWin.focus(); }catch(e){} }
-  else S._cpWin = window.open(url, 'LEENAI_COMPASS');
+  else S._cpWin = cpWinGrab(url);
+  if(!S._cpWin) toast('COMPASS を 開けません — ポップアップを 許可してください', 'warn');
   if(cp) cp.then(ok => toast(ok ? '📋 '+no+' をコピーしました — COMPASS の検索欄に Ctrl+V' : 'コピー できませんでした（'+no+'）', ok ? 'info' : 'warn'));
 }
 /* ⚙ 診断 (見出し) も 管理者 だけ (v3.83) — ほかの 人には ボタンを 作らない */
