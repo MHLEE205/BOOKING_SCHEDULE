@@ -249,6 +249,18 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 .b6-fmt2 .fx-k{font-size:10.5px}
 .b6-fmt2 .fx-hb .hb.del{color:var(--danger);font-weight:600}
 .b6-fmt2 .fx-hb .hb:disabled{opacity:.4;cursor:default;border-color:var(--border)}
+/* v3.88 見出し: 1 行目 = Booking no. 全部 (省略 しない・長ければ 折り返す) + 右に 列名 (小さい 灰色)、2 行目 = ボタン 2 つ */
+.b6-fmt2 .fx-h{flex-wrap:wrap;row-gap:5px}
+.b6-fmt2 .fx-t{flex:1 1 100%;flex-direction:row;flex-wrap:wrap;align-items:baseline;column-gap:8px;padding-right:14px;white-space:normal;overflow:visible}
+.b6-fmt2 .fx-t>b{white-space:normal;overflow:visible;overflow-wrap:anywhere;font-size:12.5px;min-width:0}
+.b6-fmt2 .fx-t>.fx-k{margin-left:auto;flex:none;max-width:100%}
+.b6-fmt2 .fx-hg{gap:0;border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--read)}
+.b6-fmt2 .fx-hg:hover{border-color:var(--accent)}
+.b6-fmt2 .fx-hg.has{background:color-mix(in srgb,#f59f00 22%,transparent);border-color:#f59f00}
+.b6-fmt2 .fx-hb .fx-hg .hb{border:none;border-radius:0;background:none;height:22px;padding:0 7px}
+.b6-fmt2 .fx-hb .fx-hg .hb.del{padding:0 5px;border-left:1px solid var(--border);font-size:10.5px}
+.b6-fmt2 .fx-hg.has .hb.del{border-left-color:#f59f00}
+.b6-fmt2 .fx-hb .fx-hg .hb.del:hover{background:color-mix(in srgb,var(--danger) 14%,transparent)}
 .b6-fmt2 .fx-s{display:flex;align-items:center;margin:9px 0 4px;padding-top:6px;border-top:1px solid var(--border);font-size:10.5px;font-weight:700;color:var(--text3);letter-spacing:.04em}
 .b6-fmt2 .fx-h + .fx-s{border-top:none;padding-top:0}
 /* v3.86 右上の ✕ (閉じる — Esc・外を 押す と 同じ。書式は そのまま) */
@@ -1643,7 +1655,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.87', date:'2026-12-17', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.88', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -5306,11 +5318,11 @@ function openFmt(ev, td, opt){
     const BDI = [['o','□','外枠'+(multi || rowMode ? '（選んだ 範囲の 外側）' : '')],['t','▔','上'],['b','▁','下'],['l','▏','左'],['r','▕','右'],['n','⊘','枠なし']];
     m.classList.add('b6-fmt2');
     m.innerHTML = '<div class="fx-h"><span class="fx-t">'+(rowMode ? '<b>行全体</b>（'+T.length+' セル）' : multi ? '<b>'+T.length+' セル</b> をまとめて' : '<b title="'+esc(bkLabel(bb))+'">'+esc(bkLabel(bb))+'</b><span class="fx-k" title="'+esc(COL_LABEL[k]||k)+'">'+esc(COL_LABEL[k]||k)+'</span>')+'</span>'
-      /* v3.70: 4 つ (同じ 形・24px・2 つずつ): 📝 メモ / 🗑 メモ削除 | 💬 吹き出し / 🗑 吹き出し削除。削除は ある 時だけ 押せる */
-      + (MEMO_COLS.has(k) && !(opt && opt.no) ? '<span class="fx-hb"><span class="fx-hg"><button class="hb'+(hasMemo ? ' has' : '')+'" data-memo1="1" title="このセルに メモ'+(multi || rowMode ? '（'+esc(COL_LABEL[k]||k)+'）' : '')+(hasMemo ? ' — メモあり' : '')+'">📝 メモ</button>'
-        + '<button class="hb del" data-memodel="1"'+(hasMemo ? ' title="このセルの メモを 削除"' : ' disabled title="メモは ありません"')+'>🗑 メモ削除</button></span>'
-        + (multi || rowMode ? '' : '<span class="fx-hg"><button class="hb'+(hasCmt ? ' has' : '')+'" data-cmt1="1" title="このセルに 吹き出し（Shift+F2）— 全員に 見える">💬 吹き出し</button>'
-          + '<button class="hb del" data-cmtdel="1"'+(hasCmt ? ' title="この セルの 吹き出しを 全部 削除（'+cmtLive(hasCmt).length+' 件）"' : ' disabled title="吹き出しは ありません"')+'>🗑 吹き出し削除</button></span>')+'</span>' : '')+'<button class="fx-cl" title="閉じる">✕</button></div>'
+      /* v3.88: 2 つ — [📝 メモ |🗑] [💬 吹き出し |🗑] (🗑 = 同じ 枠の 右端・ある 時だけ)。働きは v3.70 と 同じ */
+      + (MEMO_COLS.has(k) && !(opt && opt.no) ? '<span class="fx-hb"><span class="fx-hg'+(hasMemo ? ' has' : '')+'"><button class="hb" data-memo1="1" title="このセルに メモ'+(multi || rowMode ? '（'+esc(COL_LABEL[k]||k)+'）' : '')+(hasMemo ? ' — メモあり' : '')+'">📝 メモ</button>'
+        + (hasMemo ? '<button class="hb del" data-memodel="1" title="メモ削除">🗑</button>' : '')+'</span>'
+        + (multi || rowMode ? '' : '<span class="fx-hg'+(hasCmt ? ' has' : '')+'"><button class="hb" data-cmt1="1" title="このセルに 吹き出し（Shift+F2）— 全員に 見える">💬 吹き出し</button>'
+          + (hasCmt ? '<button class="hb del" data-cmtdel="1" title="吹き出し削除">🗑</button>' : '')+'</span>')+'</span>' : '')+'<button class="fx-cl" title="閉じる">✕</button></div>'
       + (rowOk ? row2('どこに', seg('<button class="sz'+(rowMode ? ' on' : '')+'" data-mode="row">行全体</button><button class="sz'+(!rowMode ? ' on' : '')+'" data-mode="cell">このセルだけ</button>')) : '')
       + (rec.length ? row2('よく使う', '<span class="fx-sws">'+rec.map((p, i) => '<button class="pre'+fmtPreCls(p)+'" data-pre="'+i+'" title="'+esc(fmtPreTip(p))+'">Aa</button>').join('')+'</span>') : '')
       + sec2('文字', '<button class="fx-x" data-clr="t" title="'+esc(where)+'の 文字の色・サイズ・太字・斜体・線を消す">× 文字の書式を消す</button>')
