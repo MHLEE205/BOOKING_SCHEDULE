@@ -733,6 +733,15 @@ html[data-msgd=letter] .b6-mcl .b6-ml .mi{border-radius:6px}
 .me-st{font-size:10.5px}
 .me-ed{flex:1;overflow:auto;padding:10px 12px;font-size:13px;line-height:1.55;outline:none;min-height:180px;color:var(--text);word-break:break-word}
 .me-ed:empty::before{content:attr(data-ph);color:var(--text3)}
+/* v3.92 読み込み中 (Cowork 2026-12-18): 本文に「読み込み中…」・道具は 押せない。読めなかった 時は 空の 案内を 出さない */
+.me-ed.me-loading:empty::before{content:'読み込み中…';color:var(--text3)}
+.me-ed[contenteditable=false]:empty:not(.me-loading)::before{content:''}
+.me-busy .me-bar button{pointer-events:none;opacity:.4}
+#b6-memo.mp-loading .mp-tabs{pointer-events:none;opacity:.55}
+.mp-ld{font-size:11px;color:var(--text3);padding:3px 6px}
+.mp-err{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--danger);padding:2px 6px;white-space:nowrap}
+.mp-err button{font-size:11px;padding:0 6px;border:1px solid var(--border);border-radius:4px;background:var(--read);color:var(--text);cursor:pointer}
+.mp-add:disabled{opacity:.35;cursor:default}
 /* メモ帳の ページ (Cowork 2026-12-16 v3.76): 道具の 下に タブ 1 行・ページごとに 薄い 色 (黒い 画面は 同じ 色を 暗く) */
 .mp-tabs{display:flex;align-items:flex-end;gap:2px;padding:4px 6px 0;border-bottom:1px solid var(--border);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;flex:none;background:var(--surface2)}
 .mp-tab{flex:none;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 10px;font-size:11.5px;line-height:16px;color:var(--text2);background:var(--pgc, var(--read));border:1px solid var(--border);border-bottom:none;border-radius:5px 5px 0 0;cursor:pointer;opacity:.72;user-select:none}
@@ -1655,7 +1664,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.91', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.92', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -3944,6 +3953,7 @@ function qSearchSoon(){
       toast('Cut の期間外から '+add.length+' 件 見つかりました（検索中だけ表示）', 'info');
     }
     renderBoard();
+    if(add.length) memoFillBodies();   /* 期間外から 出た ブッキングの メモ 本文も すぐ (v3.92) */
   }, 500);
 }
 async function loadBoard(retried){
@@ -3979,7 +3989,7 @@ async function loadBoard(retried){
    {map: {<bookkey>: [{from, to, by, at}, ...]}}。B-06 の画面で Booking no. を変えた時に追記 (2026-11-12) ══════════ */
 const BKH_PATH = 'hist/bkgno.json';
 async function loadBkHist(){
-  try{ const r = await memoStore().get(BKH_PATH); S.bkHist = (r.doc && r.doc.map) || {}; }
+  try{ const r = await memoStore().get(BKH_PATH, {lo:true}); S.bkHist = (r.doc && r.doc.map) || {}; }
   catch(e){ S.bkHistErr = e.message; if(!S.bkHist) S.bkHist = {}; return; }
   if(S.ready) renderBoard();
 }
@@ -4031,7 +4041,7 @@ const CP_REL_A = new Set(['grade','packer','qty_raw','deleted','_add']);
 const cpRel = e => (e.lv==='A' ? CP_REL_A : CP_REL_B).has(e.k);
 const cpSince = b => { const t = Date.parse(b.compass_at); return isNaN(t) ? '' : String(Math.floor(t/1000)); };
 async function loadCpChg(){
-  try{ const r = await memoStore().get(CPC_PATH); S.cpChg = (r.doc && r.doc.map) || {}; }
+  try{ const r = await memoStore().get(CPC_PATH, {lo:true}); S.cpChg = (r.doc && r.doc.map) || {}; }
   catch(e){ if(!S.cpChg) S.cpChg = {}; return; }
   if(S.ready) renderBoard();
 }
@@ -4190,6 +4200,7 @@ async function applyChanges(ch){
   /* 他の人の変更・COMPASS 入力も COMPASS と比べ直す (今までは ⟳ を押すまで COMPASS差 が古いまま — ユーザー 2026-12-03) */
   cmp.forEach(b => cpCompareSoon(b));
   newKeys.forEach(k => cpCompareSoon(S.bk.get(k)));
+  if(newKeys.length) memoFillBodies();   /* 後から 出た ブッキングの セル メモ 本文 (v3.92) */
 }
 function endEditing(){
   S.editing = null;
@@ -5383,7 +5394,7 @@ function openFmt(ev, td, opt){
     /* メモ削除 (ユーザー 2026-12-03) */
     if(bt.dataset.memodel){ const {bb, aa} = cur(), id = cellMemoId(bb, aa, k);
       closeMenu(); if(!confirm('このセルのメモを削除しますか？（全員のメモから消えます）')) return;
-      try{ await memoStore().del('cell/'+id+'.json', null); S.memoCell.delete(id); if(S.memoTxt) S.memoTxt.delete(id); renderBoard(); toast('メモを削除しました', 'info'); }
+      try{ await memoStore().del('cell/'+id+'.json', null); S.memoCell.delete(id); if(S.memoTxt) S.memoTxt.delete(id); memoLocal('cell/'+id, false); renderBoard(); toast('メモを削除しました', 'info'); }
       catch(err){ toast('メモを削除できません: '+String(err.message || err).slice(0, 120), 'danger'); }
       return; }
     if(bt.dataset.mode){ rowMode = bt.dataset.mode==='row'; setT(); draw(); return; }
@@ -5926,10 +5937,16 @@ function spPath(p){ return (MEMO_ROOT+'/'+p).split('/').map(encodeURIComponent).
 const SpMemo = {
   _img: new Map(),
   /* 429 (Graph の 回数制限・ユーザー 2026-11-27 で 変更履歴の保存が 続けて失敗): 同時は 3 本まで・429/503 は Retry-After だけ待って やり直す (最大 5 回) */
-  _run:0, _wait:[],
-  async _f(url, opt){
-    while(this._run >= 3) await new Promise(r => this._wait.push(r));
-    this._run++;
+  /* v3.92 (Cowork 2026-12-18): 優先順位 — 開いた メモ帳・メモ・吹き出し (ふつう) を 先に。後ろの 読み込み (lo = メモの 一覧・変更履歴・吹き出しの 見回り 等) は
+     同時 2 本 まで・ふつうが 待って いる 間は 始めない (1 本は いつも ふつう 用に 空く) */
+  _run:0, _hi:[], _lo:[],
+  _next(){
+    while(this._hi.length && this._run < 3){ this._run++; this._hi.shift()(); }
+    while(!this._hi.length && this._lo.length && this._run < 2){ this._run++; this._lo.shift()(); }
+  },
+  async _f(url, opt, lo){
+    if(lo ? (this._run < 2 && !this._hi.length) : this._run < 3) this._run++;
+    else await new Promise(r => (lo ? this._lo : this._hi).push(r));   /* 順番が 来たら _next が 数えて 起こす */
     try{
       for(let i=0;;i++){
         const tok = await LEENAI.auth.token('graph'); if(!tok) throw new Error('Graph トークンがありません（再ログインしてください）');
@@ -5939,25 +5956,28 @@ const SpMemo = {
         const ra = parseFloat(r.headers.get('Retry-After'));
         await new Promise(res => setTimeout(res, Math.min(30, isNaN(ra) ? 2*(i+1) : ra)*1000 + Math.random()*500));
       }
-    }finally{ this._run--; const n = this._wait.shift(); if(n) n(); }
+    }finally{ this._run--; this._next(); }
   },
   _item(p){ return GRAPH+'drives/'+LEENAI.SP.DRIVE_ID+'/root:/'+spPath(p); },
-  async get(p){
-    /* eTag はメタデータ、本文は /content (共通ファイルの sp.getJson と同じ読み方) */
-    const r = await this._f(this._item(p));
+  async get(p, o){
+    /* eTag はメタデータ、本文は /content (共通ファイルの sp.getJson と同じ読み方)。o.lo = 後ろの 読み込み (v3.92) */
+    const lo = !!(o && o.lo);
+    const r = await this._f(this._item(p), null, lo);
     if(r.status===404) return {doc:null, etag:null};
     if(!r.ok) throw new Error('メモの読込に失敗 ('+r.status+')');
     const m = await r.json();
-    const d = await this._f(this._item(p)+':/content', {cache:'no-store'});
+    const d = await this._f(this._item(p)+':/content', {cache:'no-store'}, lo);
     if(!d.ok) throw new Error('メモの本文を読めません ('+d.status+')');
     const t = await d.text();
     let doc; try{ doc = JSON.parse(t); }catch(e){ throw new Error('メモの形式が正しくありません（JSON ではありません）'); }
     return {doc:doc, etag:m.eTag};
   },
+  /* etag: 文字 = その 版の 時だけ (If-Match)・null = 新しく 作る 時だけ (If-None-Match: * — v3.92: 読めた 時に 無かった ファイルが
+     もう ある 時は 上書き しない → 412)・undefined (渡さない) = いつも 上書き (在席・メッセージ 等) */
   async put(p, doc, etag){
-    const h = {'Content-Type':'application/json'}; if(etag) h['If-Match'] = etag;
+    const h = {'Content-Type':'application/json'}; if(etag) h['If-Match'] = etag; else if(etag===null) h['If-None-Match'] = '*';
     const r = await this._f(this._item(p)+':/content', {method:'PUT', headers:h, body:JSON.stringify(doc)});
-    if(r.status===412){ const e = new Error('412'); e.status = 412; throw e; }
+    if(r.status===412 || (etag===null && r.status===409)){ const e = new Error('412'); e.status = 412; throw e; }
     if(!r.ok) throw new Error('メモの保存に失敗 ('+r.status+')');
     return (await r.json()).eTag;
   },
@@ -5997,6 +6017,16 @@ const SpMemo = {
   async list(folder){
     try{ return (await LEENAI.sp.list(MEMO_ROOT+'/'+folder)).map(f=>f.name); }catch(e){ return []; }
   },
+  /* フォルダの 一覧 {name, mod (eTag)} — 失敗は 投げる (404 = 空) (v3.92)。o.lo = 後ろの 読み込み */
+  async listMod(folder, o){
+    const out = []; let url = GRAPH+'drives/'+LEENAI.SP.DRIVE_ID+'/root:/'+spPath(folder)+':/children?$select=name,eTag,lastModifiedDateTime&$top=999';
+    for(let i = 0; url && i < 50; i++){
+      const r = await this._f(url, null, !!(o && o.lo)); if(r.status===404) return out;
+      if(!r.ok) throw new Error('フォルダの 一覧を 読めません ('+r.status+')');
+      const j = await r.json(); (j.value || []).forEach(f => { if(!f.folder) out.push({name:f.name, mod:f.eTag || f.lastModifiedDateTime}); }); url = j['@odata.nextLink'];
+    }
+    return out;
+  },
 };
 /* ══════════ 今 開いている人 (ユーザー 2026-11-27: Excel のように) ══════════
    SharePoint B-06_MEMO/presence/<自分>.json を 1 分ごとに書き直す。フォルダの一覧 (1 回の読み取り) を 30 秒ごとに見て、
@@ -6028,7 +6058,7 @@ function presRender(list){
 async function presPhoto(u){
   S.presPh = S.presPh || new Map(); if(!u.id || S.presPh.has(u.id)) return;
   S.presPh.set(u.id, '');
-  try{ const r = await SpMemo._f(GRAPH+'users/'+encodeURIComponent(u.id)+'/photos/48x48/$value');
+  try{ const r = await SpMemo._f(GRAPH+'users/'+encodeURIComponent(u.id)+'/photos/48x48/$value', null, true);
     if(r.ok) S.presPh.set(u.id, URL.createObjectURL(await r.blob())); }catch(e){}
 }
 async function presBeat(){
@@ -6041,7 +6071,7 @@ async function presRead(){
   if(S.lender) return;   /* 別ウィンドウに 移った 元の タブ — 何もしない */
   if(document.hidden) return;
   try{
-    const r = await SpMemo._f(GRAPH+'drives/'+LEENAI.SP.DRIVE_ID+'/root:/'+spPath('presence')+':/children?$select=name,lastModifiedDateTime,lastModifiedBy&$top=200');
+    const r = await SpMemo._f(GRAPH+'drives/'+LEENAI.SP.DRIVE_ID+'/root:/'+spPath('presence')+':/children?$select=name,lastModifiedDateTime,lastModifiedBy&$top=200', null, true);
     if(!r.ok) return;
     const now = Date.now(), seen = new Map(), sels = [], meS = presSan(userEmail());
     ((await r.json()).value || []).forEach(f => {
@@ -6183,7 +6213,7 @@ async function cmtList(){
   if(st.listMod) return st.listMod('cmt');
   const out = []; let url = GRAPH+'drives/'+LEENAI.SP.DRIVE_ID+'/root:/'+spPath('cmt')+':/children?$select=name,eTag,lastModifiedDateTime&$top=999';
   for(let i = 0; url && i < 20; i++){
-    const r = await SpMemo._f(url); if(r.status===404) return out; if(!r.ok) throw new Error('cmt '+r.status);
+    const r = await SpMemo._f(url, null, true); if(r.status===404) return out; if(!r.ok) throw new Error('cmt '+r.status);
     const j = await r.json(); (j.value || []).forEach(f => out.push({name:f.name, mod:f.eTag || f.lastModifiedDateTime})); url = j['@odata.nextLink'];
   }
   return out;
@@ -6198,7 +6228,7 @@ async function cmtPoll(first){
     await pool(L.filter(f => /\.json$/.test(f.name)), 4, async f => {
       const bk = bySan.get(f.name.slice(0, -5)); if(!bk) return; seen.add(bk);
       const o = S.cmt.get(bk); if(o && o.mod===f.mod) return;
-      try{ const r = await memoStore().get('cmt/'+f.name); const prev = o && o.doc;
+      try{ const r = await memoStore().get('cmt/'+f.name, {lo:true}); const prev = o && o.doc;
         if(r.doc){ S.cmt.set(bk, {doc:r.doc, etag:r.etag, mod:f.mod}); ch = true; if(!first) cmtNotify(bk, prev, r.doc); cmtGc(bk, r.doc); } }catch(e){}
     });
     S.cmt.forEach((o, bk) => { if(!seen.has(bk) && S.bk.has(bk)){ S.cmt.delete(bk); ch = true; } });
@@ -6450,7 +6480,7 @@ const MSG_ST = {wait:['⏳', '送信中'], dlv:['📨', '未確認'], read:['✔
 function msgS(){ return S.msg || (S.msg = {box:new Map(), sent:new Map(), seen:new Map(), cards:new Set()}); }
 function msgLive(){ const me = userEmail().toLowerCase(); return (S.presList || []).filter(u => u.email && u.email!==me); }
 async function msgFiles(dir){
-  const r = await SpMemo._f(GRAPH+'drives/'+LEENAI.SP.DRIVE_ID+'/root:/'+spPath(dir)+':/children?$select=name,lastModifiedDateTime&$top=999');
+  const r = await SpMemo._f(GRAPH+'drives/'+LEENAI.SP.DRIVE_ID+'/root:/'+spPath(dir)+':/children?$select=name,lastModifiedDateTime&$top=999', null, true);
   if(r.status===404) return [];
   if(!r.ok) throw new Error('msg '+r.status);
   return (await r.json()).value || [];
@@ -7311,15 +7341,18 @@ function msgStart(){
 function makeMemMemo(){
   const T = new Map(), I = new Map(); let v = 1;
   return {
-    async get(p){ const x = T.get(p); return x ? {doc:JSON.parse(JSON.stringify(x.doc)), etag:x.etag} : {doc:null, etag:null}; },
-    async put(p, doc, etag){ const x = T.get(p); if(x && etag && x.etag!==etag){ const e=new Error('412'); e.status=412; throw e; } const n='"'+(v++)+'"'; T.set(p, {doc:JSON.parse(JSON.stringify(doc)), etag:n}); return n; },
+    /* デモの 試験用: delay (ms 遅く)・failGet / failList (正規表現 — 当たる 場所は 500 で 失敗) */
+    async get(p){ if(this.delay) await new Promise(r => setTimeout(r, this.delay)); if(this.failGet && this.failGet.test(p)) throw new Error('メモの読込に失敗 (500)');
+      const x = T.get(p); return x ? {doc:JSON.parse(JSON.stringify(x.doc)), etag:x.etag} : {doc:null, etag:null}; },
+    async put(p, doc, etag){ const x = T.get(p); if(x && ((etag && x.etag!==etag) || etag===null)){ const e=new Error('412'); e.status=412; throw e; } const n='"'+(v++)+'"'; T.set(p, {doc:JSON.parse(JSON.stringify(doc)), etag:n}); return n; },
     async del(p){ T.delete(p); },
     async putImg(p, blob){ I.set(p, URL.createObjectURL(blob)); },
     async putBig(p, blob, onProg){ if(this.failBig) throw new Error('PDF の保存に失敗 (デモ)'); for(let k = 1; k <= 4; k++){ await new Promise(r => setTimeout(r, 60)); if(onProg) onProg(k/4); } I.set(p, URL.createObjectURL(blob)); },
     files:I,
     async imgUrl(p){ if(!I.has(p)) throw new Error('画像なし'); return I.get(p); },
     async list(folder){ return Array.from(T.keys()).filter(k=>k.startsWith(folder+'/')).map(k=>k.slice(folder.length+1)); },
-    async listMod(folder){ return Array.from(T.keys()).filter(k=>k.startsWith(folder+'/')).map(k=>({name:k.slice(folder.length+1), mod:T.get(k).etag})); },
+    async listMod(folder){ if(this.delay) await new Promise(r => setTimeout(r, this.delay)); if(this.failList && this.failList.test(folder)) throw new Error('フォルダの 一覧を 読めません (500)');
+      return Array.from(T.keys()).filter(k=>k.startsWith(folder+'/')).map(k=>({name:k.slice(folder.length+1), mod:T.get(k).etag})); },
   };
 }
 function memoStore(){ return S.memo || (S.memo = CFG.DEMO ? makeMemMemo() : SpMemo); }
@@ -7542,7 +7575,7 @@ function makeMemoEditor(host, opt){
     const doc = {html:html, updated_at:new Date().toISOString(), updated_by:(LEENAI.user && LEENAI.user.name) || userEmail()};
     try{
       if(memoEmpty(html) && opt.deleteWhenEmpty){ if(E.etag) await memoStore().del(path, force ? null : E.etag); if(same()){ E.etag = null; E.meta = null; setSt('（空のメモ — 削除しました）'); } }
-      else { const et = await memoStore().put(path, doc, force ? null : E.etag); if(same()){ E.etag = et; E.meta = {at:doc.updated_at, by:doc.updated_by}; showMeta(); } }
+      else { const et = await memoStore().put(path, doc, force ? undefined : E.etag); if(same()){ E.etag = et; E.meta = {at:doc.updated_at, by:doc.updated_by}; showMeta(); } }
       if(opt.onSaved) opt.onSaved(path, !memoEmpty(html), html);
     }catch(e){
       if(!same()) toast('前のメモを保存できませんでした: '+e.message, 'warn');   /* 別のメモに移った後の失敗 */
@@ -7561,6 +7594,15 @@ function makeMemoEditor(host, opt){
     if(x.dataset.x==='theirs'){ E.dirty = false; load(E.path, true); }
     else { E.dirty = true; save(true); }
   });
+  /* v3.92 読み込み中: 本文「読み込み中…」・道具 (画像・📎・書式・💾) は 押せない・貼り付け/ドロップ も しない */
+  function busy(on){ E.loading = on; ed.classList.toggle('me-loading', on); host.classList.toggle('me-busy', on); }
+  /* 次の メモを 読む 前に (メモ帳の ページ一覧を 読んで いる 間): 今の 内容を 書き終えて から 空に して 待つ */
+  async function hold(){
+    const idle = async () => { while(E.saving) await new Promise(r => setTimeout(r, 100)); };
+    if(E.path && (E.dirty || E.saving)){ await idle(); if(E.dirty) await save(); await idle(); }
+    ++E.loadSeq; E.path = null; E.etag = null; E.dirty = false; E.meta = null;
+    ed.innerHTML = ''; ed.contentEditable = 'false'; setSt('読込中…'); busy(true);
+  }
   async function load(path, forceReload){
     if(E.path===path && !forceReload) return;
     /* 保存中なら 終わるのを待ってから (待たずに切り替えると 打った文字が消えていた) */
@@ -7568,10 +7610,11 @@ function makeMemoEditor(host, opt){
     if(E.path && (E.dirty || E.saving)){ await idle(); if(E.dirty) await save(); await idle(); }
     const seq = ++E.loadSeq;
     E.path = path; E.etag = null; E.dirty = false; E.meta = null;
-    ed.innerHTML = ''; ed.contentEditable = 'false'; setSt('読込中…');
+    ed.innerHTML = ''; ed.contentEditable = 'false'; setSt('読込中…'); busy(true);
     try{
       const r = await memoStore().get(path);
       if(seq!==E.loadSeq) return;
+      busy(false);
       E.etag = r.etag;
       ed.innerHTML = r.doc ? memoSanitize(r.doc.html) : '';
       E.meta = r.doc ? {at:r.doc.updated_at, by:r.doc.updated_by} : null;
@@ -7579,7 +7622,8 @@ function makeMemoEditor(host, opt){
       ed.contentEditable = 'true';
     }catch(e){
       if(seq!==E.loadSeq) return;
-      /* 読めなかった時は編集させない (空の内容で既存のメモを上書きしないため) */
+      /* 読めなかった時は編集させない (空の内容で既存のメモを上書きしないため)。道具も 押せない まま */
+      E.loading = false; ed.classList.remove('me-loading');
       E.path = null;
       st.innerHTML = '<span class="ng">⚠ '+esc(e.message)+'</span> <button class="b6-btn sm" data-x="retry">再読込</button>';
       st.className = 'me-st'; E.retry = path;
@@ -7594,7 +7638,7 @@ function makeMemoEditor(host, opt){
     return await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.88));
   }
   async function addImage(file){
-    if(!E.path) return;
+    if(!E.path || E.loading) return;
     E.uploads++; setSt('画像を保存中…');
     const im = document.createElement('img'); im.src = URL.createObjectURL(file); im.className = 'up';
     insertNode(im);
@@ -7613,7 +7657,7 @@ function makeMemoEditor(host, opt){
     return (m ? (E.path.startsWith('port/') ? '' : E.path.split('/')[0]+'_')+m[1] : 'misc').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60);
   }
   async function addPdf(file){
-    if(!E.path || !opt.pdf) return;
+    if(!E.path || E.loading || !opt.pdf) return;
     if(file.size > PDF_MAX){ toast('PDF が 大きすぎます（'+pdfSize(file.size)+' — 1 つ 20MB まで）: '+(file.name || ''), 'warn'); return; }
     E.uploads++; setSt('PDF を保存中…');
     const bx = document.createElement('div'); bx.className = 'pdfb up'; bx.contentEditable = 'false';
@@ -7659,6 +7703,7 @@ function makeMemoEditor(host, opt){
   });
   ed.addEventListener('dragover', ev => { if(Array.from(ev.dataTransfer.items||[]).some(i=>i.kind==='file')) ev.preventDefault(); });
   ed.addEventListener('drop', ev => {
+    if(E.loading || !E.path){ ev.preventDefault(); return; }
     const all = Array.from(ev.dataTransfer.files||[]), pdfs = opt.pdf ? all.filter(isPdf) : [];
     const fs = all.filter(f => /^image\//.test(f.type));
     if(!fs.length && !pdfs.length) return; ev.preventDefault();
@@ -7711,7 +7756,7 @@ function makeMemoEditor(host, opt){
   });
   fileIn.addEventListener('change', () => { Array.from(fileIn.files).forEach(addImage); fileIn.value = ''; });
   if(pdfIn) pdfIn.addEventListener('change', () => { Array.from(pdfIn.files).filter(isPdf).forEach(addPdf); pdfIn.value = ''; });
-  return {load:load, flush:() => save(), get path(){ return E.path; }, get busy(){ return E.dirty || E.saving || E.uploads>0; }};
+  return {load:load, hold:hold, flush:() => save(), get path(){ return E.path; }, get busy(){ return E.dirty || E.saving || E.uploads>0; }, get loading(){ return !!E.loading; }};
 }
 
 /* ── 右側のメモ パネル (担当・港) ── */
@@ -7855,12 +7900,12 @@ function mpPagesOk(L){ return Array.isArray(L) && L.length && L.every(x => x && 
 async function mpLoadIdx(key){
   const r = await memoStore().get(mpIdxPath(key));
   const L = r.doc && mpPagesOk(r.doc.pages) ? r.doc.pages.map((x, i) => ({id:str(x.id), name:str(x.name).trim().slice(0, 40) || mpPgName(null, i), color:str(x.color)})) : MP_DEF();
-  /* 一覧に 無い ページの ファイル (保存の 途中で 止まった 等) も ページとして 出す (v3.78) — 1 ページ目 (今までの メモ) は そのまま */
-  try{
-    const base = memoPathOf(key), dir = base.split('/')[0], stem = base.split('/')[1].replace(/\.json$/, '')+'__pg_';
-    (await memoStore().list(dir)).forEach(n => { const m = n.startsWith(stem) && /^([\w-]{1,40})\.json$/.exec(n.slice(stem.length));
-      if(m && !L.some(x => x.id===m[1])) L.push({id:m[1], name:mpPgName(null, L.length), color:''}); });
-  }catch(e){}
+  /* 一覧に 無い ページの ファイル (保存の 途中で 止まった 等) も ページとして 出す (v3.78) — 1 ページ目 (今までの メモ) は そのまま。
+     v3.92: フォルダの 一覧を 読めない 時は 黙らず 失敗 (= ページ一覧を 読めません) */
+  const base = memoPathOf(key), dir = base.split('/')[0], stem = base.split('/')[1].replace(/\.json$/, '')+'__pg_', st = memoStore();
+  const names = st.listMod ? (await st.listMod(dir)).map(f => f.name) : await st.list(dir);
+  names.forEach(n => { const m = n.startsWith(stem) && /^([\w-]{1,40})\.json$/.exec(n.slice(stem.length));
+    if(m && !L.some(x => x.id===m[1])) L.push({id:m[1], name:mpPgName(null, L.length), color:''}); });
   return {pages:L, etag:r.etag};
 }
 /* 一覧を 変える: fn(pages) が 新しい 一覧を 返す (null = 変えない)。先に 更新されていたら 読み直して やり直す */
@@ -7876,13 +7921,22 @@ async function mpEditIdx(key, fn){
 }
 async function mpPagesShow(key){
   const seq = S.mpSeq = (S.mpSeq || 0) + 1;
-  let L;
-  try{ L = (await mpLoadIdx(key)).pages; }catch(e){ L = MP_DEF(); }   /* 一覧を 読めない 時も 1 ページ目 (今までの メモ) は 開ける */
+  /* v3.92: 読み終わる まで 本文「読み込み中…」・タブ・＋・📎 は 押せない (前の 港の 中身を 見せた まま に しない) */
+  const p = $('#b6-memo'), box = $('#mp-tabs');
+  if(p) p.classList.add('mp-loading');
+  S.mpPages = null; if(box) box.innerHTML = '<span class="mp-ld">読み込み中…</span>';
+  const held = S.memoEd.hold();
+  let L, err = '';
+  try{ L = (await mpLoadIdx(key)).pages; }
+  catch(e){ L = MP_DEF(); err = String(e && e.message || e); console.warn('メモ帳: ページ一覧を 読めません', key, e); }   /* 1 ページ目 (今までの メモ) は 開ける・＋/削除 は 止める */
+  await held;
   if(seq!==S.mpSeq) return;
   let last = {}; try{ last = (await IDB.get('memoPg')) || {}; }catch(e){}
   const id = L.some(x => x.id===last[key]) ? last[key] : L[0].id;
-  S.mpPages = {key:key, list:L, cur:id};
-  mpTabsDraw(); S.memoEd.load(mpPagePath(key, id));
+  S.mpPages = {key:key, list:L, cur:id, err:err};
+  mpTabsDraw();
+  await S.memoEd.load(mpPagePath(key, id));
+  if(seq===S.mpSeq && p) p.classList.remove('mp-loading');
 }
 function mpTabsDraw(){
   const T = S.mpPages, box = $('#mp-tabs'), p = $('#b6-memo'); if(!T || !box) return;
@@ -7890,14 +7944,17 @@ function mpTabsDraw(){
   S.mpNameEnd = null;   /* 描き直すと 入力欄は 消える */
   box.innerHTML = T.list.map(x => '<div class="mp-tab'+(x.id===T.cur ? ' on' : '')+'" draggable="true" data-pg="'+esc(x.id)+'" title="'+esc(x.name)+'"'
       + (mpColor(x.color) ? ' style="--pgc:'+mpColor(x.color)+'"' : '')+'>'+esc(x.name)+'</div>').join('')
-    + '<button class="mp-add" title="ページを 追加">＋</button>';
+    + (T.err ? '<span class="mp-err" title="'+esc(T.err)+'">⚠ ページ一覧を読めません — <button class="mp-rl">再読込</button></span><button class="mp-add" disabled title="ページ一覧を 読めない 間は 追加できません">＋</button>'
+      : '<button class="mp-add" title="ページを 追加">＋</button>');
   const c = cur && mpColor(cur.color); if(c) p.style.setProperty('--pgc', c); else p.style.removeProperty('--pgc');
   const on = $('.mp-tab.on', box); if(on) on.scrollIntoView({block:'nearest', inline:'nearest'});
 }
 async function mpGo(id, focus){
   const T = S.mpPages; if(!T || T.cur===id) return;
   T.cur = id; mpTabsDraw();
+  const p = $('#b6-memo'), seq = S.mpSeq; if(p) p.classList.add('mp-loading');   /* v3.92 ページを 読み終わる まで タブは 押せない */
   const ld = S.memoEd.load(mpPagePath(T.key, id));
+  ld.finally(() => { if(p && S.mpSeq===seq && S.mpPages===T && T.cur===id) p.classList.remove('mp-loading'); });
   try{ const last = (await IDB.get('memoPg')) || {}; last[T.key] = id; IDB.set('memoPg', last); }catch(e){}
   if(focus){ await ld; const ed = $('#mp-host .me-ed'); if(ed && S.mpPages===T && T.cur===id) ed.focus(); }
 }
@@ -7928,7 +7985,7 @@ const mpPgName = (L, i) => 'ページ'+(i + 1);
    保存に 失敗したら 知らせて その ページを 外す (1 ページ目 の メモは 触らない) */
 async function mpAdd(){
   mpNameCommit();
-  const T = S.mpPages; if(!T) return;
+  const T = S.mpPages; if(!T || T.err) return;
   const box = $('#mp-tabs'), add = $('.mp-add', box);
   $$('.mp-tab.on', box).forEach(x => x.classList.remove('on'));
   const tab = document.createElement('div'); tab.className = 'mp-tab on'; box.insertBefore(tab, add);
@@ -7952,21 +8009,21 @@ async function mpAdd(){
   });
 }
 async function mpChange(id, fn, msg){
-  const T = S.mpPages; if(!T) return;
+  const T = S.mpPages; if(!T || T.err) return;
   try{ const L = await mpEditIdx(T.key, L => { const x = L.find(y => y.id===id); if(!x) return null; return fn(L, x); });
     if(S.mpPages!==T){ return; } T.list = L; if(!L.some(x => x.id===T.cur)){ T.cur = null; await mpGo(L[0].id); } else mpTabsDraw(); }
   catch(e){ toast(msg+': '+e.message, 'danger'); mpTabsDraw();
     mpLoadIdx(T.key).then(r => { if(S.mpPages===T){ T.list = r.pages; mpTabsDraw(); } }).catch(() => {}); }   /* 失敗 → 保存されている 一覧に 戻す */
 }
 function mpMenu(id, ev){
-  const T = S.mpPages, x = T && T.list.find(y => y.id===id); if(!x) return;
+  const T = S.mpPages, x = T && T.list.find(y => y.id===id); if(!x || T.err) return;   /* 一覧を 読めない 間は 名前・色・削除 も しない */
   $$('.mp-menu').forEach(m => m.remove());
   const m = document.createElement('div'); m.className = 'mp-menu';
-  const one = T.list.length <= 1;
+  const one = T.list.length <= 1, first = id==='main';   /* v3.92: 1 ページ目 (main = port/<港>.json) は 削除 しない */
   m.innerHTML = '<div class="mi" data-a="ren">✎ 名前変更</div><div class="muted" style="font-size:11px;padding:4px 10px 0">色変更</div><div class="sw">'
     + '<span data-c="" title="なし" style="--pgc:var(--read)"></span>'
     + MP_COLORS.map(c => '<span data-c="'+c[0]+'" title="'+esc(c[1])+'" class="'+(x.color===c[0] ? 'on' : '')+'" style="--pgc:'+mpColor(c[0])+'"></span>').join('')+'</div><hr>'
-    + '<div class="mi'+(one ? ' dis' : '')+'" data-a="del"'+(one ? ' title="最後の 1 ページは 削除できません"' : '')+'>🗑 削除</div>';
+    + '<div class="mi'+(one || first ? ' dis' : '')+'" data-a="del"'+(first ? ' title="最初のページは削除できません"' : one ? ' title="最後の 1 ページは 削除できません"' : '')+'>🗑 削除</div>';
   document.body.appendChild(m);
   m.style.left = Math.max(4, Math.min(innerWidth - m.offsetWidth - 4, ev.clientX))+'px';
   m.style.top = Math.max(4, Math.min(innerHeight - m.offsetHeight - 4, ev.clientY))+'px';
@@ -7994,6 +8051,7 @@ function mpMenu(id, ev){
 function mpTabsInit(box){
   box.addEventListener('click', ev => {
     if(ev.target.closest('input')) return;
+    if(ev.target.closest('.mp-rl')){ if(S.mpPages) mpPagesShow(S.mpPages.key); return; }
     if(ev.target.closest('.mp-add')){ mpAdd(); return; }
     const t = ev.target.closest('.mp-tab[data-pg]'); if(t) mpGo(t.dataset.pg);
   });
@@ -8044,6 +8102,7 @@ function openCellMemo(b, a, k){
     if(!S.memoCell) S.memoCell = new Set();
     if(!S.memoTxt) S.memoTxt = new Map();
     if(has){ S.memoCell.add(id); S.memoTxt.set(id, memoPreview(html)); } else { S.memoCell.delete(id); S.memoTxt.delete(id); }
+    memoLocal('cell/'+id, has);
     renderBoard();
   });
 }
@@ -8057,23 +8116,60 @@ function openMemoModal(title, path, placeholder, onSaved){
 }
 function bkMemoId(b){ return str(b.bookkey).replace(/[^\w-]/g,'_'); }
 function hasBkMemo(b){ return !!(S.memoBk && S.memoBk.has(bkMemoId(b))); }
-async function loadMemoIndex(){
-  const names = await memoStore().list('bk');
-  S.memoBk = new Set(names.filter(n => /\.json$/.test(n)).map(n => n.slice(0,-5)));
-  if(S.ready) renderBoard();
-  /* Booking no. の下に出す本文 (メモのあるブッキングだけ読む) */
-  if(!S.memoTxt) S.memoTxt = new Map();
-  const cells = await memoStore().list('cell');
-  S.memoCell = new Set(cells.filter(n => /.json$/.test(n)).map(n => n.slice(0,-5)));
-  if(S.ready) renderBoard();
-  /* 本文は今読み込んでいるブッキングの分だけ */
-  const loaded = new Set(Array.from(S.bk.values()).map(bkMemoId));
-  const ids = Array.from(S.memoBk).map(id => ['bk', id])
-    .concat(Array.from(S.memoCell).filter(id => loaded.has(id.split('__')[0])).map(id => ['cell', id]));
-  await pool(ids, 4, async ([dir, id]) => {
-    try{ const r = await memoStore().get(dir+'/'+id+'.json'); if(r.doc) S.memoTxt.set(id, memoPreview(r.doc.html)); }catch(e){}
+/* v3.92 メモの 自動 反映 (Cowork 2026-12-18): bk/・cell/ の フォルダ 一覧 (名前 + eTag) を 定期的に 見て、
+   増えた・変わった・消えた ものだけ 反映 (本文は 変わった ものだけ 読む)。後ろの 読み込み (lo)。
+   見回り = 画面を 見て いる 時 10 秒ごと・見て いない 時 60 秒ごと。読めない 時は 今の 表示の まま (消さない) */
+const MEMO_POLL_MS = 10e3, MEMO_POLL_HIDDEN_MS = 60e3;
+async function memoListMod(dir){ const st = memoStore(); return st.listMod ? st.listMod(dir, {lo:true}) : (await st.list(dir)).map(n => ({name:n, mod:''})); }
+function memoLocal(key, has){ (S.memoLocal = S.memoLocal || new Map()).set(key, {has:has, t:Date.now()}); }   /* 自分で 保存・削除 した 直後 (一覧が 追いつく まで 30 秒は 自分の 結果を 優先) */
+async function loadMemoIndex(){ S.memoMod = null; S.memoBodyMod = new Map(); if(!S.memoTxt) S.memoTxt = new Map(); return memoSync(); }
+async function memoSync(){
+  if(S._memoSyncBusy) return; S._memoSyncBusy = true; S._memoSyncAt = Date.now();
+  try{
+    const [bk, cell] = await Promise.all([memoListMod('bk'), memoListMod('cell')]);
+    const cur = new Map();
+    [['bk', bk], ['cell', cell]].forEach(([dir, L]) => L.forEach(f => { if(/\.json$/.test(f.name)) cur.set(dir+'/'+f.name.slice(0, -5), f.mod || ''); }));
+    const now = Date.now();
+    (S.memoLocal || new Map()).forEach((x, key) => {
+      if(now - x.t > 30e3){ S.memoLocal.delete(key); return; }
+      if(x.has && !cur.has(key)) cur.set(key, (S.memoMod && S.memoMod.get(key)) || 'local');
+      if(!x.has) cur.delete(key);
+    });
+    const old = S.memoMod; let ch = !old;
+    if(old) old.forEach((m, key) => { if(!cur.has(key)){ ch = true; S.memoTxt.delete(key.slice(key.indexOf('/')+1)); S.memoBodyMod.delete(key); } });
+    if(old) cur.forEach((m, key) => { if(!old.has(key)) ch = true; });
+    S.memoMod = cur;
+    const ids = dir => new Set(Array.from(cur.keys()).filter(k => k.startsWith(dir+'/')).map(k => k.slice(dir.length+1)));
+    S.memoBk = ids('bk'); S.memoCell = ids('cell');
+    if(ch && S.ready) renderBoard();
+    await memoFillBodies();
+  }catch(e){ console.warn('メモの 一覧を 読めません (表示は そのまま)', e); }
+  finally{ S._memoSyncBusy = false; }
+}
+/* 本文: 変わった もの・まだ 読んで いない もの (セルの メモは 今 表に ある ブッキング だけ — 後から 出た ブッキング も ここで 読む) */
+async function memoFillBodies(){
+  if(!S.memoMod) return;
+  const loaded = new Set(Array.from(S.bk.values()).map(bkMemoId)), todo = [];
+  S.memoMod.forEach((mod, key) => {
+    const dir = key.slice(0, key.indexOf('/')), id = key.slice(dir.length+1);
+    if(dir==='cell' && !loaded.has(id.split('__')[0])) return;
+    if(S.memoBodyMod.has(key) && S.memoBodyMod.get(key)===mod) return;
+    if(mod==='local' && S.memoTxt.has(id)) return;
+    todo.push([key, id, mod]);
   });
-  if(ids.length && S.ready) renderBoard();
+  if(!todo.length) return;
+  let ch = false;
+  await pool(todo, 3, async ([key, id, mod]) => {
+    try{ const r = await memoStore().get(key+'.json', {lo:true}); S.memoBodyMod.set(key, mod);
+      if(r.doc){ const pv = memoPreview(r.doc.html), o = S.memoTxt.get(id); if(!o || o.t!==pv.t || o.img!==pv.img || o.h!==pv.h){ S.memoTxt.set(id, pv); ch = true; } } }
+    catch(e){ S.memoBodyMod.set(key, mod); }   /* 読めない 版は 変わる まで 読み直さない */
+  });
+  if(ch && S.ready) renderBoard();
+}
+function memoPollTick(){
+  if(S.lender || !S.ready || !S.memoMod) return;
+  if(Date.now() - (S._memoSyncAt || 0) < (document.hidden ? MEMO_POLL_HIDDEN_MS : MEMO_POLL_MS) - 500) return;
+  memoSync();
 }
 /* メモ HTML → 表に出す短い文 (改行を残す) と画像の数 */
 function memoPreview(html){
@@ -8120,6 +8216,7 @@ function openBookingMemo(b){
       if(!S.memoBk) S.memoBk = new Set();
       if(!S.memoTxt) S.memoTxt = new Map();
       if(has){ S.memoBk.add(id); S.memoTxt.set(id, memoPreview(html)); } else { S.memoBk.delete(id); S.memoTxt.delete(id); }
+      memoLocal('bk/'+id, has);
       renderBoard();
     });
 }
@@ -14075,6 +14172,7 @@ function initUI(){
   $('#io-export').addEventListener('click', exportExcel);
   /* 自動更新 */
   setInterval(refreshTick, CFG.REFRESH_MS);
+  setInterval(memoPollTick, 5e3);   /* メモ (bk/・cell/) の 自動 反映 — 見て いる 時 10 秒・見て いない 時 60 秒 (v3.92) */
   /* COMPASS の画面で直接 直された分: 5 分ごとに 全部 比べ直す (タブが見えている時だけ — ユーザー 2026-12-03) */
   setInterval(() => { if(!document.hidden && S.ready && !S.editing) compassCompareAll(); }, 5*60e3);
   document.addEventListener('visibilitychange', () => { if(!document.hidden) refreshTick(); });
