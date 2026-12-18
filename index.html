@@ -1655,7 +1655,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.90', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.91', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2837,17 +2837,17 @@ function allocBoot(zoomOnly, w0){
       + ' #content-alloc #fSTF{border-top:0}'
       + ' #content-alloc .flt-label{display:inline-block;min-width:74px;font-size:11px;font-weight:800;color:color-mix(in srgb,var(--g) 85%,var(--text));white-space:nowrap}'
       /* v3.90 (Cowork 2026-12-18): POL・POD・Packer・品目 = 縦の 4 列 (間に 1px の 線)。列の 高さは 固定 (約 8 行)・あふれたら その 列だけ 縦スクロール。
-         見出し (名前 + 全/ALL・Packer の 🔍) は 上に 固定。札は 1 行に 1 つ (約 20px)・長い 名前は … (title に 全部)。押した 時の 働きは 同じ */
+         見出し (名前 + 全/ALL・Packer の 🔍) は 上に 固定。札は 2 列の 格子 (v3.91・左→右・上→下・間 3px・少なければ 列も 低く)・長い 名前は … (title に 全部)。押した 時の 働きは 同じ */
       + ' #b6fc{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.25fr) minmax(0,1.45fr) minmax(0,1fr);border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin-bottom:8px}'
-      + ' #content-alloc #b6fc>div{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-auto-rows:20px;align-content:start;align-items:center;gap:1px 4px;height:186px;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text3) 55%,transparent) transparent;margin:0!important;padding:0 6px 4px!important;border:0!important;border-left:1px solid var(--border)!important;flex-wrap:nowrap}'
+      + ' #content-alloc #b6fc>div{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto;align-content:start;align-items:center;gap:3px;max-height:186px;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text3) 55%,transparent) transparent;margin:0!important;padding:0 6px 4px!important;border:0!important;border-left:1px solid var(--border)!important;flex-wrap:nowrap}'
       + ' #content-alloc #b6fc>div:first-child{border-left:0!important}'
       + ' #b6fc>div>.flt-label{min-width:0;overflow:hidden;text-overflow:ellipsis;position:sticky;top:0;z-index:2;background:var(--bg);height:22px;line-height:22px}'
-      + ' #b6fc>div>.flt-label+*{position:sticky;top:0;z-index:2;height:18px;box-sizing:border-box;padding:0 8px;line-height:16px;margin:0}'
+      + ' #b6fc>div>.flt-label+*{justify-self:end;position:sticky;top:0;z-index:2;height:18px;box-sizing:border-box;padding:0 8px;line-height:16px;margin:0}'
       + ' #b6fc>div>.flt-label+*:not(.on){background:var(--bg)}'
-      + ' #b6fc>div>.fchip:not(.all-chip),#b6fc>div>.itab:not(.flt-label+*){grid-column:1/-1;height:19px;box-sizing:border-box;margin:0;padding:0 6px;line-height:17px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}'
+      + ' #b6fc>div>.fchip:not(.all-chip),#b6fc>div>.itab:not(.flt-label+*){height:19px;box-sizing:border-box;margin:0;padding:0 6px;line-height:17px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}'
       + ' #b6fc>div>.itab:not(.flt-label+*){display:flex;align-items:center;gap:4px;font-size:10px}'
-      + ' #b6fc .itab .b6-it{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis} #b6fc .itab>span[style]{margin-left:auto!important;flex:none}'
-      + ' #b6fc .b6-pkq{grid-column:1/-1;position:sticky;top:21px;z-index:2;height:19px;box-sizing:border-box;width:100%;min-width:0;margin:0 0 1px;padding:0 6px;font-size:10px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);outline:none;box-shadow:0 -2px 0 var(--bg)}'
+      + ' #b6fc .itab .b6-it{flex:1 1 auto;min-width:1.6em;overflow:hidden;text-overflow:ellipsis} #b6fc .itab>span[style]{margin-left:auto!important;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:clip}'
+      + ' #b6fc .b6-pkq{grid-column:1/-1;position:sticky;top:22px;z-index:2;height:19px;box-sizing:border-box;width:100%;min-width:0;margin:0;padding:0 6px;font-size:10px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);outline:none;box-shadow:0 -2px 0 var(--bg)}'
       + ' #b6fc .b6-pkq:focus{border-color:var(--accent)}'
       /* 別ウィンドウの 更新 行 (上に 固定・右寄せ) */
       + ' #b6-refbar{position:sticky;top:0;z-index:60;display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:3px 10px;background:var(--surface2);border-bottom:1px solid var(--border)}'
