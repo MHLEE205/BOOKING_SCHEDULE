@@ -1673,7 +1673,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.97', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.98', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -6231,13 +6231,34 @@ async function poLoad(){
 function poHead(port, list){
   const P = poPorts(), pt = str(port).trim().toUpperCase();
   const ok = pt ? P.has(pt) : (list || []).some(b => P.has(str(b.port).trim().toUpperCase()));
-  return ok ? '<a class="po-go" href="'+PO_GUIDE_URL+'" target="_blank" rel="noopener" title="P/O申請ガイド を開く">P/O申請</a>' : '';
+  return ok ? '<a class="po-go" data-win="LEENAI_POGUIDE" href="'+PO_GUIDE_URL+'" target="_blank" rel="noopener" title="P/O申請ガイド を開く">P/O申請</a>' : '';
 }
 /* v3.97 Booking no. の 見出しに「BKG案内」(B-03 P/O 発注ツール) — 全部の 表・全員 */
 const PO_TOOL_URL = 'https://mhlee205.github.io/PO_TOOL/';
-const bkgHead = () => '<a class="po-go bkg-go" href="'+PO_TOOL_URL+'" target="_blank" rel="noopener" title="BKG案内（P/O 発注ツール）を開く">BKG案内</a>';
+const bkgHead = () => '<a class="po-go bkg-go" data-win="LEENAI_POTOOL" href="'+PO_TOOL_URL+'" target="_blank" rel="noopener" title="BKG案内（P/O 発注ツール）を開く">BKG案内</a>';
 /* 押しても 並べ替え・列の メニュー・セルの 選択 を 始めない (リンクは 開く) */
-['mousedown', 'click', 'dblclick', 'contextmenu'].forEach(t => document.addEventListener(t, ev => { if(ev.target && ev.target.closest && ev.target.closest('.b6-t .po-go')) ev.stopPropagation(); }, true));
+['mousedown', 'click', 'dblclick', 'contextmenu'].forEach(t => document.addEventListener(t, ev => {
+  const a = ev.target && ev.target.closest && ev.target.closest('.b6-t .po-go'); if(!a) return;
+  ev.stopPropagation();
+  /* v3.98: ふつうの クリックは 名前の ある タブを 使い回す (Ctrl・Shift・中 クリック は ブラウザ どおり 新しい タブ) */
+  if(t==='click' && ev.button===0 && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.altKey && a.dataset.win){ ev.preventDefault(); toolOpen(a.dataset.win, a.href); }
+}, true));
+/* v3.98 (Cowork 2026-12-18): P/O申請ガイド・BKG案内 — もう 開いて いる タブが あれば 読み直さず 前に 出す (↗ COMPASS v3.89 と 同じ 考え方)。
+   この 画面で 開いた 窓の 参照が あれば それ。無ければ URL なしで 名前だけで 掴み、同じ サイトなので 場所を 読んで:
+   その 道具の ページ (パスが 同じ) = 前に 出すだけ / 空の 新しい タブ・別の ページ = その URL へ / 開けない = 知らせる */
+function toolOpen(name, url){
+  S._toolWin = S._toolWin || {};
+  const w0 = S._toolWin[name];
+  if(w0 && !w0.closed){ try{ w0.focus(); return; }catch(e){} }
+  let w = null; try{ w = window.open('', name); }catch(e){ w = null; }
+  if(!w){ toast('ポップアップが 止められました — このサイトの ポップアップを 許可してください', 'warn'); return; }
+  let path = null; try{ const h = String(w.location.href || ''); path = h && h!=='about:blank' ? new URL(h).pathname : ''; }catch(e){ path = null; }   /* null = 読めない (別の サイト) */
+  const want = new URL(url, location.href).pathname;
+  if(path==='' || (path!=null && !path.startsWith(want))){ try{ w.location.href = url; }catch(e){ w = window.open(url, name); } }
+  else if(path==null){ try{ w.location.href = url; }catch(e){} }   /* 別の サイトに 変わって いた 時は 道具に 戻す */
+  try{ w && w.focus(); }catch(e){}
+  S._toolWin[name] = w;
+}
 /* セルに 付ける 三角 */
 function cmtDeco(lv, b, aid, k){
   if(!cmtOn() || !b) return ''; const tk = cmtTk(lv, aid, k), th = cmtTh(b.bookkey, tk); if(!th) return '';
