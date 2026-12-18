@@ -382,11 +382,11 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 #b6-board > .b6-psel .pt span + span{border-radius:0 0 4px 4px}
 .b6-pres .pv.sel{box-shadow:0 0 0 2px var(--pc),0 0 0 4px var(--surface)}
 /* セルの コメント (v3.67): 右上の 三角 (赤 / 解決 = 灰色)・読んでいない = 点。吹き出しの 窓・見本・常に表示・知らせ */
-.b6-t td .po-go{position:absolute;top:0;right:0;z-index:2;padding:0 2px;border:1px solid #9ca3af;border-radius:1px;background:color-mix(in srgb,#9ca3af 8%,transparent);color:#6b7280;font-size:8.5px;font-weight:600;line-height:11px;text-decoration:none;white-space:nowrap;cursor:pointer}
-.b6-t td:has(> .cmt-tri) > .po-go{right:10px}   /* 💬 の 三角 (右上 9px) の 左へ */
-.b6-t td .po-go:hover{border-color:#4b5563;color:#374151;background:color-mix(in srgb,#9ca3af 18%,transparent)}
-[data-theme=dark] .b6-t td .po-go,[data-theme=focus] .b6-t td .po-go{color:#c3c8d0;border-color:#8a909b;background:color-mix(in srgb,#c3c8d0 6%,transparent)}
-[data-theme=dark] .b6-t td .po-go:hover,[data-theme=focus] .b6-t td .po-go:hover{color:#eef0f3;border-color:#c3c8d0;background:color-mix(in srgb,#c3c8d0 14%,transparent)}
+.b6-t th .po-go{position:absolute;top:0;right:5px;z-index:4;padding:0 2px;border:1px solid #e8590c;border-radius:1px;background:color-mix(in srgb,#e8590c 7%,transparent);color:#d9480f;font-size:9.4px;font-weight:700;line-height:12px;text-decoration:none;white-space:nowrap;cursor:pointer}
+.b6-t th .po-go:hover{background:#e8590c;color:#fff}
+.b6-t th:has(> .po-go){padding-right:52px!important}   /* 見出しの 文字・C と 重ならない (その 分 だけ 列が 広く なる 時も ある) */
+[data-theme=dark] .b6-t th .po-go,[data-theme=focus] .b6-t th .po-go{color:#ffa94d;border-color:#fd7e14;background:color-mix(in srgb,#fd7e14 14%,transparent)}
+[data-theme=dark] .b6-t th .po-go:hover,[data-theme=focus] .b6-t th .po-go:hover{color:#fff;background:#e8590c}
 .b6-t td .cmt-tri{position:absolute;top:0;right:0;width:0;height:0;border-style:solid;border-width:0 9px 9px 0;border-color:transparent #e03131 transparent transparent;cursor:pointer;z-index:1}
 .b6-t td .cmt-tri::after{content:'';position:absolute;top:-2px;right:-11px;width:14px;height:14px}
 .b6-t td .cmt-tri.res{border-right-color:#9ca3af}
@@ -1669,7 +1669,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.94', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.95', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2718,7 +2718,7 @@ function renderBoard(){
       + (tabs.length>1 ? '<span class="rmv"><button data-rmv="-1" title="この表を上へ"'+(ti===0?' disabled':'')+'>▲</button><button data-rmv="1" title="この表を下へ"'+(ti===tabs.length-1?' disabled':'')+'>▼</button></span>' : '')
       + hidChip(t.hid) + '</div>';
     else h += '<div class="b6-rhd">'+hidChip(t.hid)+'</div>';
-    h += t.nShow ? boardTable(t.r.code, t.sub, F) : '<div class="muted" style="padding:4px 12px 8px;font-size:12px">この表のブッキングは すべて非表示です</div>';
+    h += t.nShow ? boardTable(t.r.code, t.sub, F, t.p) : '<div class="muted" style="padding:4px 12px 8px;font-size:12px">この表のブッキングは すべて非表示です</div>';
   });
   const wrap = $('#b6-board'), st = wrap.scrollTop, sl = wrap.scrollLeft;
   wrap.innerHTML = h; partFmtPaint(wrap); syncColW(wrap); cpNewSched(); wrap.scrollTop = st; wrap.scrollLeft = sl; presSelPaint(); cmtPinPaint();
@@ -3250,9 +3250,9 @@ function cpNewSched(){
   S.bk.forEach(b => { const r = cpNewMs(b); if(r > 0) min = Math.min(min, r); });
   if(min < Infinity) S._cpNewT = setTimeout(() => { $$('#b6-board tr.cpnew').forEach(tr => { if(!(cpNewMs(S.bk.get(tr.dataset.k)) > 0)) tr.classList.remove('cpnew'); }); cpNewSched(); }, min + 200);
 }
-function boardTable(region, list, F){
+function boardTable(region, list, F, port){
   const cols = boardCols(region, true), span = spanColsOf(region);
-  let h = '<table class="b6-t"><thead><tr><th class="no" title="表示順の番号（並び・フィルターで変わります）">No.</th><th title="ブッキング操作"></th><th title="行操作"></th>'+cols.map(c=>'<th class="'+(c.dt?'dt':'')+(c.st?' stc':'')+'" data-f="'+c.k+'">'+esc(c.l)+cpColMark(c.k)+'<span class="crz" data-crz="'+c.k+'" title="ドラッグで 列の幅・ダブルクリックで 内容に 合わせる"></span></th>').join('')+'</tr></thead><tbody>';
+  let h = '<table class="b6-t"><thead><tr><th class="no" title="表示順の番号（並び・フィルターで変わります）">No.</th><th title="ブッキング操作"></th><th title="行操作"></th>'+cols.map(c=>'<th class="'+(c.dt?'dt':'')+(c.st?' stc':'')+'" data-f="'+c.k+'">'+esc(c.l)+cpColMark(c.k)+(c.k==='carrier' ? poHead(port, list) : '')+'<span class="crz" data-crz="'+c.k+'" title="ドラッグで 列の幅・ダブルクリックで 内容に 合わせる"></span></th>').join('')+'</tr></thead><tbody>';
   let no = 0;   /* 表示順の番号 (削除済みは数えない) */
   list.forEach(b => {
     const rows = visRows(b, F.del); if(!rows.length) return;
@@ -3278,7 +3278,7 @@ function boardTable(region, list, F){
       cols.forEach(c => {
         if(c.lv==='B'){
           if(i>0) return;
-          h += '<td rowspan="'+n+'" class="ed'+(c.dt?' dt':'')+(c.k==='bkgno' && cpIsLive(b) ? ' cp-sent' : '')+(c.k==='approval' && apYellow(b) ? ' ap-y' : '')+fmtCls(b,c.k,b)+fxClass('B',b.id,c.k)+cselCls('B',b.id,c.k)+'" data-lv="B" data-f="'+c.k+'"'+cpCellAttr(b,c.k)+'>'+remoteTag('B',b.id,c.k)+(c.k==='carrier' ? poDeco(b) : '')+cellHtml(c,b,a)+memoDeco(c,b,a)+cmtDeco('B',b,'',c.k)+(c.k==='pod' && podIndo(b.pod) ? '<span class="idc" title="インドネシア向け">C</span>' : '')+'</td>';
+          h += '<td rowspan="'+n+'" class="ed'+(c.dt?' dt':'')+(c.k==='bkgno' && cpIsLive(b) ? ' cp-sent' : '')+(c.k==='approval' && apYellow(b) ? ' ap-y' : '')+fmtCls(b,c.k,b)+fxClass('B',b.id,c.k)+cselCls('B',b.id,c.k)+'" data-lv="B" data-f="'+c.k+'"'+cpCellAttr(b,c.k)+'>'+remoteTag('B',b.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+cmtDeco('B',b,'',c.k)+(c.k==='pod' && podIndo(b.pod) ? '<span class="idc" title="インドネシア向け">C</span>' : '')+'</td>';
         } else if(merged[c.k]){
           if(i>0) return;
           const r0 = c.k==='customs' ? cuRow : rows[0];
@@ -6222,11 +6222,14 @@ async function poLoad(){
   S.poPorts = new Set(L); S._poList = L;
   if(old!==L.join(',') && S.ready) renderBoard();
 }
-function poDeco(b){
-  const pt = str(b && b.port).trim().toUpperCase();
-  return pt && poPorts().has(pt) ? '<a class="po-go" href="'+PO_GUIDE_URL+'" target="_blank" rel="noopener" title="P/O申請ガイド を開く">P/O申請</a>' : '';
+/* v3.95: ブッキングの セル ごと は やめて (重なる)、表の 見出しの「船社(本数)」の 右上に 1 つ。表は 港ごと — その 港が ガイドに ある 表だけ。
+   港の 決まらない 表 (港未入力 等) は 中の ブッキングに 対象の 港が 1 つでも あれば */
+function poHead(port, list){
+  const P = poPorts(), pt = str(port).trim().toUpperCase();
+  const ok = pt ? P.has(pt) : (list || []).some(b => P.has(str(b.port).trim().toUpperCase()));
+  return ok ? '<a class="po-go" href="'+PO_GUIDE_URL+'" target="_blank" rel="noopener" title="P/O申請ガイド を開く">P/O申請</a>' : '';
 }
-/* 押しても セルの 選択・編集 を 始めない (リンクは 開く) */
+/* 押しても 並べ替え・列の メニュー・セルの 選択 を 始めない (リンクは 開く) */
 ['mousedown', 'click', 'dblclick', 'contextmenu'].forEach(t => document.addEventListener(t, ev => { if(ev.target && ev.target.closest && ev.target.closest('.b6-t .po-go')) ev.stopPropagation(); }, true));
 /* セルに 付ける 三角 */
 function cmtDeco(lv, b, aid, k){
