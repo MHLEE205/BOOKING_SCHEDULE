@@ -382,6 +382,10 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 #b6-board > .b6-psel .pt span + span{border-radius:0 0 4px 4px}
 .b6-pres .pv.sel{box-shadow:0 0 0 2px var(--pc),0 0 0 4px var(--surface)}
 /* セルの コメント (v3.67): 右上の 三角 (赤 / 解決 = 灰色)・読んでいない = 点。吹き出しの 窓・見本・常に表示・知らせ */
+.b6-t td .po-go{display:table;margin:0 5px 1px auto;padding:0 5px;border:1px solid #8b7fe0;border-radius:999px;background:color-mix(in srgb,#8b7fe0 10%,transparent);color:#5b4bc4;font-size:9.5px;font-weight:700;line-height:12px;text-decoration:none;white-space:nowrap;cursor:pointer;position:relative;z-index:2}
+.b6-t td .po-go:hover{background:#6d5fd3;border-color:#6d5fd3;color:#fff}
+[data-theme=dark] .b6-t td .po-go,[data-theme=focus] .b6-t td .po-go{color:#c4bbff;border-color:#8b7fe0;background:color-mix(in srgb,#8b7fe0 18%,transparent)}
+[data-theme=dark] .b6-t td .po-go:hover,[data-theme=focus] .b6-t td .po-go:hover{color:#fff;background:#6d5fd3}
 .b6-t td .cmt-tri{position:absolute;top:0;right:0;width:0;height:0;border-style:solid;border-width:0 9px 9px 0;border-color:transparent #e03131 transparent transparent;cursor:pointer;z-index:1}
 .b6-t td .cmt-tri::after{content:'';position:absolute;top:-2px;right:-11px;width:14px;height:14px}
 .b6-t td .cmt-tri.res{border-right-color:#9ca3af}
@@ -1664,7 +1668,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.92', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.93', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -3273,7 +3277,7 @@ function boardTable(region, list, F){
       cols.forEach(c => {
         if(c.lv==='B'){
           if(i>0) return;
-          h += '<td rowspan="'+n+'" class="ed'+(c.dt?' dt':'')+(c.k==='bkgno' && cpIsLive(b) ? ' cp-sent' : '')+(c.k==='approval' && apYellow(b) ? ' ap-y' : '')+fmtCls(b,c.k,b)+fxClass('B',b.id,c.k)+cselCls('B',b.id,c.k)+'" data-lv="B" data-f="'+c.k+'"'+cpCellAttr(b,c.k)+'>'+remoteTag('B',b.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+cmtDeco('B',b,'',c.k)+(c.k==='pod' && podIndo(b.pod) ? '<span class="idc" title="インドネシア向け">C</span>' : '')+'</td>';
+          h += '<td rowspan="'+n+'" class="ed'+(c.dt?' dt':'')+(c.k==='bkgno' && cpIsLive(b) ? ' cp-sent' : '')+(c.k==='approval' && apYellow(b) ? ' ap-y' : '')+fmtCls(b,c.k,b)+fxClass('B',b.id,c.k)+cselCls('B',b.id,c.k)+'" data-lv="B" data-f="'+c.k+'"'+cpCellAttr(b,c.k)+'>'+remoteTag('B',b.id,c.k)+(c.k==='carrier' ? poDeco(b) : '')+cellHtml(c,b,a)+memoDeco(c,b,a)+cmtDeco('B',b,'',c.k)+(c.k==='pod' && podIndo(b.pod) ? '<span class="idc" title="インドネシア向け">C</span>' : '')+'</td>';
         } else if(merged[c.k]){
           if(i>0) return;
           const r0 = c.k==='customs' ? cuRow : rows[0];
@@ -6181,6 +6185,48 @@ function cmtRead(){ if(!S._cmtRead || S._cmtRead._me!==cmtMe()){ let o = {}; try
 function cmtUnread(bk, tk, th){ th = th || cmtTh(bk, tk); if(!th) return false; const last = cmtLive(th).filter(x => x.em!==cmtMe()).pop(); if(!last) return false; const r = cmtRead()[bk+'#'+tk]; return !r || r < last.at; }
 function cmtMarkRead(bk, tk){ const th = cmtTh(bk, tk); if(!th) return; const R = cmtRead(); R[bk+'#'+tk] = th.items[th.items.length-1].at;
   try{ const o = Object.assign({}, R); delete o._me; localStorage.setItem(cmtReadKey(), JSON.stringify(o)); }catch(e){} }
+/* ══════════ P/O申請ガイド (B-03G) への 近道 (v3.93 Cowork 2026-12-18): 船社(本数) の セルの 右上に 小さな「P/O申請」— 新しい タブで ガイドの 最初の 画面。
+   出す 港 = ガイドの 港の タブ (すべて を 除く) を 読んで 決める (新しい 港も 自動)。読めない・0 個 = 下の 5 港。結果は この 画面の 間 + localStorage 1 日 ══════════ */
+const PO_GUIDE_URL = 'https://mhlee205.github.io/PO_GUIDE/', PO_DEF = ['OSAKA', 'KOBE', 'TOKYO', 'YOKOHAMA', 'NAHA'], PO_LS = 'b6.poPorts';
+const PO_JA = {'大阪':'OSAKA', '神戸':'KOBE', '東京':'TOKYO', '横浜':'YOKOHAMA', '沖縄':'NAHA', '那覇':'NAHA'};
+function poPorts(){
+  if(S.poPorts) return S.poPorts;
+  let c = null; try{ c = JSON.parse(localStorage.getItem(PO_LS) || 'null'); }catch(e){}
+  const fresh = c && Array.isArray(c.ports) && c.ports.length && Date.now() - c.at < 864e5;
+  S.poPorts = new Set(fresh ? c.ports : PO_DEF);
+  if(!fresh) poLoad();
+  return S.poPorts;
+}
+async function poLoad(){
+  if(S._poLoading) return; S._poLoading = true;
+  let L = [];
+  try{
+    const r = await fetch(PO_GUIDE_URL, {cache:'no-store'}); if(!r.ok) throw new Error('HTTP '+r.status);
+    const d = new DOMParser().parseFromString(await r.text(), 'text/html');
+    const known = new Set(Object.keys(PORT_REGION).concat(Object.keys(PORT_JA)));
+    const jaRev = {}; Object.keys(PORT_JA).forEach(k => { jaRev[PORT_JA[k].replace(/港.*$/, '')] = k; });
+    d.querySelectorAll('.port-tab').forEach(t => {
+      const nm = str(t.textContent).trim(), oc = str(t.getAttribute('onclick')), m = /\(\s*['"]([A-Za-z_]+)['"]/.exec(oc);
+      if(/すべて|全て|^ALL$/i.test(nm) || (m && m[1].toUpperCase()==='ALL')) return;
+      let code = PO_JA[nm] || jaRev[nm.replace(/港$/, '')] || '';
+      if(!code && m && known.has(m[1].toUpperCase())) code = m[1].toUpperCase();
+      if(!code){ console.warn('P/O申請ガイド: 港を B-06 の 港に 合わせられません —', nm, m && m[1]); return; }
+      if(!L.includes(code)) L.push(code);
+    });
+    if(!L.length) console.warn('P/O申請ガイド: 港の タブが 見つかりません — 決まった 5 港で 出します');
+  }catch(e){ console.warn('P/O申請ガイド: 港の 一覧を 読めません — 決まった 5 港で 出します', e); }
+  if(!L.length) L = PO_DEF.slice();
+  else try{ localStorage.setItem(PO_LS, JSON.stringify({at:Date.now(), ports:L})); }catch(e){}
+  const old = Array.from(S.poPorts || []).join(',');
+  S.poPorts = new Set(L); S._poList = L;
+  if(old!==L.join(',') && S.ready) renderBoard();
+}
+function poDeco(b){
+  const pt = str(b && b.port).trim().toUpperCase();
+  return pt && poPorts().has(pt) ? '<a class="po-go" href="'+PO_GUIDE_URL+'" target="_blank" rel="noopener" title="P/O申請ガイド を開く">P/O申請</a>' : '';
+}
+/* 押しても セルの 選択・編集 を 始めない (リンクは 開く) */
+['mousedown', 'click', 'dblclick', 'contextmenu'].forEach(t => document.addEventListener(t, ev => { if(ev.target && ev.target.closest && ev.target.closest('.b6-t .po-go')) ev.stopPropagation(); }, true));
 /* セルに 付ける 三角 */
 function cmtDeco(lv, b, aid, k){
   if(!cmtOn() || !b) return ''; const tk = cmtTk(lv, aid, k), th = cmtTh(b.bookkey, tk); if(!th) return '';
