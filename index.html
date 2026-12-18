@@ -1655,7 +1655,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.89', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.90', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2829,15 +2829,26 @@ function allocBoot(zoomOnly, w0){
       + ' #content-alloc .sp>div>.card:first-child table.dt th{background:color-mix(in srgb,var(--b6c) 7%,var(--surface2))}'
       + ' #content-alloc .sp>div>.card:first-child .pol-row{background:linear-gradient(90deg,var(--b6c) 3px,color-mix(in srgb,var(--b6c) 9%,var(--surface3)) 3px)}'
       + ' #content-alloc .sp>div>.card:first-child .pol-name{color:color-mix(in srgb,var(--b6c) 85%,var(--text))}'
-      + ' #content-alloc #fPOD{margin-bottom:8px}'   /* POL・POD を 品目タブの上へ移したので 間を少し */
       + ' .b6-lbl{font-size:24px;font-weight:700;line-height:1;color:color-mix(in srgb,var(--b6c) 80%,var(--text))}'
       /* 絞り込みの 行の 見出しを グループごとに (Cowork 2026-12-10 v3.35): 太字・アイコン・固定幅・色 (担当 = 灰・POL = 青緑・POD = 橙・Packer = 緑・品目 = 紫)。行の 間に 細い 線。
          札 (チップ) の 形・色は CLEARANCE_COMPASS の まま (v3.36 で 戻した) */
       + ' #fSTF{--g:#64748b} #fPOL{--g:#0d9488} #fPOD{--g:#ea580c} #fPK{--g:#16a34a} #iT{--g:#7c3aed}'
       + ' #content-alloc #fSTF,#content-alloc #fPOL,#content-alloc #fPOD,#content-alloc #fPK,#content-alloc #iT{margin:0!important;padding:3px 0;align-items:center;border-top:1px solid var(--border)}'
-      + ' #content-alloc #fSTF{border-top:0} #content-alloc #iT{margin-bottom:8px!important;border-bottom:1px solid var(--border);padding-bottom:4px}'
-      + ' #content-alloc .flt-label,#content-alloc #iT::before{display:inline-block;min-width:74px;font-size:11px;font-weight:800;color:color-mix(in srgb,var(--g) 85%,var(--text));white-space:nowrap}'
-      + ' #content-alloc #iT::before{content:"📦 品目";margin-right:2px}'
+      + ' #content-alloc #fSTF{border-top:0}'
+      + ' #content-alloc .flt-label{display:inline-block;min-width:74px;font-size:11px;font-weight:800;color:color-mix(in srgb,var(--g) 85%,var(--text));white-space:nowrap}'
+      /* v3.90 (Cowork 2026-12-18): POL・POD・Packer・品目 = 縦の 4 列 (間に 1px の 線)。列の 高さは 固定 (約 8 行)・あふれたら その 列だけ 縦スクロール。
+         見出し (名前 + 全/ALL・Packer の 🔍) は 上に 固定。札は 1 行に 1 つ (約 20px)・長い 名前は … (title に 全部)。押した 時の 働きは 同じ */
+      + ' #b6fc{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.25fr) minmax(0,1.45fr) minmax(0,1fr);border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin-bottom:8px}'
+      + ' #content-alloc #b6fc>div{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-auto-rows:20px;align-content:start;align-items:center;gap:1px 4px;height:186px;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text3) 55%,transparent) transparent;margin:0!important;padding:0 6px 4px!important;border:0!important;border-left:1px solid var(--border)!important;flex-wrap:nowrap}'
+      + ' #content-alloc #b6fc>div:first-child{border-left:0!important}'
+      + ' #b6fc>div>.flt-label{min-width:0;overflow:hidden;text-overflow:ellipsis;position:sticky;top:0;z-index:2;background:var(--bg);height:22px;line-height:22px}'
+      + ' #b6fc>div>.flt-label+*{position:sticky;top:0;z-index:2;height:18px;box-sizing:border-box;padding:0 8px;line-height:16px;margin:0}'
+      + ' #b6fc>div>.flt-label+*:not(.on){background:var(--bg)}'
+      + ' #b6fc>div>.fchip:not(.all-chip),#b6fc>div>.itab:not(.flt-label+*){grid-column:1/-1;height:19px;box-sizing:border-box;margin:0;padding:0 6px;line-height:17px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}'
+      + ' #b6fc>div>.itab:not(.flt-label+*){display:flex;align-items:center;gap:4px;font-size:10px}'
+      + ' #b6fc .itab .b6-it{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis} #b6fc .itab>span[style]{margin-left:auto!important;flex:none}'
+      + ' #b6fc .b6-pkq{grid-column:1/-1;position:sticky;top:21px;z-index:2;height:19px;box-sizing:border-box;width:100%;min-width:0;margin:0 0 1px;padding:0 6px;font-size:10px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);outline:none;box-shadow:0 -2px 0 var(--bg)}'
+      + ' #b6fc .b6-pkq:focus{border-color:var(--accent)}'
       /* 別ウィンドウの 更新 行 (上に 固定・右寄せ) */
       + ' #b6-refbar{position:sticky;top:0;z-index:60;display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:3px 10px;background:var(--surface2);border-bottom:1px solid var(--border)}'
       + ' #b6-art{color:var(--text3);font-size:11px;white-space:nowrap}'
@@ -2889,9 +2900,13 @@ function allocFilterMemo(w){
     if(iT && fP && fD){
       const fS = d.createElement('div'); fS.className = 'flt-row'; fS.id = 'fSTF';
       const fK = d.createElement('div'); fK.className = 'flt-row'; fK.id = 'fPK';
-      iT.parentNode.insertBefore(fS, iT); iT.parentNode.insertBefore(fP, iT); iT.parentNode.insertBefore(fD, iT); iT.parentNode.insertBefore(fK, iT);
+      /* v3.90: 担当 は 横 1 行 のまま、その 下に POL・POD・Packer・品目 を 縦の 4 列 (#b6fc) */
+      const fC = d.createElement('div'); fC.id = 'b6fc';
+      iT.parentNode.insertBefore(fS, iT); iT.parentNode.insertBefore(fC, iT);
+      fC.appendChild(fP); fC.appendChild(fD); fC.appendChild(fK); fC.appendChild(iT);
       fS.addEventListener('click', ev => { const c = ev.target.closest('[data-stf]'); if(c) w.b6selSTF(c.dataset.stf); });
       fK.addEventListener('click', ev => { const c = ev.target.closest('[data-pk]'); if(c) w.b6selPK(c.dataset.pk); });
+      fK.addEventListener('input', ev => { if(ev.target.classList.contains('b6-pkq')){ w._b6pkq = ev.target.value; w.b6pkFilter(); } });
     }
     w._b6stf = allocStaffList; w._b6stf0 = S.staff || '';
     w.eval(`(function(){
@@ -2929,9 +2944,21 @@ function allocFilterMemo(w){
       $('fPOD').innerHTML=dh;
       const pk={};(SF_POL.size?bf.filter(b=>SF_POL.has(b._pol)):bf).forEach(b=>{const k=b._pk||'?';pk[k]=(pk[k]||0)+Math.max(b._rm||0,0);});
       const pks=Object.keys(pk).filter(k=>pk[k]>=0.5||SF_PK.has(k)).concat([...SF_PK].filter(k=>!(k in pk))).sort((a,b)=>(pk[b]||0)-(pk[a]||0));
-      let kh='<span class="flt-label">🏭 Packer</span><div class="fchip all-chip '+(SF_PK.size===0?'on':'')+'" data-pk="" title="Packer を選ぶと 購買 の表は その Packer の契約だけ">全</div>';
+      let kh='<span class="flt-label">🏭 Packer</span><div class="fchip all-chip '+(SF_PK.size===0?'on':'')+'" data-pk="" title="Packer を選ぶと 購買 の表は その Packer の契約だけ">全</div><input class="b6-pkq" type="search" placeholder="🔍 検索" title="Packer の 名前で 絞る (選んだ ものは そのまま)" value="'+e(window._b6pkq||'')+'">';
       pks.forEach(k=>{kh+='<div class="fchip '+(SF_PK.has(k)?'on':'')+'" data-pk="'+e(k)+'" title="購買の残 '+Math.round(pk[k]||0)+' MT">'+e(k)+'</div>';});
       if($('fPK'))$('fPK').innerHTML=kh;
+      window.b6pkFilter();
+      /* 縦の 列 (v3.90): 名前が 切れても 札に 全部 (title)。品目 は 見出し 「📦 品目」 + 名前 と 数字 を 分けて 数字は 右 */
+      $('fPOL').querySelectorAll('.fchip').forEach(c=>{if(!c.title)c.title=c.textContent;});
+      const iT=$('iT');
+      if(iT){
+        if(!iT.querySelector('.flt-label'))iT.insertAdjacentHTML('afterbegin','<span class="flt-label">📦 品目</span>');
+        iT.querySelectorAll('.itab').forEach(t=>{const n=t.firstChild;if(n&&n.nodeType===3){const s=document.createElement('span');s.className='b6-it';s.textContent=n.nodeValue;t.replaceChild(s,n);}if(!t.title)t.title=t.textContent;});
+      }
+    };
+    window.b6pkFilter=function(){
+      const q=String(window._b6pkq||'').trim().toLowerCase(),k=$('fPK');if(!k)return;
+      k.querySelectorAll('.fchip[data-pk]').forEach(c=>{if(c.dataset.pk==='')return;c.style.display=!q||c.dataset.pk.toLowerCase().includes(q)?'':'none';});
     };
   })()`); }catch(e){ console.warn('割り当て: 絞り込みを付けられません', e); }
 }
