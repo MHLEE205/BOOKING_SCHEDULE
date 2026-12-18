@@ -386,6 +386,11 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 .b6-t th .po-go:hover{background:#e8590c;color:#fff}
 [data-theme=dark] .b6-t th .po-go,[data-theme=focus] .b6-t th .po-go{color:#ffa94d;border-color:#fd7e14;background:color-mix(in srgb,#fd7e14 14%,transparent)}
 [data-theme=dark] .b6-t th .po-go:hover,[data-theme=focus] .b6-t th .po-go:hover{color:#fff;background:#e8590c}
+/* v3.97 BKG案内 (PO_TOOL): 形・位置は P/O申請 と 同じ、色だけ 青 */
+.b6-t th .po-go.bkg-go{border-color:#1c7ed6;background:color-mix(in srgb,#1c7ed6 7%,var(--surface2));color:#1971c2}
+.b6-t th .po-go.bkg-go:hover{background:#1c7ed6;color:#fff}
+[data-theme=dark] .b6-t th .po-go.bkg-go,[data-theme=focus] .b6-t th .po-go.bkg-go{color:#74c0fc;border-color:#4dabf7;background:color-mix(in srgb,#4dabf7 14%,transparent)}
+[data-theme=dark] .b6-t th .po-go.bkg-go:hover,[data-theme=focus] .b6-t th .po-go.bkg-go:hover{color:#fff;background:#1c7ed6}
 .b6-t td .cmt-tri{position:absolute;top:0;right:0;width:0;height:0;border-style:solid;border-width:0 9px 9px 0;border-color:transparent #e03131 transparent transparent;cursor:pointer;z-index:1}
 .b6-t td .cmt-tri::after{content:'';position:absolute;top:-2px;right:-11px;width:14px;height:14px}
 .b6-t td .cmt-tri.res{border-right-color:#9ca3af}
@@ -1668,7 +1673,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.96', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.97', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -3251,7 +3256,7 @@ function cpNewSched(){
 }
 function boardTable(region, list, F, port){
   const cols = boardCols(region, true), span = spanColsOf(region);
-  let h = '<table class="b6-t"><thead><tr><th class="no" title="表示順の番号（並び・フィルターで変わります）">No.</th><th title="ブッキング操作"></th><th title="行操作"></th>'+cols.map(c=>'<th class="'+(c.dt?'dt':'')+(c.st?' stc':'')+'" data-f="'+c.k+'">'+esc(c.l)+cpColMark(c.k)+(c.k==='carrier' ? poHead(port, list) : '')+'<span class="crz" data-crz="'+c.k+'" title="ドラッグで 列の幅・ダブルクリックで 内容に 合わせる"></span></th>').join('')+'</tr></thead><tbody>';
+  let h = '<table class="b6-t"><thead><tr><th class="no" title="表示順の番号（並び・フィルターで変わります）">No.</th><th title="ブッキング操作"></th><th title="行操作"></th>'+cols.map(c=>'<th class="'+(c.dt?'dt':'')+(c.st?' stc':'')+'" data-f="'+c.k+'">'+esc(c.l)+cpColMark(c.k)+(c.k==='carrier' ? poHead(port, list) : c.k==='bkgno' ? bkgHead() : '')+'<span class="crz" data-crz="'+c.k+'" title="ドラッグで 列の幅・ダブルクリックで 内容に 合わせる"></span></th>').join('')+'</tr></thead><tbody>';
   let no = 0;   /* 表示順の番号 (削除済みは数えない) */
   list.forEach(b => {
     const rows = visRows(b, F.del); if(!rows.length) return;
@@ -6228,6 +6233,9 @@ function poHead(port, list){
   const ok = pt ? P.has(pt) : (list || []).some(b => P.has(str(b.port).trim().toUpperCase()));
   return ok ? '<a class="po-go" href="'+PO_GUIDE_URL+'" target="_blank" rel="noopener" title="P/O申請ガイド を開く">P/O申請</a>' : '';
 }
+/* v3.97 Booking no. の 見出しに「BKG案内」(B-03 P/O 発注ツール) — 全部の 表・全員 */
+const PO_TOOL_URL = 'https://mhlee205.github.io/PO_TOOL/';
+const bkgHead = () => '<a class="po-go bkg-go" href="'+PO_TOOL_URL+'" target="_blank" rel="noopener" title="BKG案内（P/O 発注ツール）を開く">BKG案内</a>';
 /* 押しても 並べ替え・列の メニュー・セルの 選択 を 始めない (リンクは 開く) */
 ['mousedown', 'click', 'dblclick', 'contextmenu'].forEach(t => document.addEventListener(t, ev => { if(ev.target && ev.target.closest && ev.target.closest('.b6-t .po-go')) ev.stopPropagation(); }, true));
 /* セルに 付ける 三角 */
