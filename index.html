@@ -455,6 +455,33 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 .b6-bub .ic{border:0;background:none;color:var(--bb-mu);min-width:18px;height:18px;border-radius:3px;cursor:pointer;font-size:10.5px;padding:0 3px;line-height:18px}
 .b6-bub .ic:hover{color:var(--bb-tx);background:rgba(127,127,127,.12)}
 .b6-bub .ic.on{color:var(--bb-tx);font-weight:700}
+/* v4.08: 吹き出しの 色 (スレッドごと・全員 同じ)。bg = 薄い 黄・水色・ピンク / fc = 本文の 字 赤・青。枠・しっぽは 灰色の まま */
+.b6-bub.bg-y,.b6-cpin.bg-y{--bb-bg:#fff9db}
+.b6-bub.bg-b,.b6-cpin.bg-b{--bb-bg:#e7f5ff}
+.b6-bub.bg-p,.b6-cpin.bg-p{--bb-bg:#fff0f6}
+[data-theme="dark"] .bg-y,[data-theme="focus"] .bg-y{--bb-bg:#38341f}
+[data-theme="dark"] .bg-b,[data-theme="focus"] .bg-b{--bb-bg:#1c3042}
+[data-theme="dark"] .bg-p,[data-theme="focus"] .bg-p{--bb-bg:#3a2433}
+.b6-bub.fc-r:not(.res) .bx,.b6-cpin.fc-r:not(.res) .cp-t{color:#e03131}
+.b6-bub.fc-b:not(.res) .bx,.b6-cpin.fc-b:not(.res) .cp-t{color:#1971c2}
+[data-theme="dark"] .b6-bub.fc-r:not(.res) .bx,[data-theme="dark"] .b6-cpin.fc-r:not(.res) .cp-t,[data-theme="focus"] .b6-bub.fc-r:not(.res) .bx,[data-theme="focus"] .b6-cpin.fc-r:not(.res) .cp-t{color:#ff8787}
+[data-theme="dark"] .b6-bub.fc-b:not(.res) .bx,[data-theme="dark"] .b6-cpin.fc-b:not(.res) .cp-t,[data-theme="focus"] .b6-bub.fc-b:not(.res) .bx,[data-theme="focus"] .b6-cpin.fc-b:not(.res) .cp-t{color:#74c0fc}
+/* 머리줄: 1 段目 = 題名 + ✕・2 段目 = 色 + 固定/解決/削除 (題名が 隠れない ように) */
+.b6-bub .bh{flex-wrap:wrap;row-gap:0}
+.b6-bub .bh .bt{flex:1 1 calc(100% - 26px)}
+.b6-bub .bh [data-bx]{order:1}
+.b6-bub .bh .bc{order:2}
+.b6-bub .bh .bi{order:3;margin-left:auto}
+.b6-bub .bh .bc:empty{display:none}
+.b6-bub .bc{display:inline-flex;align-items:center;gap:1px;opacity:.3;margin-left:-3px;transition:opacity .12s}
+.b6-bub:hover .bc{opacity:.65}
+.b6-bub .bc:hover{opacity:1}
+.b6-bub .bc button{border:0;background:none;padding:0;width:14px;height:16px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:var(--bb-tx);font:700 10.5px/1 inherit}
+.b6-bub .bc .cb i{display:block;width:9px;height:9px;border-radius:50%;border:1px solid var(--bb-mu);box-sizing:border-box}
+.b6-bub .bc .cb.on i,.b6-bub .bc .cf.on{box-shadow:0 0 0 1.5px var(--bb-tx);border-radius:50%}
+.b6-bub .bc .cb.on i{box-shadow:0 0 0 1.5px var(--bb-tx)}
+.b6-bub .bc .cf.on{box-shadow:none;text-decoration:underline;text-underline-offset:2px}
+.b6-bub .bc .sp{width:5px}
 .b6-bub .bl{flex:1;min-height:0;overflow:auto;padding:0 14px}
 .b6-bub .bl:empty{display:none}
 .b6-bub .bm{padding:4px 0}
@@ -1747,7 +1774,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.07', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.08', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -6294,6 +6321,12 @@ const cmtSan = bk => str(bk).replace(/[^\w-]/g, '_');
 const cmtPath = bk => 'cmt/'+cmtSan(bk)+'.json';
 /* v3.69: 削除は 誰でも — 消した コメントは 本文を 消して「(○○さんが 削除しました · 時刻)」の 印 (del) だけ 残す。生きている コメント (cmtLive) が 0 = スレッドなし */
 const cmtLive = th => ((th && th.items) || []).filter(x => !x.del);
+/* v4.08 色 (スレッドの bg / fc)。決まった 値 だけ 使う (ほかは 無視 = 既定)。無い = 既定 (白・黒) */
+const CMT_BG = {y:'#fff9db', b:'#e7f5ff', p:'#fff0f6'}, CMT_FC = {r:'#e03131', b:'#1971c2'};
+const cmtBg = th => th && Object.prototype.hasOwnProperty.call(CMT_BG, th.bg) ? th.bg : '';
+const cmtFc = th => th && Object.prototype.hasOwnProperty.call(CMT_FC, th.fc) ? th.fc : '';
+const cmtColCls = th => (cmtBg(th) ? ' bg-'+cmtBg(th) : '')+(cmtFc(th) ? ' fc-'+cmtFc(th) : '');
+const cmtColApply = (el, th) => { ['bg-y', 'bg-b', 'bg-p', 'fc-r', 'fc-b'].forEach(c => el.classList.remove(c)); const b = cmtBg(th), f = cmtFc(th); if(b) el.classList.add('bg-'+b); if(f) el.classList.add('fc-'+f); };
 const cmtTh = (bk, tk) => { const x = S.cmt && S.cmt.get(bk), t = x && x.doc && x.doc.th && x.doc.th[tk]; return t && cmtLive(t).length ? t : null; };
 const cmtFmtAt = iso => { const d = new Date(iso); return isNaN(d) ? '' : (d.getMonth()+1)+'/'+d.getDate()+' '+pad2(d.getHours())+':'+pad2(d.getMinutes()); };
 /* 読んだ 印 (人ごと — この PC) */
@@ -6524,10 +6557,10 @@ function openCmt(bk, tk){
   if(S._cmtWin) S._cmtWin.close();
   const k = cmtCol(tk);
   const el = document.createElement('div'); el.id = 'b6-cbub'; el.className = 'b6-bub';
-  el.innerHTML = '<div class="bh"><span class="bt">'+esc(bkLabel(b))+' · '+esc(COL_LABEL[k] || k)+'</span><span class="bi"></span><button class="ic" data-bx="1" title="閉じる（Esc）">✕</button></div>'
+  el.innerHTML = '<div class="bh"><span class="bt">'+esc(bkLabel(b))+' · '+esc(COL_LABEL[k] || k)+'</span><span class="bc"></span><span class="bi"></span><button class="ic" data-bx="1" title="閉じる（Esc）">✕</button></div>'
     + '<div class="bl"></div><div class="bn"><textarea rows="1" placeholder="この セルに 吹き出しを 書く…（Ctrl+Enter で 送信）"></textarea><button class="bs" title="送信（Ctrl+Enter）">送信</button></div>';
   document.body.appendChild(el);
-  const L = el.querySelector('.bl'), ta = el.querySelector('textarea'), IC = el.querySelector('.bi');
+  const L = el.querySelector('.bl'), ta = el.querySelector('textarea'), IC = el.querySelector('.bi'), BC = el.querySelector('.bc');
   const W = S._cmtWin = {bk:bk, tk:tk, edit:null, el:el};
   const td = () => cmtTd(bk, tk);
   W.place = () => { const t = td(); if(!t){ if(!W.noCell){ W.noCell = true; bubTail(el); el.classList.add('sb'); el.style.left = Math.max(6, innerWidth/2 - el.offsetWidth/2)+'px'; el.style.top = '120px'; } return; }
@@ -6550,6 +6583,10 @@ function openCmt(bk, tk){
       + '<button class="ic'+(th.res ? ' on' : '')+'" data-bres="1" title="'+(th.res ? '再開' : '解決')+'">'+(th.res ? '再開' : '解決')+'</button>'
       + '<button class="ic dg" data-ball="1" title="この吹き出しを 全部 削除">削除</button>' : '';
     el.classList.toggle('res', !!(th && th.res));
+    cmtColApply(el, th);
+    const cb = cmtBg(th), cf = cmtFc(th);
+    BC.innerHTML = !th ? '' : [['', '#ffffff', '白（既定）'], ['y', CMT_BG.y, '薄い 黄'], ['b', CMT_BG.b, '薄い 水色'], ['p', CMT_BG.p, '薄い ピンク']].map(a => '<button class="cb'+(cb===a[0] ? ' on' : '')+'" data-bbg="'+a[0]+'" title="吹き出しの 色: '+a[2]+'"><i style="background:'+a[1]+'"></i></button>').join('')
+      + '<span class="sp"></span>' + [['', 'var(--bb-tx)', '黒（既定）'], ['r', CMT_FC.r, '赤'], ['b', CMT_FC.b, '青']].map(a => '<button class="cf'+(cf===a[0] ? ' on' : '')+'" data-bfc="'+a[0]+'" title="字の 色: '+a[2]+'" style="color:'+a[1]+'">A</button>').join('');
     L.innerHTML = !th ? '' : (th.res ? '<div class="br">解決済み — '+esc(th.res.nm || th.res.em)+' · '+esc(cmtFmtAt(th.res.at))+'</div>' : '')
       + th.items.map(x => x.del ? '<div class="bg2">（'+esc(x.del.nm || x.del.em)+'さんが 削除しました · '+esc(cmtFmtAt(x.del.at))+'）</div>'
         : '<div class="bm" data-id="'+esc(x.id)+'"><div class="bw"><b>'+esc(x.nm || x.em)+'</b><span class="tm">'+esc(cmtFmtAt(x.at))+(x.ed ? '（編集済み）' : '')+'</span>'
@@ -6570,6 +6607,9 @@ function openCmt(bk, tk){
     const bt = ev.target.closest('button'); if(!bt) return;
     const me = cmtMe();
     if(bt.dataset.bx){ W.close(); return; }
+    /* v4.08 色: 誰でも 変えられる (スレッドに 保存 = 全員・常に表示・見本 も 同じ 色) */
+    if(bt.dataset.bbg!=null){ const v = bt.dataset.bbg; if(v && !CMT_BG[v]) return; busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t || (t.bg || '')===v) return false; if(v) t.bg = v; else delete t.bg; })); return; }
+    if(bt.dataset.bfc!=null){ const v = bt.dataset.bfc; if(v && !CMT_FC[v]) return; busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t || (t.fc || '')===v) return false; if(v) t.fc = v; else delete t.fc; })); return; }
     if(bt.dataset.bpin){ busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t) return false; t.pin = !t.pin; })); return; }
     if(bt.dataset.bres){ busy(() => cmtMutate(bk, d => { const t = d.th[tk]; if(!t) return false; t.res = t.res ? null : {em:me, nm:myName() || me, at:new Date().toISOString()}; })); return; }
     if(bt.dataset.ball){ busy(() => cmtDelAll(bk, tk)); return; }
@@ -6591,9 +6631,9 @@ function cmtPreview(td, show){
   if(!show || S._cmtWin){ if(pv) pv.hidden = true; return; }
   const tr = td.closest('tr'), bk = tr && tr.dataset.k, tri = td.querySelector('.cmt-tri'), th = tri && cmtTh(bk, tri.dataset.cmt); if(!th){ if(pv) pv.hidden = true; return; }
   if(!pv){ pv = document.createElement('div'); pv.id = 'b6-cmtpv'; pv.className = 'b6-bub pv'; document.body.appendChild(pv); }
-  pv.classList.toggle('res', !!th.res);
-  pv.innerHTML = (th.res ? '<div class="br">解決済み</div>' : '') + cmtLive(th).slice(-2).map(x => '<div class="bm"><div class="bw"><b>'+esc(x.nm || x.em)+'</b><span class="tm">'+esc(cmtFmtAt(x.at))+'</span></div><div class="bx">'+esc(x.t.length > 160 ? x.t.slice(0, 160)+'…' : x.t)+'</div></div>').join('')
-    + (cmtLive(th).length > 2 ? '<div class="bg2">… ほか '+(cmtLive(th).length-2)+' 件</div>' : '') + '<div class="bg2">右上の 三角を 押すと 開く</div>';
+  pv.classList.toggle('res', !!th.res); cmtColApply(pv, th);
+  /* v4.08: 名前・時刻・本文 だけ (説明の 文は 出さない) */
+  pv.innerHTML = cmtLive(th).slice(-2).map(x => '<div class="bm"><div class="bw"><b>'+esc(x.nm || x.em)+'</b><span class="tm">'+esc(cmtFmtAt(x.at))+'</span></div><div class="bx">'+esc(x.t.length > 160 ? x.t.slice(0, 160)+'…' : x.t)+'</div></div>').join('');
   pv.hidden = false;
   if(!cmtPlace(pv, td)) pv.hidden = true;
 }
@@ -6609,7 +6649,7 @@ function cmtPinPaint(){
     Object.keys(th0).forEach(tk => { const th = th0[tk], lv = cmtLive(th); if(!th.pin || !lv.length) return;
       const td = cmtTd(bk, tk); if(!td) return; const r = td.getBoundingClientRect(); if(!r.width) return;
       const x = lv[lv.length-1], fold = F.has(bk+'#'+tk);
-      const d = document.createElement('div'); d.className = 'b6-cpin sr'+(fold ? ' fold' : '')+(th.res ? ' res' : ''); d.dataset.bk = bk; d.dataset.tk = tk;
+      const d = document.createElement('div'); d.className = 'b6-cpin sr'+(fold ? ' fold' : '')+(th.res ? ' res' : '')+cmtColCls(th); d.dataset.bk = bk; d.dataset.tk = tk;
       const ox = - wr.left - wrap.clientLeft + wrap.scrollLeft, oy = - wr.top - wrap.clientTop + wrap.scrollTop;
       d.innerHTML = fold ? '<span class="cp-o" title="開く">💬'+lv.length+'</span>'
         : '<div class="cp-h"><b>'+esc(x.nm || x.em)+'</b>'+(lv.length > 1 ? '<span class="muted"> ほか '+(lv.length-1)+'</span>' : '')+'<button class="cp-f" title="たたむ（自分の 画面だけ）">▾</button></div><div class="cp-t">'+esc(x.t)+'</div>';
