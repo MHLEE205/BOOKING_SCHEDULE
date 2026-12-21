@@ -6,6 +6,40 @@
 <title>LEENAI B-06</title><!-- PCウィジェット (widget/b06widget.ps1) が この title で 窓を探す — 変えないこと -->
 <link rel="stylesheet" href="https://mhlee205.github.io/LEENAI_COMMON/v1/leenai-common.css">
 <script src="https://mhlee205.github.io/LEENAI_COMMON/v1/leenai-common.js"></script>
+<script>
+/* v4.00 (Cowork 20261221-1120-1): B-03G (P/O申請ガイド) の 右の 枠で 見る「読み取り専用」表示
+   ?view=readonly → 読み取り専用 (書き込みは 送る 手前で 全部 止める) · &embed=1 → 表 だけの 簡単 表示 · &bkg=<BKG No> → その 行へ。
+   パラメータが 無い ふだんの 画面は 何も 変わらない */
+const RO = (() => {
+  let q; try{ q = new URLSearchParams(location.search); }catch(e){ q = new URLSearchParams(''); }
+  const on = q.get('view') === 'readonly';
+  let inFrame = true; try{ inFrame = window.parent !== window; }catch(e){}
+  return {on:on, embed:on && q.get('embed') === '1', bkg:on ? (q.get('bkg') || '').trim().slice(0, 60) : '', inFrame:inFrame, hit:'', posted:false};
+})();
+if(RO.on){
+  document.documentElement.classList.add('b6-ro');
+  if(RO.embed) document.documentElement.classList.add('b6-emb');
+  /* 書き込みの 番人: GET 以外は 送らない (ログインの トークン 更新 = login.microsoftonline.com への POST だけ 通す)。
+     ボタンを 隠し 忘れても ここで 止まる。fetch・XMLHttpRequest・sendBeacon */
+  (function(){
+    const ok = (m, u) => { m = String(m || 'GET').toUpperCase(); if(m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return true;
+      try{ return m === 'POST' && new URL(u, location.href).hostname === 'login.microsoftonline.com'; }catch(e){ return false; } };
+    const no = (m, u) => { console.warn('[B-06 読み取り専用] 書き込みを 止めました:', String(m).toUpperCase(), String(u).slice(0, 120)); return new Error('読み取り専用 — 書き込みは できません'); };
+    window.B6RO_NO = no;
+    const of = window.fetch.bind(window);
+    window.fetch = function(input, init){
+      const m = (init && init.method) || (input && typeof input === 'object' && input.method) || 'GET';
+      const u = typeof input === 'string' ? input : (input && input.url) || String(input);
+      if(!ok(m, u)) return Promise.reject(no(m, u));
+      return of(input, init);
+    };
+    const X = XMLHttpRequest.prototype, xo = X.open, xs = X.send;
+    X.open = function(m, u){ this.__b6ro = ok(m, u) ? null : [m, u]; return xo.apply(this, arguments); };
+    X.send = function(){ if(this.__b6ro) throw no(this.__b6ro[0], this.__b6ro[1]); return xs.apply(this, arguments); };
+    if(navigator.sendBeacon) try{ navigator.sendBeacon = u => { no('BEACON', u); return false; }; }catch(e){}
+  })();
+}
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){document.body.innerHTML=
@@ -1317,6 +1351,22 @@ details.rp summary{cursor:pointer;font-size:12.5px}
 .b6-modal.rsz .rsz-ne,.b6-modal.rsz .rsz-nw,.b6-modal.rsz .rsz-se,.b6-modal.rsz .rsz-sw{width:14px;height:14px}
 .b6-modal.rsz .rsz-ne{top:-4px;right:-4px;cursor:nesw-resize}.b6-modal.rsz .rsz-sw{bottom:-4px;left:-4px;cursor:nesw-resize}
 .b6-modal.rsz .rsz-nw{top:-4px;left:-4px;cursor:nwse-resize}.b6-modal.rsz .rsz-se{bottom:-4px;right:-4px;cursor:nwse-resize}
+/* v4.00 読み取り専用 (?view=readonly) · 簡単 表示 (&embed=1) */
+html.b6-ro #b-add,html.b6-ro #b-memo,html.b6-ro #b6-resort,html.b6-ro #demo-other,html.b6-ro .b6-tab[data-tab="io"],html.b6-ro .b6-t td.ops .ob,html.b6-ro .b6-rhd .rmv{display:none!important}
+html.b6-ro .b6-t td{cursor:default}
+#b6-ro-badge{position:fixed;top:6px;right:12px;z-index:99990;background:#e8590c;color:#fff;font-size:11px;font-weight:700;padding:2px 9px;border-radius:10px;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.35);letter-spacing:.5px}
+#b6-ro-note{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:99990;background:var(--surface,#222);color:var(--text2,#aaa);border:1px solid var(--border,#444);font-size:11px;padding:2px 10px;border-radius:10px}
+html.b6-emb .ln-header,html.b6-emb .ln-footer,html.b6-emb #b6-tabs,html.b6-emb #b6-filter,html.b6-emb .b6-fbar,html.b6-emb .b6-map,html.b6-emb #b6-demo-bar,
+html.b6-emb .b6-abar>*:not(#b6-sum):not(#b6-sync),html.b6-emb #b6-memo,html.b6-emb #b6-alloc,html.b6-emb #b6-msgs{display:none!important}
+html.b6-emb body{min-width:0!important}
+html.b6-emb .b6-abar{padding:2px 6px;min-height:0;gap:6px;font-size:11px}
+html.b6-emb .b6-sum{font-size:11px;gap:8px}
+.b6-t tr.b6-rohit>td{background-image:linear-gradient(rgba(232,89,12,.16),rgba(232,89,12,.16))}
+.b6-t tr.b6-rohit.top>td{box-shadow:inset 0 2px 0 #e8590c}
+.b6-t tr.b6-rohit.bot>td{box-shadow:inset 0 -2px 0 #e8590c}
+.b6-t tr.b6-rohit.top.bot>td{box-shadow:inset 0 2px 0 #e8590c,inset 0 -2px 0 #e8590c}
+.b6-t tr.b6-roflash>td{animation:b6roflash .45s ease-in-out 4}
+@keyframes b6roflash{50%{background-color:rgba(232,89,12,.45)}}
 </style>
 </head>
 <body>
@@ -1674,7 +1724,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.99', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.00', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -1912,6 +1962,7 @@ const IDB = {
 /* ══════════ STORE — Dataverse 接続層 ══════════ */
 async function dvFetch(path, opt){
   opt = opt || {};
+  if(RO.on && String(opt.method || 'GET').toUpperCase() !== 'GET') throw B6RO_NO(opt.method, 'Dataverse '+path);   /* v4.00 読み取り専用 */
   const tok = await LEENAI.auth.token('dataverse');
   const h = Object.assign({'Authorization':'Bearer '+tok, 'OData-MaxVersion':'4.0', 'OData-Version':'4.0', 'Accept':'application/json'}, opt.headers||{});
   const r = await fetch(CFG.DV_URL+CFG.API+path, {method:opt.method||'GET', headers:h, body:opt.body});
@@ -2729,6 +2780,7 @@ function renderBoard(){
   wrap.innerHTML = h; partFmtPaint(wrap); syncColW(wrap); cpNewSched(); wrap.scrollTop = st; wrap.scrollLeft = sl; presSelPaint(); cmtPinPaint();
   S.renderPending = false;
   allocLinkPlace();
+  if(RO.hit) roPaint(false);
 }
 /* ══════════ 割り当て (CLEARANCE_COMPASS の「割り当て」タブ) を右半分に — 販売契約の残を見ながら販売先を考える (ユーザー 2026-11-17)
    同じサイト (mhlee205.github.io) なので iframe の中に B-06 のログイン (トークン) を貸して、ログイン画面なしで「割り当て」を開く ══════════ */
@@ -4726,6 +4778,7 @@ function customsCands(b){
 }
 /* ── セル編集 ── opt.text: 打った文字で上書きして始める */
 function startEdit(td, opt){
+  if(RO.on){ roNo(); return; }   /* v4.00 読み取り専用 */
   if(S.cellCut) cutCancel();   /* ほかの セルを 入力し始めたら 切り取りは やめる (エクセルと 同じ) */
   const tr = td.closest('tr'), b = S.bk.get(tr.dataset.k); if(!b) return;
   const k = td.dataset.f, lv = td.dataset.lv;
@@ -5955,6 +6008,7 @@ const SpMemo = {
     while(!this._hi.length && this._lo.length && this._run < 2){ this._run++; this._lo.shift()(); }
   },
   async _f(url, opt, lo){
+    if(RO.on && opt && opt.method && String(opt.method).toUpperCase() !== 'GET') throw B6RO_NO(opt.method, url);   /* v4.00 読み取り専用 */
     if(lo ? (this._run < 2 && !this._hi.length) : this._run < 3) this._run++;
     else await new Promise(r => (lo ? this._lo : this._hi).push(r));   /* 順番が 来たら _next が 数えて 起こす */
     try{
@@ -7068,6 +7122,7 @@ async function b6Token(k){
   b6NeedLogin(); throw new Error('ログインが 必要です');
 }
 function b6NeedLogin(){
+  if(RO.on && RO.inFrame){ roLoginReq('ログインが 切れました — B-06 で 開いてください'); return; }   /* v4.00: 枠の 中では ログイン 画面へ 移らない */
   if(document.getElementById('b6-relogin')) return;
   const d = document.createElement('div'); d.id = 'b6-relogin';
   d.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:99999;background:var(--surface,#222);border:1px solid var(--warn,#f59f00);border-radius:8px;padding:10px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.4)';
@@ -7081,8 +7136,8 @@ async function b6SpGet(url){
 }
 const b6SpEnc = p => String(p).split('/').map(encodeURIComponent).join('/');
 const B6_GR = 'https://graph.microsoft.com/v1.0/drives/';
-async function startBorrowed(){
-  B6B.o = window.opener;
+async function startBorrowed(src){
+  B6B.o = src || window.opener;
   B6B.user = JSON.parse(JSON.stringify(B6B.o.LEENAI.user)); B6B.st = JSON.parse(JSON.stringify(B6B.o.LEENAI.auth.status || {}));
   /* 共通ファイルの ログイン部分を 借り物に 差し替える (割り当て の iframe と 同じ考え) */
   LEENAI.auth.token = b6Token;
@@ -7104,7 +7159,7 @@ async function startBorrowed(){
     return out;
   };
   try{ await b6Token('dataverse'); }catch(e){}
-  try{ B6B.o.postMessage({b6:'got'}, location.origin); }catch(e){}   /* 受け取った — 元の タブは 閉じてよい */
+  if(!src) try{ B6B.o.postMessage({b6:'got'}, location.origin); }catch(e){}   /* 受け取った — 元の タブは 閉じてよい */
   /* 画面 (共通ファイルの ログイン後と 同じ形の 見出し) */
   let th = 'dark'; try{ th = localStorage.getItem('leenai_theme') || 'dark'; }catch(e){}
   document.documentElement.setAttribute('data-theme', th);
@@ -7129,6 +7184,96 @@ function wdgAutoFold(){
     wdgFoldCall();
     setTimeout(() => { if(!document.hidden) toast('右下の B-06 アイコンを もう一度 押してください（自動で たためませんでした）', 'warn'); }, 3000);
   }, 600);
+}
+/* ══════════ v4.00 読み取り専用 (?view=readonly&embed=1&bkg=…) — B-03G (P/O申請ガイド) の 右の 枠 (Cowork 20261221-1120-1) ══════════
+   書き込みは 3 か所で 止める: ① 一番 前の 番人 (fetch・XHR・sendBeacon の GET 以外) ② dvFetch・SpMemo._f の 頭 ③ ストアの 書く 関数。
+   画面は 書く ボタンを 隠し、セルの 入力・右クリック・ドラッグ・貼り付け・削除キー を 止める */
+function roPost(msg){
+  if(!RO.inFrame) return;
+  try{ window.parent.postMessage(Object.assign({type:'leenai-b06'}, msg), 'https://mhlee205.github.io'); }catch(e){}
+}
+function roNo(){ toast('読み取り専用です（B-06 で 開いて 編集してください）', 'info'); }
+function roNote(t){
+  let d = document.getElementById('b6-ro-note');
+  if(!d){ d = document.createElement('div'); d.id = 'b6-ro-note'; document.body.appendChild(d); }
+  d.textContent = t;
+}
+function roLoginReq(t){
+  roPost({state:'login-required'});
+  roNote(t || 'ログインが 必要です — B-06 で 開いてください');
+}
+/* 枠の 中の 起動: 親 (B-03G) が 同じ サイトで ログイン 済みなら その ログインを 借りる (PCウィジェットの 窓と 同じ 仕組み) */
+function roBoot(){
+  let p = null;
+  try{ const w = window.parent; if(w && w.location.origin === location.origin && w.LEENAI && w.LEENAI.auth && w.LEENAI.user && w.LEENAI.user.email) p = w; }catch(e){}
+  if(!p){ roLoginReq(); return; }
+  startBorrowed(p).catch(e => { console.warn('[B-06 読み取り専用] 起動 失敗', e); roLoginReq(); });
+}
+const RO_WRITE = /^(create|update|set|save|put|del|delete|remove|restore|upsert|patch|add|write|move|simulate)/;
+function roWrapStore(o, name){
+  if(!o || o.__b6ro) return; o.__b6ro = true;
+  Object.keys(o).forEach(k => { if(typeof o[k] === 'function' && RO_WRITE.test(k))
+    o[k] = function(){ return Promise.reject(B6RO_NO(k, name+'.'+k)); }; });
+}
+function roInit(){
+  if(!RO.on || RO._init) return; RO._init = true;
+  roWrapStore(S.store, 'store'); roWrapStore(S.store && S.store.compass, 'compass'); roWrapStore(SpMemo, 'SpMemo');
+  const b = document.createElement('div'); b.id = 'b6-ro-badge'; b.textContent = '読み取り専用'; document.body.appendChild(b);
+  document.title = document.title.replace(/( \(DEMO\))?$/, ' — 読み取り専用$1');
+  /* 表の 上の 操作 (入力・メニュー・ドラッグ・右クリック・貼り付け・削除) を 止める — 見る・選ぶ・コピー・スクロール は そのまま */
+  const inBoard = e => e.target && e.target.closest && e.target.closest('#b6-board');
+  const stop = e => { e.preventDefault(); e.stopImmediatePropagation(); };
+  document.addEventListener('dblclick', e => { if(inBoard(e) && !e.target.closest('.crz')){ stop(e); roNo(); } }, true);
+  document.addEventListener('contextmenu', e => { if(inBoard(e)) stop(e); }, true);
+  document.addEventListener('dragstart', e => { if(inBoard(e)) stop(e); }, true);
+  document.addEventListener('drop', e => { if(inBoard(e)) stop(e); }, true);
+  document.addEventListener('paste', e => { if(!e.target.closest || !e.target.closest('input,textarea,[contenteditable]')) stop(e); }, true);
+  document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('#b6-board [data-act],#b-add,.b6-tab[data-tab="io"]'); if(a){ stop(e); roNo(); } }, true);
+  document.addEventListener('keydown', e => {
+    if(e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
+    const k = e.key, mod = e.ctrlKey || e.metaKey;
+    if(mod && /^[vxzydVXZYD]$/.test(k)){ stop(e); roNo(); return; }
+    if(!mod && !e.altKey && (k === 'Enter' || k === 'F2' || k === 'Delete' || k === 'Backspace' || k.length === 1) && document.querySelector('#b6-board td.csel')) stop(e);
+  }, true);
+}
+/* 読み込み 後: bkg が あれば その 行へ。親に「準備 できた」 */
+async function roAfterLoad(){
+  if(!RO.on || RO.posted) return; RO.posted = true;
+  let found = false;
+  if(RO.bkg){ try{ found = await roJump(RO.bkg); }catch(e){ console.warn('[B-06 読み取り専用] BKG 移動 失敗', e); } }
+  roPost({state:'ready', readonly:true, bkgFound:found});
+}
+async function roJump(q){
+  const k = normBkg(q); if(!k) return false;
+  const find = () => { const all = Array.from(S.bk.values()).filter(b => normBkg(b.bkgno) === k); return all.find(b => !b.deleted) || all[0] || null; };
+  let b = find();
+  if(!b && typeof S.store.searchBookings === 'function'){   /* 表示 期間 (Cut) の 外 → 探して この 画面に だけ 足す */
+    try{
+      const add = (await S.store.searchBookings(String(q).trim())).filter(x => normBkg(x.bkgno) === k && !S.bk.has(x.bookkey));
+      if(add.length){
+        let asgs = []; try{ asgs = await S.store.loadAssignments(add.map(x => x.bookkey), true); }catch(e){}
+        add.forEach(x => { x.rows = []; S.bk.set(x.bookkey, x); });
+        asgs.forEach(a => { const x = S.bk.get(a.bookkey); if(x) x.rows.push(a); });
+        add.forEach(sortRows);
+      }
+    }catch(e){ console.warn('[B-06 読み取り専用] BKG 検索 失敗', e); }
+    b = find();
+  }
+  if(!b){ roNote('該当 BKG なし: '+q); return false; }
+  /* 見える ように (この 画面の 中 だけ — 保存 しない): 全地域・港/担当/表示/承認/検索 の 絞り込み なし・非表示も 出す */
+  S.region = 'ALL'; S.port = ''; S.staff = ''; if(isHidBk(b)) S.showHid = true;
+  ['#f-view', '#f-appr', '#f-q', '#f-packer'].forEach(s => { const el = $(s); if(el) el.value = (s === '#f-view' && b.deleted) ? 'del' : ''; });
+  ['#f-nopk', '#f-del'].forEach(s => { const el = $(s); if(el) el.checked = false; });
+  RO.hit = b.bookkey;
+  renderBoard();
+  roPaint(true);
+  return true;
+}
+function roPaint(flash){
+  const trs = Array.from(document.querySelectorAll('#b6-board tr[data-k]')).filter(tr => tr.dataset.k === RO.hit);
+  trs.forEach((tr, i) => { tr.classList.add('b6-rohit'); tr.classList.toggle('top', i === 0); tr.classList.toggle('bot', i === trs.length - 1);
+    if(flash){ tr.classList.remove('b6-roflash'); void tr.offsetWidth; tr.classList.add('b6-roflash'); } });
+  if(flash && trs[0]) trs[0].scrollIntoView({block:'center', inline:'nearest'});
 }
 /* 元の タブ (b6parked=1): 何も読まない・動かさない。title も変える (PCウィジェットが「LEENAI B-06」で 窓を探すので 間違えないように) */
 const B6_PARKED = new URLSearchParams(location.search).has('b6parked');
@@ -14411,7 +14556,7 @@ function initBoardZoom(){
 /* ログイン後 (LEENAI_COMMON onReady) */
 async function startTool(){
   S.store = DvStore;
-  initUI();
+  initUI(); roInit();
   await restorePrefs();
   loadMasters().then(()=>{ if(S.ready) renderBoard(); });
   try{ await detectFmt(); }catch(e){ S.hasFmt = false; }
@@ -14419,13 +14564,14 @@ async function startTool(){
   try{ await detectCpk(); }catch(e){ setHasCpk(false); }
   if(S.hasCpk) cpkLoadNames();
   await loadBoard();
+  roAfterLoad();
   cpAdminBtn(); cpAppLoad();   /* ↗ COMPASS の URL (先に 読んで おく — 押した 時に 待つと ポップアップが 止められる) */
   await restoreMemo();
-  presStart(); msgStart();
+  if(!RO.on){ presStart(); msgStart(); }   /* 読み取り専用: 在席・メッセージ (書き込む) は 動かさない */
   /* COMPASS の一覧・明細を裏で先読み (権限がなければ何もしない) */
   setTimeout(() => compassWarm(), 4000);
   /* 毎日 18:00 以降 1 回 エクセルを SharePoint にバックアップ */
-  setTimeout(autoBackupTick, 15e3); setInterval(autoBackupTick, 60e3);
+  if(!RO.on){ setTimeout(autoBackupTick, 15e3); setInterval(autoBackupTick, 60e3); }
   /* COMPASS の一覧 (販売・購買・残・契約) を裏で 3 分ごとに読み直す — 画面が見えていて、入力画面を開いていない時だけ */
   setInterval(() => {
     const C = S.store && S.store.compass;
@@ -14460,10 +14606,10 @@ function startDemo(){
     S.store.simulateOther(b.bookkey);
     toast('「'+bkLabel(b)+'」(表の先頭) を他の人が更新しました。5 秒以内にこの行を編集すると 412 → 再読込になります', 'info');
   });
-  initUI();
-  restorePrefs().then(loadBoard).then(fillDatalists).then(restoreMemo).then(applyStaffPin);
+  initUI(); roInit();
+  restorePrefs().then(loadBoard).then(fillDatalists).then(restoreMemo).then(applyStaffPin).then(roAfterLoad);
   cpAppLoad(); cpAdminBtn();
-  presStart(); msgStart();
+  if(!RO.on){ presStart(); msgStart(); }
 }
 
 if(B6_PARKED){
@@ -14471,6 +14617,8 @@ if(B6_PARKED){
 } else if(CFG.DEMO){
   startDemo();
   if(window.name==='b06main') try{ window.opener && window.opener.postMessage({b6:'got'}, location.origin); }catch(e){}
+} else if(RO.on && RO.inFrame){
+  roBoot();   /* v4.00: B-03G の 枠の 中 — 親 (同じ サイト) の ログインを 借りる。借りられなければ 親に 知らせる (ログイン 画面へ 移らない) */
 } else if(b6CanBorrow()){
   startBorrowed();   /* PCウィジェットの 専用の窓 — ログイン画面なし */
 } else {
