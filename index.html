@@ -438,12 +438,9 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 .b6-bub{position:fixed;z-index:80;width:auto;min-width:200px;max-width:260px;max-height:60vh;display:flex;flex-direction:column;background:var(--bb-bg);color:var(--bb-tx);border:2px solid var(--bb-bd);border-radius:20px;box-shadow:none;font-size:12px;line-height:1.45;--ty:24px;--tx:24px}
 .b6-bub::after{display:none!important}
 /* しっぽ: 24×24 の SVG。(20,12) = 付け根の 真ん中 = 枠の 外側の 線。左 (sr) を 基本に 右 = 左右 反転・下 (sb) = 上へ・上 (st) = 下へ 回す */
-.b6-tail{position:absolute;width:24px;height:24px;overflow:visible;pointer-events:none;transform-origin:20px 12px;left:-22px;top:calc(var(--ty) - 14px)}
+.b6-tail{position:absolute;width:1px;height:1px;overflow:visible;pointer-events:none;left:-2px;top:-2px}
 .b6-tail .f{fill:var(--bb-bg)}
 .b6-tail .s{fill:none;stroke:var(--bb-bd);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.sl>.b6-tail{left:calc(100% - 18px);transform:scaleX(-1)}
-.sb>.b6-tail{left:calc(var(--tx) - 22px);top:-14px;transform:rotate(90deg)}
-.st>.b6-tail{left:calc(var(--tx) - 22px);top:calc(100% - 10px);transform:rotate(-90deg)}
 .b6-bub[hidden]{display:none}
 .b6-bub::after{content:'';position:absolute;width:0;height:0;border:solid transparent}
 .b6-bub.sr::after{left:-6px;top:calc(var(--ty) - 5px);border-width:5px 6px 5px 0;border-right-color:var(--bb-bd)}
@@ -481,9 +478,7 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 .b6-bub .bn .bs:hover{color:var(--bb-tx)}
 .b6-bub.pv{pointer-events:none;min-width:150px;padding:5px 14px;font-size:11.5px}
 .b6-bub.pv .bm{padding:3px 0}
-#b6-board > .b6-cpin{zoom:1;position:absolute;z-index:1;max-width:180px;min-width:80px;background:var(--bb-bg);color:var(--bb-tx);border:2px solid var(--bb-bd);border-radius:16px;padding:3px 10px 4px;font-size:11px;line-height:1.35;box-shadow:none;cursor:pointer;--ty:13px}
-#b6-board > .b6-cpin.fold{--ty:50%}
-#b6-board > .b6-cpin.fold>.b6-tail{top:calc(50% - 14px)}
+#b6-board > .b6-cpin{zoom:1;position:absolute;z-index:1;max-width:180px;min-width:80px;background:var(--bb-bg);color:var(--bb-tx);border:2px solid var(--bb-bd);border-radius:16px;padding:3px 10px 4px;font-size:11px;line-height:1.35;box-shadow:none;cursor:pointer}
 #b6-board > .b6-cpin.res{color:var(--bb-mu)}
 #b6-board > .b6-cpin.fold{min-width:0;padding:0 8px}
 #b6-board > .b6-cpin .muted{color:var(--bb-mu)}
@@ -1752,7 +1747,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.06', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.07', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -6483,27 +6478,44 @@ async function cmtDelAll(bk, tk){
 }
 /* 吹き出しを セルの 横に 置く (v3.71): 右 → 入らなければ 左 → それも だめなら 下。しっぽ (三角) は セルを 指す。
    el = 置く 箱 (position:fixed)・td = セル。戻り値 false = セルが 表の 見える 所に ない */
-/* v4.06 しっぽ (枠と つながる 1 本の 線): 付け根は 枠を 背景色で 隠し、曲線 2 本だけ 枠の 色で 描く */
-const BUB_TAIL = '<svg class="b6-tail" viewBox="-20 -12 24 24" aria-hidden="true"><path class="f" d="M4,-6.5 L0,-6.5 Q-8,-5 -16,10 Q-6,4.5 0,6.5 L4,6.5 Z"/><path class="s" d="M1,-6.5 Q-8,-5 -16,10 Q-6,4.5 1,6.5"/></svg>';
-function bubTail(el){ if(el && !el.querySelector(':scope > .b6-tail')) el.insertAdjacentHTML('beforeend', BUB_TAIL); }
+/* v4.06 しっぽ (枠と つながる 1 本の 線): 付け根は 枠を 背景色で 隠し、曲線 2 本だけ 枠の 色で 描く。
+   v4.07: 先っぽ = セルの 縦の 真ん中・セルの 端 (左右) / 横の 真ん中・上下の 端 にぴったり。
+   side = 'r' (吹き出しが セルの 右) / 'l' / 'b' (下) / 't' (上)。av = 付け根 (枠の 直線の 所)・tip = 先っぽ (どちらも 吹き出しの 外側の 左上 基準 px) */
+const BUB_TU = 16;   /* 枠から 先っぽ までの 距離 = 吹き出しと セルの すき間 */
+function bubTail(el, side, av, tip){
+  if(!el) return;
+  let s = el.querySelector(':scope > .b6-tail');
+  if(!side){ if(s) s.remove(); return; }
+  if(!s){ el.insertAdjacentHTML('beforeend', '<svg class="b6-tail" aria-hidden="true"><path class="f"/><path class="s"/></svg>'); s = el.querySelector(':scope > .b6-tail'); }
+  const w = el.offsetWidth, h = el.offsetHeight;
+  /* 共通の 形: u = 枠から 外へ・v = 枠に 沿って (付け根 = 0)。U・V = 先っぽ */
+  const U = side==='r' ? -tip.x : side==='l' ? tip.x - w : side==='b' ? -tip.y : tip.y - h;
+  const V = (side==='r' || side==='l' ? tip.y : tip.x) - av;
+  const g = V < 0 ? -1 : 1, e = Math.max(0, Math.abs(V) - 10) * .5;
+  const P = (u, v) => { v = v * g; const q = side==='r' ? [-u, av + v] : side==='l' ? [w + u, av + v] : side==='b' ? [av + v, -u] : [av + v, h + u]; return q[0].toFixed(1)+','+q[1].toFixed(1); };
+  const T = P(U, Math.abs(V)), c1 = P(U * .5, -5 + e), c2 = P(U * .375, 4.5 + e);
+  s.querySelector('.f').setAttribute('d', 'M'+P(-4, -6.5)+' L'+P(0, -6.5)+' Q'+c1+' '+T+' Q'+c2+' '+P(0, 6.5)+' L'+P(-4, 6.5)+' Z');
+  s.querySelector('.s').setAttribute('d', 'M'+P(1, -6.5)+' Q'+c1+' '+T+' Q'+c2+' '+P(1, 6.5));
+}
+/* 付け根の 位置: 丸い 角の 上には 付けない (直線の 所。低い 吹き出しは 真ん中) */
+const bubCl = (v, n, m) => Math.min(Math.max(Math.min(m, n/2), v), Math.max(n - m, n/2));
 function cmtPlace(el, td){
   const wrap = document.getElementById('b6-board'); if(!el || !td || !td.isConnected || !wrap) return false;
   const r = td.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
   const thh = (wrap.querySelector('thead') || {getBoundingClientRect:() => ({height:0})}).getBoundingClientRect().height;
   if(!r.width || r.bottom < wr.top + thh + 4 || r.top > wr.bottom - 4 || r.right < wr.left + 4 || r.left > wr.right - 4) return false;
-  const w = el.offsetWidth, h = el.offsetHeight, G = 7, M = 6;
-  let side = 'r', x = r.right + G, y;
+  const w = el.offsetWidth, h = el.offsetHeight, G = BUB_TU, M = 6;
+  /* v4.07: しっぽの 先 = セルの 端 × セルの 縦の 真ん中 (cy)。吹き出しは その 近くに 置き、画面から はみ出す 時は 吹き出しだけ 中へ 押す */
+  const cy = r.top + r.height/2, cx = r.left + r.width/2;
+  let side = 'r', x = r.right + G, y, tip;
   if(x + w > innerWidth - M){ if(r.left - G - w >= M){ side = 'l'; x = r.left - G - w; } else { side = 'b'; } }
-  if(side==='b'){ x = Math.min(Math.max(M, r.left + r.width/2 - w/2), innerWidth - w - M); y = r.bottom + G; if(y + h > innerHeight - M) y = Math.max(M, r.top - G - h); }
-  else { y = Math.min(Math.max(M, r.top + Math.min(r.height, 40)/2 - 18), innerHeight - h - M); }
-  el.style.left = Math.round(x)+'px'; el.style.top = Math.round(y)+'px';
-  el.classList.remove('sr', 'sl', 'sb', 'st'); el.classList.add(side==='b' && y < r.top ? 'st' : 's'+side);
-  /* しっぽの 位置: 左右 = セルの 上の 方の 高さ・下 = セルの 真ん中 */
-  /* 丸い 角の 上には 付けない (枠の 直線の 所 — 低い 吹き出しは 真ん中) */
-  const cl = (v, n, m) => Math.min(Math.max(Math.min(m, n/2), v), Math.max(n - m, n/2));
-  if(side==='b') el.style.setProperty('--tx', Math.round(cl(r.left + r.width/2 - x, w, 26))+'px');
-  else el.style.setProperty('--ty', Math.round(cl(r.top + Math.min(r.height, 40)/2 - y, h, 22))+'px');
-  bubTail(el);
+  if(side==='b'){ x = Math.min(Math.max(M, cx - w/2), innerWidth - w - M); y = r.bottom + G; if(y + h > innerHeight - M){ side = 't'; y = Math.max(M, r.top - G - h); } }
+  else y = Math.min(Math.max(M, cy - 10 - Math.min(28, h/2)), innerHeight - h - M);
+  x = Math.round(x); y = Math.round(y);
+  el.style.left = x+'px'; el.style.top = y+'px';
+  el.classList.remove('sr', 'sl', 'sb', 'st'); el.classList.add('s'+side);
+  if(side==='r' || side==='l'){ tip = {x:(side==='r' ? r.right : r.left) - x, y:cy - y}; bubTail(el, side, bubCl(tip.y - 10, h, 22), tip); }
+  else { tip = {x:cx - x, y:(side==='b' ? r.bottom : r.top) - y}; bubTail(el, side, bubCl(tip.x - 10, w, 26), tip); }
   return true;
 }
 /* 吹き出し (スレッド) — v3.71: 画面 真ん中の 窓 ではなく セルの 横の 付箋 の ような 吹き出し。外を 押す・Esc で 閉じる */
@@ -6518,7 +6530,7 @@ function openCmt(bk, tk){
   const L = el.querySelector('.bl'), ta = el.querySelector('textarea'), IC = el.querySelector('.bi');
   const W = S._cmtWin = {bk:bk, tk:tk, edit:null, el:el};
   const td = () => cmtTd(bk, tk);
-  W.place = () => { const t = td(); if(!t){ if(!W.noCell){ W.noCell = true; el.classList.add('sb'); el.style.left = Math.max(6, innerWidth/2 - el.offsetWidth/2)+'px'; el.style.top = '120px'; } return; }
+  W.place = () => { const t = td(); if(!t){ if(!W.noCell){ W.noCell = true; bubTail(el); el.classList.add('sb'); el.style.left = Math.max(6, innerWidth/2 - el.offsetWidth/2)+'px'; el.style.top = '120px'; } return; }
     W.noCell = false; if(!cmtPlace(el, t)) W.close(); };
   const onDown = ev => { if(el.contains(ev.target)) return; if(ev.target.closest && (ev.target.closest('.cmt-tri') || ev.target.closest('.b6-cpin'))) return; W.close(); };
   const onKey = ev => { if(ev.key==='Escape' && S._cmtWin===W){ ev.preventDefault(); ev.stopPropagation(); if(W.edit){ W.edit = null; W.draw(); } else W.close(); } };
@@ -6598,10 +6610,14 @@ function cmtPinPaint(){
       const td = cmtTd(bk, tk); if(!td) return; const r = td.getBoundingClientRect(); if(!r.width) return;
       const x = lv[lv.length-1], fold = F.has(bk+'#'+tk);
       const d = document.createElement('div'); d.className = 'b6-cpin sr'+(fold ? ' fold' : '')+(th.res ? ' res' : ''); d.dataset.bk = bk; d.dataset.tk = tk;
-      d.style.left = (r.right - wr.left - wrap.clientLeft + wrap.scrollLeft + 15)+'px'; d.style.top = (r.top - wr.top - wrap.clientTop + wrap.scrollTop)+'px';
+      const ox = - wr.left - wrap.clientLeft + wrap.scrollLeft, oy = - wr.top - wrap.clientTop + wrap.scrollTop;
       d.innerHTML = fold ? '<span class="cp-o" title="開く">💬'+lv.length+'</span>'
         : '<div class="cp-h"><b>'+esc(x.nm || x.em)+'</b>'+(lv.length > 1 ? '<span class="muted"> ほか '+(lv.length-1)+'</span>' : '')+'<button class="cp-f" title="たたむ（自分の 画面だけ）">▾</button></div><div class="cp-t">'+esc(x.t)+'</div>';
-      bubTail(d); wrap.appendChild(d); });
+      wrap.appendChild(d);
+      /* v4.07: しっぽの 先 = セルの 右端 × 縦の 真ん中 */
+      const ph = d.offsetHeight, cy = r.top + r.height/2, py = Math.round(cy - 10 - Math.min(13, ph/2) + oy), px = Math.round(r.right + BUB_TU + ox);
+      d.style.left = px+'px'; d.style.top = py+'px';
+      const tip = {x:-BUB_TU, y:cy + oy - py}; bubTail(d, 'r', bubCl(tip.y - 10, ph, 14), tip); });
   });
 }
 function cmtPinClick(ev){
