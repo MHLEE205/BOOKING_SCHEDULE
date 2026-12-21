@@ -216,7 +216,7 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 #b6-alloc [data-ad]{display:none}
 #b6-alloc.fl [data-ad]{display:inline-block}
 /* セル書式 (右クリック) — 色は明暗どちらのテーマでも読める濃さ */
-.fc-red{color:#e5484d!important}.fc-blue{color:#3b82f6!important}.fc-green{color:#22a35a!important}.fc-orange{color:#e8890c!important}.fc-purple{color:#9b6cf6!important}.fc-navy{color:#1d3fae!important}.fc-pink{color:#e0457b!important}.fc-teal{color:#0f9b9b!important}.fc-brown{color:#8b5a2b!important}.fc-gray{color:#6b7280!important}[data-theme=dark] .fc-navy,[data-theme=focus] .fc-navy{color:#7d9bff!important}
+.me-bar .fc-def{color:var(--text)!important;font-weight:700}.fc-red{color:#e5484d!important}.fc-blue{color:#3b82f6!important}.fc-green{color:#22a35a!important}.fc-orange{color:#e8890c!important}.fc-purple{color:#9b6cf6!important}.fc-navy{color:#1d3fae!important}.fc-pink{color:#e0457b!important}.fc-teal{color:#0f9b9b!important}.fc-brown{color:#8b5a2b!important}.fc-gray{color:#6b7280!important}[data-theme=dark] .fc-navy,[data-theme=focus] .fc-navy{color:#7d9bff!important}
 .b6-t td.fs-S{font-size:10.5px}.b6-t td.fs-L{font-size:14px}.b6-t td.fs-XL{font-size:17px}
 .b6-t td.fb{font-weight:800}.b6-t td.fit{font-style:italic}
 .b6-t td.ful{text-decoration:underline}.b6-t td.fst{text-decoration:line-through}.b6-t td.ful.fst{text-decoration:underline line-through}
@@ -1724,7 +1724,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.00', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.01', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -7736,6 +7736,7 @@ function makeMemoEditor(host, opt){
   opt = opt || {};
   host.innerHTML = '<div class="me-bar">'
     + '<button data-c="bold" title="太字 (Ctrl+B)"><b>B</b></button><button data-c="underline" title="下線"><u>U</u></button>'
+    + '<button data-c="fcClear" title="黒（標準の文字色）" class="fc-def">A</button>'
     + '<button data-c="foreColor" data-v="#e5484d" title="赤字" class="fc-red">A</button><button data-c="foreColor" data-v="#3b82f6" title="青字" class="fc-blue">A</button>'
     + '<button data-c="hiliteColor" data-v="#fde047" title="マーカー" style="background:#fde04788">ab</button>'
     + '<button data-c="fsDown" class="me-fs" title="文字を 小さく（小 11・中 13・大 16・特大 20 px）— Ctrl+Shift+&lt;">A−</button>'
@@ -7968,6 +7969,22 @@ function makeMemoEditor(host, opt){
   });
   ed.addEventListener('click', ev => { const im = ev.target.closest('img'); if(im && im.src && (ev.ctrlKey || ev.metaKey)) window.open(im.src, '_blank'); });
   ed.addEventListener('dblclick', ev => { const im = ev.target.closest('img'); if(im && im.src) window.open(im.src, '_blank'); });
+  /* v4.01 黒 A: 選んだ 文字の 色指定を 外す (= 標準の 文字色。ライトは 黒・ダークは 明るい 字)。
+     いったん 目印の 色で 塗って (中の 赤・青も まとめて 置き換わる)、その 色だけ 外す — 選んで いない 部分の 色は そのまま */
+  const FC_MARK = 'rgb(1, 2, 3)';
+  const fcClear = () => {
+    const sel = window.getSelection();
+    if(!sel || !sel.rangeCount || sel.isCollapsed || !ed.contains(sel.anchorNode)){ setSt('黒に する 文字を 選んでから 押してください'); return; }
+    ed.focus(); document.execCommand('styleWithCSS', false, true);
+    document.execCommand('foreColor', false, '#010203');
+    ed.querySelectorAll('[style*="color"], font[color]').forEach(el => {
+      if(el.tagName==='FONT'){ if(/^#?010203$/i.test(el.getAttribute('color') || '')) el.removeAttribute('color'); }
+      else if(el.style.color===FC_MARK){ el.style.removeProperty('color'); }
+      if(!el.getAttribute('style')) el.removeAttribute('style');
+      if((el.tagName==='SPAN' || el.tagName==='FONT') && !el.attributes.length) el.replaceWith(...Array.from(el.childNodes));
+    });
+    ed.normalize(); schedule();
+  };
   $('.me-bar', host).addEventListener('mousedown', ev => { if(ev.target.closest('button')) ev.preventDefault(); });
   $('.me-bar', host).addEventListener('click', ev => {
     const b = ev.target.closest('button[data-c]'); if(!b) return;   /* 状態欄のボタン (再読込など) は別処理 */
@@ -7975,6 +7992,7 @@ function makeMemoEditor(host, opt){
     if(b.dataset.c==='pdf'){ if(pdfIn) pdfIn.click(); return; }
     if(b.dataset.c==='save'){ saveNow(); return; }
     if(b.dataset.c==='fsUp' || b.dataset.c==='fsDown'){ fsStep(b.dataset.c==='fsUp' ? 1 : -1); return; }
+    if(b.dataset.c==='fcClear'){ fcClear(); return; }
     ed.focus(); document.execCommand('styleWithCSS', false, true);
     document.execCommand(b.dataset.c, false, b.dataset.v || null); schedule();
   });
