@@ -1352,6 +1352,9 @@ td:hover .st .pe{opacity:1}
 .b6-modal h3 .x{margin-left:auto}
 .b6-modal .bd{padding:12px 16px;max-height:calc(70vh / var(--mz,1));overflow:auto;font-size:13px}
 .b6-modal .ft{padding:10px 16px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end}
+.b6-modal .ft .b6-btn.me-del{font-size:11.5px;padding:2px 8px;border-color:#e03131;color:#e03131}
+.b6-modal .ft .b6-btn.me-del:hover{background:rgba(224,49,49,.08)}
+.b6-modal .ft .b6-btn.me-del[hidden]{display:none}
 table.b6-s{border-collapse:collapse;font-size:12px;width:100%}
 .b6-s th,.b6-s td{border:1px solid var(--border);padding:3px 6px;text-align:left;vertical-align:top}
 .b6-s th{background:var(--surface2);color:var(--text2);white-space:nowrap}
@@ -1774,7 +1777,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.08', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.09', date:'2026-12-22', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -5541,7 +5544,7 @@ function openFmt(ev, td, opt){
     /* メモ削除 (ユーザー 2026-12-03) */
     if(bt.dataset.memodel){ const {bb, aa} = cur(), id = cellMemoId(bb, aa, k);
       closeMenu(); if(!confirm('このセルのメモを削除しますか？（全員のメモから消えます）')) return;
-      try{ await memoStore().del('cell/'+id+'.json', null); S.memoCell.delete(id); if(S.memoTxt) S.memoTxt.delete(id); memoLocal('cell/'+id, false); renderBoard(); toast('メモを削除しました', 'info'); }
+      try{ await memoDelFile('cell/'+id, null); toast('メモを削除しました', 'info'); }
       catch(err){ toast('メモを削除できません: '+String(err.message || err).slice(0, 120), 'danger'); }
       return; }
     if(bt.dataset.mode){ rowMode = bt.dataset.mode==='row'; setT(); draw(); return; }
@@ -8187,7 +8190,9 @@ function makeMemoEditor(host, opt){
   });
   fileIn.addEventListener('change', () => { Array.from(fileIn.files).forEach(addImage); fileIn.value = ''; });
   if(pdfIn) pdfIn.addEventListener('change', () => { Array.from(pdfIn.files).filter(isPdf).forEach(addPdf); pdfIn.value = ''; });
-  return {load:load, hold:hold, flush:() => save(), get path(){ return E.path; }, get busy(){ return E.dirty || E.saving || E.uploads>0; }, get loading(){ return !!E.loading; }};
+  /* v4.09 メモ削除 ボタン用: 保存中なら 終わるのを 待ち、予定の 保存を 止める (消した 後に 書き戻さない) */
+  async function stop(){ clearTimeout(E.timer); while(E.saving || E.uploads) await new Promise(r => setTimeout(r, 100)); clearTimeout(E.timer); E.dirty = false; }
+  return {load:load, hold:hold, stop:stop, flush:() => save(), get path(){ return E.path; }, get etag(){ return E.etag; }, get busy(){ return E.dirty || E.saving || E.uploads>0; }, get loading(){ return !!E.loading; }};
 }
 
 /* ── 右側のメモ パネル (担当・港) ── */
@@ -8539,12 +8544,38 @@ function openCellMemo(b, a, k){
     renderBoard();
   });
 }
+/* メモ ファイルを 消して 表示からも 消す (書式 ポップアップの 🗑 と メモ窓の メモ削除 共通 — v4.09)
+   key = 'cell/<id>' か 'bk/<id>'。etag あり = 他の人が 先に 更新して いたら 412 (消さない) */
+async function memoDelFile(key, etag){
+  await memoStore().del(key+'.json', etag);
+  const dir = key.slice(0, key.indexOf('/')), id = key.slice(dir.length+1), set = dir==='bk' ? S.memoBk : S.memoCell;
+  if(set) set.delete(id);
+  if(S.memoTxt) S.memoTxt.delete(id);
+  memoLocal(key, false); renderBoard();
+}
 /* メモの小窓 (ブッキングメモ・セルメモ共通) */
 function openMemoModal(title, path, placeholder, onSaved){
-  const m = modal(title, '<div class="me-host" id="bm-host" style="min-height:260px"></div><div class="muted" style="font-size:11.5px;margin-top:6px">自動保存・全員で共有。空にすると削除されます。</div>', [{label:'閉じる', fn:c=>c()}], true, true);
-  const ed = makeMemoEditor($('#bm-host', m.el), {deleteWhenEmpty:true, placeholder:placeholder, onSaved:(p, has, html) => onSaved(has, html)});
-  ed.load(path);
-  m.el.addEventListener('mousedown', () => ed.flush(), true);   /* 閉じる直前に入力途中の内容を保存 */
+  let ed = null;
+  const m = modal(title, '<div class="me-host" id="bm-host" style="min-height:260px"></div><div class="muted" style="font-size:11.5px;margin-top:6px">自動保存・全員で共有。空にすると削除されます。</div>', [
+    {label:'🗑 メモ削除', fn:async c => {   /* v4.09 (Cowork 20261222-0827-1) */
+      if(!confirm('このメモを削除しますか？')) return;
+      try{
+        await ed.stop();
+        await memoDelFile(path.replace(/\.json$/, ''), ed.etag || null);
+        c(); toast('メモを削除しました', 'info');
+      }catch(err){
+        if(err && err.status===412){ toast('他の人が先に更新しました — 削除していません（最新を読み込みます）', 'warn'); ed.load(path, true).then(upd, upd); }
+        else toast('メモを削除できません: '+String((err && err.message) || err).slice(0, 120), 'danger');
+      }
+    }},
+    {label:'閉じる', fn:c=>c()}], true, true);
+  const delBt = Array.from($$('.ft .b6-btn', m.el)).find(x => x.textContent==='🗑 メモ削除');
+  delBt.classList.add('me-del'); delBt.title = 'このメモを 削除（全員の メモから 消えます）';
+  const upd = () => { delBt.hidden = !ed.etag; };   /* まだ 無い メモ = 隠す */
+  delBt.hidden = true;
+  ed = makeMemoEditor($('#bm-host', m.el), {deleteWhenEmpty:true, placeholder:placeholder, onSaved:(p, has, html) => { onSaved(has, html); upd(); }});
+  ed.load(path).then(upd, upd);
+  m.el.addEventListener('mousedown', ev => { if(!ev.target.closest('.me-del')) ed.flush(); }, true);   /* 閉じる直前に入力途中の内容を保存 */
   setTimeout(() => { const e = $('.me-ed', m.el); if(e) e.focus(); }, 200);
 }
 function bkMemoId(b){ return str(b.bookkey).replace(/[^\w-]/g,'_'); }
