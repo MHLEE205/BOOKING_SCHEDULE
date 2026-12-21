@@ -1,0 +1,2786 @@
+<!DOCTYPE html>
+<!-- B-05 SIM(TEST) — 元: MHLEE205/DRAY_SCHEDULE index.html  commit f95d538  B-05 v6.3 (2026-12-01) の 写し。
+     原本 から 変えた 所 (原本 反映 の 時は ここだけ 直す): ① sim-guard.js を 最初に (書き込み 止め) ② sim-boot.js を 共通ファイルの 直後に (B-06 の ログインを 借りる)
+     ③ IMPORT_RECORDS (実データ) を 空に ④ sim-layer.js・sim-master.js を body の 終わりに (SIM 保存・B-06 連結・共通マスター)
+     ⑤ 実名・社内 ID の 定数 (DEFAULT_STAFF・TRUCK_LIST・TRUCK_COLORS・INITIAL_KARI_RULES・ドレー/Packer 絞り込みの 選択肢・DRAY_MASTER_BY_GUID・REGION_JAPAN_MAP・港渡し GUID) を 空に
+        — 中身は 共通マスター (SharePoint MASTER/) から sim-layer.js が 埋める (公開リポジトリに 実名を 置かない)。ほかは 原本 そのまま。 -->
+<html lang="ja" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link id="leenaiFavicon" rel="icon">
+<script src="sim-guard.js"></script>
+<link rel="stylesheet" href="https://mhlee205.github.io/LEENAI_COMMON/v1/leenai-common.css">
+<script src="https://mhlee205.github.io/LEENAI_COMMON/v1/leenai-common.js"></script>
+<script src="sim-boot.js"></script>
+<script>if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){document.body.innerHTML='<div style="padding:40px;font-family:sans-serif">共通ファイルの読み込みに失敗しました。ページを再読み込みしてください。</div>';});}</script>
+<style>
+/* ══ B-05 固有 CSS 変数 ══ */
+:root {
+  --accent2:#6fa3ff;
+  --purple:#a78bfa; --teal:#14b8a6;
+  --radius:10px;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Segoe UI','Noto Sans JP',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;font-size:13px;}
+
+/* ══ B-05 固有 Controls ══ */
+
+/* ══ Controls Bar ══ */
+.ctrl-bar{background:var(--surface);border-bottom:1px solid var(--border);padding:10px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.month-nav{display:flex;align-items:center;gap:8px;}
+.month-btn{background:var(--surface2);border:1px solid var(--border);color:var(--text);width:28px;height:28px;border-radius:6px;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;}
+.month-btn:hover{border-color:var(--accent);color:var(--accent);}
+.month-label{font-size:15px;font-weight:700;min-width:100px;text-align:center;}
+.pol-select,.dray-select{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:6px 12px;border-radius:8px;font-size:12px;cursor:pointer;}
+.pol-select:focus,.dray-select:focus{outline:none;border-color:var(--accent);}
+.ctrl-sep{width:1px;height:24px;background:var(--border);}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;border:none;cursor:pointer;font-size:12px;font-weight:600;font-family:inherit;transition:all .15s;white-space:nowrap;}
+.btn:disabled{opacity:.4;cursor:not-allowed;}
+.btn-primary{background:var(--accent-btn);color:#fff;}
+.btn-primary:hover:not(:disabled){filter:brightness(1.08);}
+.btn-ghost{background:var(--surface2);color:var(--text);border:1px solid var(--border);}
+.btn-ghost:hover:not(:disabled){border-color:var(--accent);color:var(--accent);}
+.btn-ok{background:var(--ok);color:#fff;}
+.btn-teal{background:var(--teal);color:#fff;}
+.btn-sm{padding:4px 10px;font-size:11px;}
+
+/* ══ Main Layout ══ */
+.main{display:flex;flex-direction:column;gap:0;}
+
+/* ══ 2컬럼 레이아웃 ══ */
+.app-layout{display:flex;height:calc(100vh - 100px);overflow:hidden;}
+.calendar-col{flex:1;min-width:0;overflow-y:auto;padding:12px 16px;}
+.purchase-col{width:320px;flex-shrink:0;background:var(--surface);border-left:1px solid var(--border);overflow-y:auto;display:flex;flex-direction:column;}
+
+/* ══ 구매현황 패널 ══ */
+.purchase-header{padding:12px 14px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface);z-index:10;}
+.purchase-header-title{font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px;}
+.purchase-summary-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.ps-badge{font-size:11px;font-weight:700;}
+.ps-badge.total{color:var(--accent);}
+.ps-badge.remain{color:var(--warn);}
+.ps-badge.confirmed{color:var(--ok);}
+.purchase-body{padding:8px 10px;flex:1;}
+
+/* Packer 카드 */
+.pk-card{background:var(--surface2);border:1px solid var(--border);border-radius:8px;margin-bottom:8px;overflow:hidden;}
+.pk-card-header{padding:8px 12px;display:flex;align-items:center;gap:8px;cursor:pointer;border-bottom:1px solid var(--border);}
+.pk-card-header:hover{background:var(--surface3);}
+.pk-name{font-size:13px;font-weight:700;flex:1;}
+.pk-total{font-size:12px;font-weight:700;color:var(--accent);}
+.pk-chevron{font-size:10px;color:var(--text3);transition:transform .2s;}
+.pk-chevron.open{transform:rotate(90deg);}
+.pk-body{display:none;padding:6px 8px;}
+.pk-body.open{display:block;}
+
+/* Plant 행 */
+.plant-row{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px;font-size:11px;margin-bottom:2px;}
+.plant-row:hover{background:var(--surface3);}
+.plant-name{flex:1;color:var(--text2);font-weight:600;}
+.plant-count{font-weight:700;color:var(--warn);min-width:28px;text-align:right;}
+.plant-item{font-size:11px;color:var(--text3);background:var(--surface3);padding:1px 5px;border-radius:3px;}
+.plant-price{font-size:10px;color:var(--text3);}
+
+/* 확정 상태 바 */
+.pk-progress{height:3px;background:var(--surface3);border-radius:2px;margin:0 12px 8px;overflow:hidden;}
+.pk-progress-fill{height:100%;background:var(--ok);border-radius:2px;transition:width .3s;}
+
+/* 상단 확정 상황 바 (헤더 아래) */
+.confirm-bar{background:var(--surface);border-bottom:1px solid var(--border);padding:8px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;}
+.confirm-title{font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;}
+.truck-chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;background:var(--surface2);padding:3px 10px;border-radius:12px;border:1px solid var(--border);transition:all .15s;cursor:pointer;}
+.truck-chip.active{border-color:var(--accent);background:rgba(79,142,247,.12);}
+
+
+/* ══ Calendar ══ */
+.calendar-wrap{padding:8px 0;}
+.cal-header{display:grid;grid-template-columns:repeat(6,0.5fr) 0.15fr;gap:2px;margin-bottom:3px;}
+.cal-dow{text-align:center;font-size:10px;font-weight:700;color:var(--text3);padding:3px 0;}
+.cal-dow.sat{color:var(--info);}.cal-dow.sun{color:var(--danger);}
+.cal-grid{display:grid;grid-template-columns:repeat(6,0.5fr) 0.15fr;gap:2px;}
+
+/* ══ Calendar Cell ══ */
+.cal-cell{background:var(--surface);border:1px solid var(--border);border-radius:6px;min-height:100px;cursor:pointer;transition:border-color .15s;overflow:hidden;display:flex;flex-direction:column;}
+.cal-cell:hover{border-color:var(--accent2);}
+.cal-cell.other-month{opacity:.35;}
+.cal-cell.today .cell-header{background:rgba(79,142,247,.15);}
+.cal-cell.sat .cell-dow{color:var(--info);}
+.cal-cell.sun .cell-dow{color:var(--danger);}
+.cal-cell.sun{overflow:hidden;}
+.cal-cell.sun .compass-section,.cal-cell.sun .sched-section,.cal-cell.sun .kari-section,.cal-cell.sun .sched-add{display:none;}
+
+/* 충족 상태 */
+.cal-cell.all-ok{border-color:var(--border);}
+.cal-cell.partial-ng{border-color:rgba(245,158,11,.5);}
+.cal-cell.all-ng{border-color:var(--warn);border-width:2px;}
+
+/* Cell Header */
+.cell-header{padding:4px 6px;display:flex;justify-content:space-between;align-items:center;background:var(--surface2);border-bottom:1px solid var(--border);}
+.cell-date{font-size:12px;font-weight:700;}
+.cell-badge{font-size:10px;padding:1px 5px;border-radius:8px;font-weight:700;}
+.badge-ok{background:rgba(34,197,94,.2);color:var(--ok);}
+.badge-partial{background:rgba(245,158,11,.2);color:var(--warn);}
+.badge-ng{background:rgba(245,158,11,.9);color:#000;}
+
+/* 仮押さえ 섹션 */
+.kari-section{padding:4px 6px;background:rgba(255,200,0,0.08);border-left:2px solid var(--accent2);border-radius:4px;margin-bottom:3px;}
+.kari-label{font-size:10px;color:var(--text3);margin-bottom:2px;font-weight:600;}
+.kari-slots{display:flex;gap:2px;flex-wrap:wrap;}
+.kari-slot{font-size:11px;padding:1px 5px;border-radius:4px;font-weight:700;border:1px solid;}
+.kari-slot.ok{background:var(--surface3);border-color:var(--border);color:var(--text2);}
+.kari-slot.ng{background:rgba(245,158,11,.15);border:1px dashed var(--warn);color:var(--warn);}
+.kari-slot.skip{text-decoration:line-through;opacity:.5;}
+.kari-slot.changed::after{content:'★';font-size:8px;}
+
+/* 오전/오후 구분선 */
+.kari-divider{border:none;border-top:1px dashed var(--border);margin:2px 5px;}
+
+/* 실제 스케줄 섹션 */
+.sched-section{padding:3px 5px;flex:1;border-top:1px solid var(--border);}
+.sched-item{font-size:12px;padding:2px 5px;border-radius:3px;margin-bottom:2px;border-left:2px solid;}
+.sched-item.confirmed{background:rgba(34,197,94,.1);border-left-color:var(--ok);}
+.sched-item.review{background:rgba(245,158,11,.1);border-left-color:var(--warn);}
+.sched-item.pending{background:rgba(239,68,68,.1);border-left-color:var(--danger);}
+.sched-item.unassigned{background:var(--surface3);border-left:2px dashed var(--border);color:var(--text3);}
+.sched-add{font-size:10px;color:var(--text3);padding:2px 5px;cursor:pointer;text-align:center;margin-top:2px;}
+.sched-add:hover{color:var(--accent);}
+
+
+/* ══ Modal ══ */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:500;display:none;align-items:center;justify-content:center;}
+.modal-overlay.open{display:flex;}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);width:520px;max-width:95vw;max-height:85vh;overflow-y:auto;display:flex;flex-direction:column;}
+.modal-header{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:var(--surface);}
+.modal-title{font-size:15px;font-weight:700;}
+.modal-date{font-size:12px;color:var(--text2);}
+.modal-close{background:none;border:none;color:var(--text2);font-size:20px;cursor:pointer;line-height:1;}
+.modal-close:hover{color:var(--text);}
+.modal-body{padding:16px 20px;display:flex;flex-direction:column;gap:14px;}
+.modal-footer{padding:12px 20px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end;position:sticky;bottom:0;background:var(--surface);}
+
+/* Existing schedules in modal */
+.existing-list{display:flex;flex-direction:column;gap:6px;margin-bottom:4px;}
+.ei-compass-ok{border-left:3px solid var(--ok);}
+/* 바 배경색 */
+.sched-color-red{background:rgba(220,50,50,.25)!important;border-left-color:#dc3232!important;}
+.sched-color-purple{background:rgba(150,50,220,.25)!important;border-left-color:#9632dc!important;}
+.sched-color-blue{background:rgba(50,100,220,.25)!important;border-left-color:#3264dc!important;}
+.sched-color-yellow{background:rgba(220,180,50,.25)!important;border-left-color:#dcb432!important;}
+.sched-color-green{background:rgba(50,180,80,.25)!important;border-left-color:#32b450!important;}
+/* 글자색 */
+.sched-text-red{color:#ff6b6b!important;}
+.sched-text-purple{color:#c47aff!important;}
+.sched-text-blue{color:#5b9bff!important;}
+.sched-text-yellow{color:#ffd84d!important;}
+.sched-text-green{color:#4ddd77!important;}
+.ei-compass-ng{border-left:3px solid var(--danger);}
+.existing-item{background:var(--surface2);border-radius:8px;padding:10px 12px;display:flex;align-items:center;gap:10px;border-left:3px solid;}
+.existing-item.confirmed{border-left-color:var(--ok);}
+.existing-item.review{border-left-color:var(--warn);}
+.existing-item.pending{border-left-color:var(--danger);}
+.ei-truck{font-size:12px;font-weight:700;min-width:50px;}
+.ei-info{flex:1;font-size:12px;color:var(--text2);}
+.ei-status{font-size:10px;padding:2px 7px;border-radius:8px;font-weight:700;}
+.status-confirmed{background:rgba(34,197,94,.2);color:var(--ok);}
+.status-review{background:rgba(245,158,11,.2);color:var(--warn);}
+.status-pending{background:rgba(239,68,68,.2);color:var(--danger);}
+
+/* Form */
+.form-section-label{font-size:11px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.5px;padding-bottom:6px;border-bottom:1px solid var(--border);}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.form-group{display:flex;flex-direction:column;gap:5px;}
+.form-group.full{grid-column:1/-1;}
+.form-label{font-size:11px;color:var(--text2);font-weight:600;}
+.form-input,.form-select{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:8px 10px;border-radius:8px;font-size:13px;font-family:inherit;}
+.form-input:focus,.form-select:focus{outline:none;border-color:var(--accent);}
+.status-btns{display:flex;gap:6px;}
+.status-btn{flex:1;padding:7px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text2);cursor:pointer;font-size:11px;font-weight:600;text-align:center;}
+.status-btn.active.confirmed{background:rgba(34,197,94,.2);border-color:var(--ok);color:var(--ok);}
+.status-btn.active.review{background:rgba(245,158,11,.2);border-color:var(--warn);color:var(--warn);}
+.status-btn.active.pending{background:rgba(239,68,68,.2);border-color:var(--danger);color:var(--danger);}
+
+/* ══ 仮押さえ設定 Panel ══ */
+.kari-panel{position:fixed;right:0;top:50px;bottom:0;width:380px;background:var(--surface);border-left:1px solid var(--border);z-index:300;transform:translateX(100%);transition:transform .25s;display:flex;flex-direction:column;}
+.kari-panel.open{transform:translateX(0);}
+.kari-panel-header{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;}
+.kari-panel-title{font-size:14px;font-weight:700;}
+.kari-panel-body{flex:1;overflow-y:auto;padding:16px;}
+.kari-rule-item{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;gap:10px;}
+.kari-rule-info{flex:1;}
+.kari-rule-name{font-size:13px;font-weight:700;margin-bottom:2px;}
+.kari-rule-detail{font-size:11px;color:var(--text2);}
+.kari-rule-actions{display:flex;gap:4px;}
+.icon-btn{background:none;border:none;color:var(--text3);cursor:pointer;padding:4px;border-radius:4px;font-size:14px;}
+.icon-btn:hover{color:var(--accent);}
+.kari-panel-footer{padding:12px 16px;border-top:1px solid var(--border);}
+
+/* ══ Exception Modal ══ */
+.exc-options{display:flex;flex-direction:column;gap:8px;}
+.exc-option{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;border:1px solid var(--border);cursor:pointer;}
+.exc-option:hover{border-color:var(--accent);}
+.exc-option.selected{border-color:var(--accent);background:rgba(79,142,247,.1);}
+.exc-radio{width:16px;height:16px;border-radius:50%;border:2px solid var(--border);flex-shrink:0;display:flex;align-items:center;justify-content:center;}
+.exc-option.selected .exc-radio{border-color:var(--accent);}
+.exc-option.selected .exc-radio::after{content:'';width:8px;height:8px;border-radius:50%;background:var(--accent);}
+.exc-label{font-size:13px;}
+.exc-sub-input{display:none;margin-top:8px;}
+.exc-sub-input.show{display:block;}
+
+
+/* ══ COMPASS 확정 스케줄 표시 ══ */
+.sched-item.compass{background:rgba(79,142,247,.12);border-left-color:var(--accent);color:var(--text);}
+.sched-item.compass-ng{background:rgba(239,68,68,.12);border-left-color:var(--danger);}
+.sched-item.sched-only{background:rgba(245,158,11,.12);border-left-color:var(--warn);}
+
+/* 대조 배지 */
+.match-badge{font-size:12px;padding:1px 4px;border-radius:3px;font-weight:700;margin-left:3px;}
+.match-ok{background:rgba(34,197,94,.2);color:var(--ok);}
+.match-warn{background:rgba(245,158,11,.2);color:var(--warn);font-size:9px;padding:1px 3px;}
+.match-ng{background:rgba(239,68,68,.2);color:var(--danger);}
+
+/* 날짜셀 COMPASS 전용 섹션 */
+.compass-section{padding:3px 5px;border-top:1px solid var(--border);}
+.compass-label{font-size:11px;color:var(--accent);margin-bottom:2px;font-weight:600;display:flex;align-items:center;gap:3px;}
+
+/* ══ 탭 바 ══ */
+.tab-bar{background:var(--surface);border-bottom:2px solid var(--border);display:flex;gap:0;padding:0 20px;}
+.tab-btn{padding:10px 20px;font-size:12px;font-weight:700;color:var(--text2);border:none;background:none;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;font-family:inherit;}
+.tab-btn:hover{color:var(--text);}
+.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent);}
+.tab-badge{font-size:10px;background:var(--accent);color:#fff;padding:1px 6px;border-radius:8px;margin-left:5px;}
+.tab-panel{display:none;}
+.tab-panel.active{display:flex;flex:1;}
+
+/* B-03-C 검색 패널 */
+.sc-wrap{flex:1;overflow-y:auto;padding:16px 20px;}
+.sc-search-panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 20px;margin-bottom:16px;}
+.sc-search-title{font-size:12px;font-weight:700;color:var(--accent);margin-bottom:12px;display:flex;align-items:center;gap:8px;}
+.sc-search-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+.sc-label{font-size:11px;color:var(--text2);font-weight:600;white-space:nowrap;}
+.sc-input{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:8px;font-size:12px;font-family:inherit;}
+.sc-select{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:8px;font-size:12px;cursor:pointer;font-family:inherit;}
+.sc-alert{background:rgba(245,158,11,.1);border:1px solid var(--warn);border-radius:8px;padding:8px 12px;font-size:12px;color:var(--warn);margin-top:10px;}
+.sc-company-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:10px;overflow:hidden;}
+/* 新購買パネル */
+.pr-pol-section{margin-bottom:10px;}
+.pr-pol-header{font-size:12px;font-weight:700;color:var(--accent2);padding:6px 10px;background:var(--surface2);border-radius:6px;margin-bottom:4px;}
+.pr-plant-list{padding:4px 8px 6px 16px;display:block;}
+.pr-plant-list.closed{display:none;}
+.pr-plant-header{display:grid;grid-template-columns:1fr 1.5fr 0.5fr;font-size:9px;color:var(--text2);padding:3px 0 2px;border-bottom:1px solid var(--border);font-weight:600;}
+.pr-plant-row{display:grid;grid-template-columns:1fr 1.5fr 0.5fr;font-size:10px;padding:3px 0;color:var(--text);}
+.pr-plant-name{color:var(--text);}
+.pr-plant-cno{color:var(--accent);font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pr-plant-count{text-align:right;}
+.pr-grade-block{border-bottom:1px solid var(--border);}
+.pr-grade-block:last-child{border-bottom:none;}
+.pr-grade-header{display:grid;grid-template-columns:1.5fr repeat(4,1fr);font-size:9px;color:var(--text3);padding:3px 10px;background:var(--surface2);}
+.pr-grade-header span:not(:first-child){text-align:right;}
+.pr-grade-row{display:grid;grid-template-columns:1.5fr repeat(4,1fr);font-size:11px;padding:3px 10px;align-items:center;cursor:pointer;}
+.pr-grade-row:hover{background:var(--surface2);}
+.pr-grade{font-weight:700;color:var(--text);}
+.pr-num{text-align:right;color:var(--text2);}
+.pr-num.ok{color:var(--ok);}
+.pr-num.info{color:var(--info);}
+.pr-num.warn{color:var(--warn);font-weight:700;}
+
+.sc-company-header{padding:10px 16px;display:flex;align-items:center;gap:10px;cursor:pointer;background:var(--surface2);}
+.sc-company-header:hover{background:var(--surface3);}
+.sc-company-name{font-size:13px;font-weight:700;flex:1;}
+.sc-company-count{font-size:12px;color:var(--accent);font-weight:700;}
+.sc-chevron{font-size:11px;color:var(--text3);transition:transform .2s;}
+.sc-chevron.open{transform:rotate(90deg);}
+.sc-company-body{display:none;}
+.sc-company-body.open{display:block;}
+.sc-table{width:100%;border-collapse:collapse;font-size:11px;}
+.sc-table th{background:var(--surface3);padding:6px 10px;text-align:left;color:var(--text3);font-weight:700;border-bottom:1px solid var(--border);}
+.sc-table td{padding:6px 10px;border-bottom:1px solid var(--border);color:var(--text2);}
+.sc-table tr:last-child td{border-bottom:none;}
+.sc-table tr:hover td{background:var(--surface2);}
+.sc-total-row td{font-weight:700;color:var(--accent);background:var(--surface2);}
+
+</style>
+</head>
+<body>
+
+<div id="app" style="display:none">
+<!-- ln-header は LEENAI が挿入 -->
+
+<!-- ══ Controls Bar ══ -->
+<div class="ctrl-bar" id="ctrlBar" style="display:none;">
+  <div class="month-nav">
+    <button class="month-btn" onclick="changeMonth(-1)">‹</button>
+    <div class="month-label" id="monthLabel"></div>
+    <button class="month-btn" onclick="changeMonth(1)">›</button>
+  </div>
+  <div class="ctrl-sep"></div>
+  <!-- POL フィルタ廃止: 常にTOKYO+YOKOHAMA表示 -->
+  <select class="dray-select" id="drayFilter" onchange="render()">
+    <option value="">全ドレー</option>
+    <!-- SIM: 選択肢は マスター (master_dray) から -->
+  </select>
+  <select class="dray-select" id="packerFilter" onchange="render()">
+    <option value="">全Packer</option>
+    <!-- SIM: 選択肢は マスター (master_dray_packer) から -->
+  </select>
+  <select class="dray-select" id="itemFilter" onchange="render()">
+    <option value="">全ITEM</option>
+    <option value="JOCC">C — 段ボール</option>
+    <option value="JOMG">M — 雑誌</option>
+    <option value="JOOP">S — SOP</option>
+    <option value="JONP">N — 新聞</option>
+    <option value="JOCP">B — 台紙</option>
+    <option value="KGB-B">袋B — KGB-B</option>
+    <option value="KGB">袋 — KGB</option>
+    <option value="PAPER CORE">紙管 — PAPER CORE</option>
+    <option value="JMC">MC — JMC</option>
+    <option value="KCB">KC — KCB</option>
+    <option value="JOINP">残紙 — JOINP</option>
+    <option value="SHREDDER">シ — SHREDDER</option>
+    <option value="UC">UC — 古着</option>
+    <option value="JOOP">S — SOP</option>
+    <option value="JONP">N — 新聞</option>
+    <option value="JOCP">B — 台紙</option>
+  </select>
+  <select class="dray-select" id="bkgFilter" onchange="render()" style="min-width:140px;">
+    <option value="">全BKG</option>
+  </select>
+  <div class="ctrl-sep"></div>
+  <button class="btn btn-ghost btn-sm" id="refreshBtn" onclick="refreshCompass()">🔄 COMPASS</button>
+  <button class="btn btn-teal btn-sm" onclick="openMailModal()">📧 確定メール送付</button>
+  <button class="btn btn-ghost btn-sm" style="border-color:var(--accent2);" onclick="openImportModal()">📥 一括登録</button>
+</div>
+
+<!-- ══ Main App ══ -->
+<div id="mainApp" style="display:none;flex-direction:column;height:calc(100vh - 50px);">
+
+  <!-- 탭 바 -->
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="switchTab('calendar')">📅 スケジュール</button>
+    <button class="tab-btn" onclick="switchTab('sccheck')">🔍 スケジュール確認 <span class="tab-badge">B-03-C</span></button>
+  </div>
+
+  <!-- 탭 패널: 캘린더 -->
+  <div id="tab-calendar" class="tab-panel active" style="flex-direction:column;flex:1;overflow:hidden;">
+
+    <!-- 확정 상황 바 -->
+    <div class="confirm-bar" id="confirmBar">
+      <span class="confirm-title">確定状況</span>
+      <span style="font-size:12px;color:var(--text2);">店頭渡し <b id="totalHon" style="color:var(--accent);">—</b>本</span>
+      <div id="truckBars" style="display:flex;gap:14px;flex:1;flex-wrap:wrap;"></div>
+    </div>
+
+    <!-- 2컬럼 레이아웃 -->
+    <div class="app-layout">
+      <div class="calendar-col">
+        <div class="calendar-wrap">
+          <div class="cal-header">
+            <div class="cal-dow">月</div><div class="cal-dow">火</div><div class="cal-dow">水</div>
+            <div class="cal-dow">木</div><div class="cal-dow">金</div>
+            <div class="cal-dow sat">土</div><div class="cal-dow sun">日</div>
+          </div>
+          <div class="cal-grid" id="calGrid"></div>
+        </div>
+      </div>
+      <div class="purchase-col">
+        <div class="purchase-header">
+          <div class="purchase-header-title">📦 購買契約 残量</div>
+          <div class="purchase-summary-row">
+            <span class="ps-badge total">契約 <span id="totalPurchase">—</span>本</span>
+            <span style="color:var(--text3);">|</span>
+            <span class="ps-badge confirmed">確定 <span id="totalConfirmed">—</span>本</span>
+            <span style="color:var(--text3);">|</span>
+            <span class="ps-badge remain">残量 <span id="totalRemain">—</span>本</span>
+          </div>
+        </div>
+        <div class="purchase-body" id="purchaseBody">
+          <div style="text-align:center;color:var(--text3);padding:20px;font-size:12px;">COMPASSログイン後に表示</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 탭 패널: B-03-C スケジュール確認 -->
+  <div id="tab-sccheck" class="tab-panel" style="flex:1;overflow:hidden;">
+    <div class="sc-wrap">
+
+      <!-- 검색 조건 -->
+      <div class="sc-search-panel">
+        <div class="sc-search-title">
+          <span style="background:var(--accent);color:#fff;padding:2px 8px;border-radius:5px;font-size:11px;">B-03-C</span>
+          スケジュール確認 — 検索条件
+        </div>
+        <div class="sc-search-row">
+          <span class="sc-label">作業日 From</span>
+          <input type="date" class="sc-input" id="scFrom">
+          <span class="sc-label">To (最大45日)</span>
+          <input type="date" class="sc-input" id="scTo">
+          <span class="sc-label">渡し条件</span>
+          <select class="sc-select" id="scInco">
+            <option value="">全て</option>
+            <option value="店頭" selected>店頭渡し</option>
+            <option value="港">港渡し</option>
+          </select>
+          <span class="sc-label">表示単位</span>
+          <select class="sc-select" id="scView">
+            <option value="packer">Packer別</option>
+            <option value="dray">ドレー別</option>
+          </select>
+          <button class="btn btn-primary btn-sm" onclick="doScSearch()">🔍 検索</button>
+        </div>
+        <div id="scAlert" style="display:none;" class="sc-alert"></div>
+      </div>
+
+      <!-- 검색 결과 -->
+      <div id="scResultWrap"></div>
+
+    </div>
+  </div>
+
+  <div class="page-footer">✦ Powered by LEENAI Automation System</div>
+</div>
+
+<!-- ══ 仮押さえ設定 Panel ══ -->
+<div class="kari-panel" id="kariPanel">
+  <div class="kari-panel-header">
+    <div class="kari-panel-title">⚙ 仮押さえ 規則設定</div>
+    <button class="modal-close" onclick="toggleKariPanel()">×</button>
+  </div>
+  <div class="kari-panel-body" id="kariPanelBody"></div>
+  <div class="kari-panel-footer">
+    <button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="addKariRule()">＋ 規則追加</button>
+  </div>
+</div>
+
+<!-- ══ Schedule Modal ══ -->
+<!-- ══ 一括登録 Modal ══ -->
+<div class="modal-overlay" id="importModal">
+  <div class="modal" style="max-width:480px;">
+    <div class="modal-header">
+      <div class="modal-title">📥 エクセル表 一括登録</div>
+      <button class="icon-btn" onclick="closeImportModal()">✕</button>
+    </div>
+    <div style="padding:20px;display:flex;flex-direction:column;gap:16px;">
+      <div style="font-size:13px;color:var(--text2);" id="importInfo">解析済みデータを読込中...</div>
+      <div style="font-size:12px;color:var(--text3);">
+        ※ leenai_b05_drayschedule テーブルに一括INSERT<br>
+        ※ 重複は上書きされません (name キーで判別)
+      </div>
+      <div style="background:var(--surface2);border-radius:6px;overflow:hidden;height:8px;">
+        <div id="importProgress" style="height:100%;background:var(--accent);width:0%;transition:width .3s;"></div>
+      </div>
+      <div id="importStatus" style="font-size:12px;color:var(--accent);min-height:18px;"></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
+        <button class="btn btn-ghost" onclick="closeImportModal()">閉じる</button>
+        <button class="btn btn-ghost" id="importDelBtn" style="border-color:#f87171;color:#f87171;" onclick="runBulkDelete()">🗑 全件削除</button>
+        <button class="btn btn-primary" id="importRunBtn" onclick="runBulkImport()">🚀 一括登録 実行</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="schedModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title" id="schedModalTitle">日程登録 / 確認</div>
+        <div class="modal-date" id="schedModalDate"></div>
+      </div>
+      <button class="modal-close" onclick="closeSchedModal()">×</button>
+    </div>
+    <div class="modal-body" id="schedModalBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeSchedModal()">キャンセル</button>
+      <button class="btn btn-primary" onclick="saveSchedule()">💾 保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ Exception Modal ══ -->
+<div class="modal-overlay" id="excModal">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title" id="excModalTitle">仮押さえ 例外設定</div>
+        <div class="modal-date" id="excModalDate"></div>
+      </div>
+      <button class="modal-close" onclick="closeExcModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="exc-options" id="excOptions">
+        <div class="exc-option selected" onclick="selectExc(this,'normal')">
+          <div class="exc-radio"></div>
+          <div class="exc-label">● 通常通り</div>
+        </div>
+        <div class="exc-option" onclick="selectExc(this,'skip')">
+          <div class="exc-radio"></div>
+          <div class="exc-label">この日はスキップ</div>
+        </div>
+        <div class="exc-option" onclick="selectExc(this,'change_hon')">
+          <div class="exc-radio"></div>
+          <div style="flex:1;">
+            <div class="exc-label">台数変更</div>
+            <div class="exc-sub-input" id="excHonInput">
+              <input type="number" class="form-input" id="excHon" min="1" max="10" value="2" style="width:80px;">
+              <span style="font-size:12px;color:var(--text2);margin-left:6px;">台</span>
+            </div>
+          </div>
+        </div>
+        <div class="exc-option" onclick="selectExc(this,'change_time')">
+          <div class="exc-radio"></div>
+          <div style="flex:1;">
+            <div class="exc-label">時間変更</div>
+            <div class="exc-sub-input" id="excTimeInput">
+              <input type="time" class="form-input" id="excTime" value="03:00" style="width:120px;">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeExcModal()">キャンセル</button>
+      <button class="btn btn-primary" onclick="saveException()">確定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ln-footer は LEENAI が挿入 -->
+</div><!-- /app -->
+
+<script>
+// ══════════════════════════════════════════
+// CONFIG
+// ══════════════════════════════════════════
+const CFG = {
+  DV_URL:       'https://orgde512c6f.crm7.dynamics.com',
+  ENTITY_RULE:  'leenai_b05_drayrules',
+  ENTITY_SCHED: 'leenai_b05_drayschedules',
+  ENTITY_EXC:   'leenai_b05_ruleexceptions',
+};
+
+// ══════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════
+const S = {
+  currentYear: new Date().getFullYear(),
+  currentMonth: new Date().getMonth() + 1,
+  pol: 'TOKYO',
+  drayFilter:   '',   // 드레이 필터
+  packerFilter: '',
+  itemFilter:   '',
+  bkgFilter:    '',   // Packer 필터
+  // B-05 데이터 (Dataverse 연결 전 mock)
+  kariRules: [],        // 仮押さえ 규칙
+  kariExceptions: [],   // 날짜별 예외
+  schedules: [],        // 실제 스케줄
+  // COMPASS 집계 (월간)
+  compassTotal: 0,
+  compassByTruck: {},      // drayShort → 확정 본수
+  compassSchedules: [],    // COMPASS 확정 스케줄 전건 (날짜별 대조용)
+  compassByDate: {},       // 'YYYY-MM-DD' → [schedule...]
+  // 구매계약 잔량 (STEP1)
+  purchaseDetails: [],    // 취득한 purchase_detail 전건 (나중에 활용)
+  purchaseByPacker: {},   // packerName → {total, details[]}
+  purchaseTotalHon: 0,    // 구매계약 전체 본수
+  remainTotalHon: 0,      // 잔량 = 구매계약 - 확정
+  // modal 상태
+  modalDate: null,
+  editingSchedId: null,
+  excRuleId: null,
+  excDate: null,
+  excType: 'normal',
+};
+
+// ══════════════════════════════════════════
+// 초기 仮押さえ 규칙 (mock)
+// ══════════════════════════════════════════
+const INITIAL_KARI_RULES = [];   /* SIM: 仮押さえ 規則は Dataverse (leenai_b05_drayrules) を 読む — 写しには 置かない */
+
+// ══════════════════════════════════════════
+// DEFAULT STAFF
+// ══════════════════════════════════════════
+const DEFAULT_STAFF = [];   /* SIM: 社員は マスター (master_staff) から (原本でも 未使用) */
+
+// ══ 圧縮場マスター — SharePoint MASTER/master_dray_packer.json (ヘッダーの ⚙ マスター設定で編集) ══
+// 区分: 圧縮場 = プルダウン表示 / 別名 = 名称・コードの部分一致 / COMPASS = packerCode 完全一致 / 工場 = 工場略称
+let PACKER_LIST = [];
+let PACKER_SHORT = [];
+let COMPASS_PACKER_MAP = {};
+let PLANT_SHORT = [];
+
+async function loadPackerMaster(){
+  const list = [], short = [], compass = {}, plant = [];
+  try{
+    const items = await LEENAI.master.get('dray_packer');
+    items.forEach(r => {
+      const kind = String(r.kind||'').trim(), name = String(r.name||'').trim(), sh = String(r.short||'').trim();
+      if(!name) return;
+      if(kind === '圧縮場'){ list.push(name); if(sh) short.push([name, sh]); }
+      else if(kind === '別名'   && sh) short.push([name, sh]);
+      else if(kind === 'COMPASS' && sh) compass[name.toUpperCase()] = sh;
+      else if(kind === '工場'   && sh) plant.push([name, sh]);
+    });
+  }catch(e){
+    toast('圧縮場マスターを読み込めませんでした: ' + e.message, 'err');
+    return;
+  }
+  PACKER_LIST = list; PACKER_SHORT = short; COMPASS_PACKER_MAP = compass; PLANT_SHORT = plant;
+}
+const TRUCK_LIST = ['未定'];   /* SIM: ドレー 会社は マスター (master_dray) から 足す */
+const CT_TYPES = ['20ft','40ft','40HQ'];
+const TRUCK_COLORS = {};   /* SIM: 色も マスター (master_dray) から */
+
+// ══════════════════════════════════════════
+// DATAVERSE ヘルパー (token は LEENAI_COMMON)
+// ══════════════════════════════════════════
+
+async function dvGet(path){
+  const token = await LEENAI.auth.token('dataverse');
+  const r = await fetch(`${CFG.DV_URL}/api/data/v9.2/${path}`,{
+    headers:{'Authorization':'Bearer '+token,'OData-MaxVersion':'4.0','Accept':'application/json'}
+  });
+  if(!r.ok) throw new Error(r.status + ': ' + await r.text());
+  return r.json();
+}
+
+// ══════════════════════════════════════════
+// APP INIT (LEENAI_COMMON)
+// ══════════════════════════════════════════
+async function startTool(){
+  loadMockData();
+  await onLoggedIn();
+}
+
+LEENAI.init({
+  sys:     'B-05',
+  name:    'DRAYスケジュール管理',
+  version: '6.3',
+  date:    '2026-12-01',
+  desc:    'ドレースケジュールの月間管理・COMPASS連携',
+  onReady: startTool,
+});
+
+// ══════════════════════════════════════════
+// Dataverse CRUD (leenai_b05_*)
+// ══════════════════════════════════════════
+async function dvPost(entity, body){
+  const token = await LEENAI.auth.token('dataverse');
+  const r = await fetch(`${CFG.DV_URL}/api/data/v9.2/${entity}`,{
+    method:'POST',
+    headers:{'Authorization':'Bearer '+token,'OData-MaxVersion':'4.0',
+             'Accept':'application/json','Content-Type':'application/json'},
+    body: JSON.stringify(body)
+  });
+  if(!r.ok && r.status !== 204) throw new Error(r.status+': '+await r.text());
+  return r;
+}
+async function dvPatch(entity, id, body){
+  const token = await LEENAI.auth.token('dataverse');
+  const r = await fetch(`${CFG.DV_URL}/api/data/v9.2/${entity}(${id})`,{
+    method:'PATCH',
+    headers:{'Authorization':'Bearer '+token,'OData-MaxVersion':'4.0',
+             'Accept':'application/json','Content-Type':'application/json'},
+    body: JSON.stringify(body)
+  });
+  if(!r.ok && r.status !== 204) throw new Error(r.status+': '+await r.text());
+  return r;
+}
+async function dvDelete(entity, id){
+  const token = await LEENAI.auth.token('dataverse');
+  const r = await fetch(`${CFG.DV_URL}/api/data/v9.2/${entity}(${id})`,{
+    method:'DELETE',
+    headers:{'Authorization':'Bearer '+token,'OData-MaxVersion':'4.0'}
+  });
+  if(!r.ok && r.status !== 204) throw new Error(r.status+': '+await r.text());
+}
+
+// Dataverse에서 데이터 로드
+async function loadFromDataverse(){
+  showLoading('データ読込中...');
+  try {
+    // 仮押さえ規則
+    const rr = await dvGet(`leenai_b05_drayrules?$select=leenai_b05_drayruleid,leenai_truck,leenai_rule,leenai_timezone,leenai_hon,leenai_timerange,leenai_pol,leenai_active&$top=200`);
+    S.kariRules = (rr.value||[]).map(r=>({
+      id:        r.leenai_b05_drayruleid,
+      truck:     r.leenai_truck     || '',
+      rule:      r.leenai_rule      || 'weekday',
+      timezone:  r.leenai_timezone  || null,
+      hon:       r.leenai_hon       || 1,
+      timerange: r.leenai_timerange || '',
+      pol:       r.leenai_pol       || 'TOKYO',
+      active:    r.leenai_active    !== false,
+      label:     r.leenai_truck     || '',
+      _dvId:     r.leenai_b05_drayruleid,
+    }));
+
+    // 例外
+    const re = await dvGet(`leenai_b05_ruleexceptions?$select=leenai_b05_ruleexceptionid,leenai_ruleid,leenai_exceptdate,leenai_type,leenai_hon&$top=500`);
+    S.kariExceptions = (re.value||[]).map(r=>({
+      id:      r.leenai_b05_ruleexceptionid,
+      ruleId:  r.leenai_ruleid   || '',
+      date:    (r.leenai_exceptdate||'').slice(0,10),
+      type:    r.leenai_type     || 'normal',
+      hon:     r.leenai_hon      || null,
+      _dvId:   r.leenai_b05_ruleexceptionid,
+    }));
+
+    // スケジュール (당월)
+    const yStr = String(S.currentYear);
+    const mStr = String(S.currentMonth).padStart(2,'0');
+    const lastDay = new Date(S.currentYear, S.currentMonth, 0).getDate();
+    const fromD = `${yStr}-${mStr}-01T00:00:00Z`;
+    const toD   = `${yStr}-${mStr}-${lastDay}T23:59:59Z`;
+    const rs = await dvGet(`leenai_b05_drayschedules?$filter=leenai_scheddate ge ${fromD} and leenai_scheddate le ${toD}&$select=leenai_name,leenai_truck,leenai_packer,leenai_scheduletime,leenai_cttype,leenai_hon,leenai_status,leenai_pol,leenai_bkgno,leenai_comment,cr0e2_color,cr0e2_textcolor,leenai_createdby,leenai_scheddate&$top=500`);
+    S.schedules = (rs.value||[]).map(r=>{
+      // PK 필드명 자동감지: leenai_b05_*id 패턴
+      const pkKey = Object.keys(r).find(k => k.startsWith('leenai_b05_') && k.endsWith('id')) || null;
+      const dvId  = pkKey ? r[pkKey] : null;
+      return {
+      id:      dvId || r.leenai_name,
+      _dvId:   dvId,
+      date:    (r.leenai_scheddate||'').slice(0,10),
+      truck:   r.leenai_truck      || '',
+      packer:  r.leenai_packer     || '',
+      time:    r.leenai_scheduletime|| '',
+      cttype:  r.leenai_cttype     || '',
+      hon:     r.leenai_hon        || 1,
+      status:  r.leenai_status     || 'pending',
+      pol:     r.leenai_pol        || 'TOKYO',
+      bkgno:   r.leenai_bkgno     || '',
+      cycut:   r.leenai_cycut      || '',
+      comment:  r.leenai_comment    || '',
+      color:    r.cr0e2_color        || '',
+      textColor: r.cr0e2_textcolor    || '',
+      hasBanyu: r.cr0e2_leenai_banyu || false,
+      hasPo:    r.cr0e2_leenai_po    || false,
+      createdby: r.leenai_createdby|| '',
+    };});
+
+    toast(`データ読込完了: 規則${S.kariRules.length}件 / 例外${S.kariExceptions.length}件 / スケジュール${S.schedules.length}件`, 'ok');
+  } catch(e){
+    toast('データ読込エラー: '+e.message.slice(0,50), 'err');
+    console.error(e);
+    // フォールバック: localStorage
+    loadLocalFallback();
+  } finally { hideLoading(); }
+}
+
+// localStorage フォールバック (ログイン前 / エラー時)
+function loadLocalFallback(){
+  const savedRules = localStorage.getItem('b05_kari_rules');
+  S.kariRules = savedRules ? JSON.parse(savedRules) : [...INITIAL_KARI_RULES];
+  const savedExc = localStorage.getItem('b05_kari_exc');
+  S.kariExceptions = savedExc ? JSON.parse(savedExc) : [];
+  const savedSched = localStorage.getItem('b05_schedules');
+  S.schedules = savedSched ? JSON.parse(savedSched) : [];
+}
+
+// 旧 関数名 互換
+function loadMockData(){ loadLocalFallback(); }
+
+function saveLocalData(){
+  localStorage.setItem('b05_kari_rules', JSON.stringify(S.kariRules));
+  localStorage.setItem('b05_kari_exc', JSON.stringify(S.kariExceptions));
+  localStorage.setItem('b05_schedules', JSON.stringify(S.schedules));
+}
+
+// Dataverse スケジュール保存
+async function saveScheduleToDv(sched){
+  const body = {
+    leenai_name:         `${sched.date}_${sched.truck}_${sched.time||'フリー'}_${sched.id||Date.now()}`,
+    leenai_truck:        sched.truck,
+    leenai_packer:       sched.packer   || '',
+    leenai_scheduletime: sched.time     || '',
+    leenai_cttype:       sched.cttype   || '',
+    leenai_hon:          sched.hon      || 1,
+    leenai_status:       sched.status   || 'pending',
+    leenai_pol:          sched.pol      || '',
+    leenai_bkgno:        sched.bkgno    || '',
+    leenai_comment:      sched.comment  || '',
+    leenai_createdby:    (LEENAI.user&&LEENAI.user.email||''),
+    leenai_scheddate:    sched.date + 'T00:00:00Z',
+  };
+  // cr0e2_color / cr0e2_textcolor: DV컬럼 추가 완료 → 활성화
+  if(sched.color)     body.cr0e2_color     = sched.color;
+  if(sched.textColor) body.cr0e2_textcolor = sched.textColor;
+  // cr0e2_leenai_banyu / cr0e2_leenai_po は追加済み → 活性化
+  if(sched.hasBanyu !== undefined) body.cr0e2_leenai_banyu = sched.hasBanyu || false;
+  if(sched.hasPo    !== undefined) body.cr0e2_leenai_po    = sched.hasPo    || false;
+  if(sched._dvId){
+    await dvPatch('leenai_b05_drayschedules', sched._dvId, body);
+    return sched._dvId;
+  } else {
+    const r = await dvPost('leenai_b05_drayschedules', body);
+    const loc = r.headers?.get('OData-EntityId') || '';
+    const m = loc.match(/\(([^)]+)\)$/);
+    return m ? m[1] : null;
+  }
+}
+
+// Dataverse 例外保存
+async function saveExceptionToDv(exc){
+  const body = {
+    leenai_name:       `${exc.ruleId}_${exc.date}`,
+    leenai_ruleid:     exc.ruleId,
+    leenai_exceptdate: exc.date + 'T00:00:00Z',
+    leenai_type:       exc.type,
+    leenai_hon:        exc.hon || null,
+  };
+  if(exc._dvId){
+    await dvPatch('leenai_b05_ruleexceptions', exc._dvId, body);
+  } else {
+    const r = await dvPost('leenai_b05_ruleexceptions', body);
+    const loc = r.headers?.get('OData-EntityId') || '';
+    const m = loc.match(/\(([^)]+)\)$/);
+    if(m) exc._dvId = m[1];
+  }
+}
+
+
+async function onLoggedIn(){
+  await loadPackerMaster();
+  // Dataverse からデータ読込
+  await loadFromDataverse();
+  showApp();
+  await refreshCompass();
+}
+
+function showApp(){
+  const app = document.getElementById('mainApp');
+  app.style.display = 'flex';
+  document.getElementById('ctrlBar').style.display = 'flex';
+  // 오늘 날짜로 B-03-C 기간 초기화
+  const today = new Date();
+  const ymd = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const from = new Date(today); from.setDate(1);
+  document.getElementById('scFrom').value = ymd(from);
+  document.getElementById('scTo').value   = ymd(today);
+  render();
+}
+
+// ══════════════════════════════════════════
+// 탭 전환
+// ══════════════════════════════════════════
+function switchTab(tab){
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('tab-'+tab).classList.add('active');
+}
+
+// ══════════════════════════════════════════
+// B-03-C スケジュール確認
+// ══════════════════════════════════════════
+async function doScSearch(){
+  const from  = document.getElementById('scFrom').value;
+  const to    = document.getElementById('scTo').value;
+  const inco  = document.getElementById('scInco').value;
+  const view  = document.getElementById('scView').value;
+  const alert = document.getElementById('scAlert');
+
+  if(!from || !to){ showScAlert('期間を入力してください'); return; }
+  const diffDays = (new Date(to) - new Date(from)) / 86400000;
+  if(diffDays < 0){ showScAlert('終了日は開始日より後にしてください'); return; }
+  if(diffDays > 45){ showScAlert('期間は最大45日です'); return; }
+  if(LEENAI.auth.status.dataverse !== 'ok'){ showScAlert('COMPASSログインが必要です'); return; }
+
+  alert.style.display = 'none';
+  document.getElementById('scResultWrap').innerHTML = '<div style="text-align:center;padding:20px;color:var(--text3);">取得中...</div>';
+
+  try {
+    showLoading('スケジュール取得中...');
+    const fromDt = from + 'T00:00:00Z';
+    const toDt   = to   + 'T23:59:59Z';
+    let filter = `crcf9_work_date ge ${fromDt} and crcf9_work_date le ${toDt}`;
+    if(inco) filter += ` and crcf9_incoterms eq '${inco}'`;
+
+    const fields = [
+      'crcf9_container_informationid','crcf9_work_date','crcf9_work_time',
+      'crcf9_incoterms','crcf9_type',
+      '_crcf9_dray_id_value','_crcf9_parker_plant_id_value',
+      '_crcf9_item_id_value','_crcf9_booking_id_value'
+    ].join(',');
+
+    const res = await dvGet(`crcf9_container_informations?$filter=${filter}&$select=${fields}&$top=2000`);
+    let rows = res.value || [];
+
+    // Plant/Packer 취득
+    showLoading(`Plant情報取得中... (${rows.length}件)`);
+    const pGuids = [...new Set(rows.map(r=>r['_crcf9_parker_plant_id_value']).filter(Boolean))];
+    const pMap = {};
+    await Promise.all(pGuids.map(async g=>{
+      try{ const r=await dvGet(`crcf9_packer_plants(${g})?$select=crcf9_plant,crcf9_packer_id`);
+           pMap[g.toUpperCase()]={plant:r.crcf9_plant||'',packerCode:r.crcf9_packer_id||''}; }catch(_){}
+    }));
+
+    // ITEM 취득
+    const iGuids = [...new Set(rows.map(r=>r['_crcf9_item_id_value']).filter(Boolean))];
+    const iMap = {};
+    await Promise.all(iGuids.map(async g=>{
+      try{ const r=await dvGet(`cr49f_items(${g})?$select=cr49f_item,crcf9_item_japan`);
+           iMap[g.toUpperCase()]={code:r.cr49f_item||'',ja:r.crcf9_item_japan||''}; }catch(_){}
+    }));
+
+    // 데이터 보강
+    rows = rows.map(r=>{
+      const dg=(r['_crcf9_dray_id_value']||'').toUpperCase();
+      const pg=(r['_crcf9_parker_plant_id_value']||'').toUpperCase();
+      const ig=(r['_crcf9_item_id_value']||'').toUpperCase();
+      const dray=DRAY_MASTER_BY_GUID[dg];
+      const pi=pMap[pg]||{};
+      const ii=iMap[ig]||{};
+      return {
+        date:(r.crcf9_work_date||'').slice(0,10),
+        time:r.crcf9_work_time||'',
+        inco:r.crcf9_incoterms||'',
+        cttype:r.crcf9_type||'',
+        drayShort:dray?getDrayShort(dray.short):'',
+        drayName:dray?dray.name:'(不明)',
+        plant:pi.plant||'',
+        packerCode:pi.packerCode||'',
+        itemShort:getItemShort(ii.code,ii.ja),
+        itemCode:ii.code||'',
+      };
+    });
+
+    renderScResult(rows, view);
+  } catch(e){
+    showScAlert('エラー: '+e.message.slice(0,60));
+  } finally { hideLoading(); }
+}
+
+function showScAlert(msg){
+  const el = document.getElementById('scAlert');
+  el.textContent = '⚠️ ' + msg;
+  el.style.display = 'block';
+}
+
+function renderScResult(rows, view){
+  const wrap = document.getElementById('scResultWrap');
+  if(!rows.length){ wrap.innerHTML='<div style="text-align:center;padding:20px;color:var(--text3);">該当データがありません</div>'; return; }
+
+  // グループ化
+  const groups = {};
+  rows.forEach(r=>{
+    const key = view==='dray'
+      ? (r.drayShort || r.drayName || '(不明)')
+      : (getPackerShort(r.packerCode) ? `${getPackerShort(r.packerCode)} — ${r.plant||'(不明)'}` : r.plant||'(不明)');
+    if(!groups[key]) groups[key]=[];
+    groups[key].push(r);
+  });
+
+  // 표시
+  let html = `<div style="font-size:11px;color:var(--text3);margin-bottom:8px;">検索結果: ${rows.length}件 / ${Object.keys(groups).length}${view==='dray'?'ドレー':'Packer'}`;
+  html += `&nbsp;<button class="btn btn-ghost btn-sm" onclick="exportScCsv()">📥 CSV</button></div>`;
+
+  Object.entries(groups).sort((a,b)=>b[1].length-a[1].length).forEach(([grpName, grpRows], idx)=>{
+    const sorted = [...grpRows].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.time<b.time?-1:1));
+    const id = 'scg_'+idx;
+
+    // 헤더
+    const colHeaders = view==='dray'
+      ? '<th>作業日</th><th>時刻</th><th>Packer / Plant</th><th>ITEM</th><th>CT種別</th><th>渡し</th>'
+      : '<th>作業日</th><th>時刻</th><th>ドレー</th><th>ITEM</th><th>CT種別</th><th>渡し</th>';
+
+    // 행
+    let prevDate = '';
+    const trs = sorted.map(r=>{
+      const rowStyle = r.date!==prevDate && prevDate ? ' style="border-top:2px solid var(--border);"' : '';
+      prevDate = r.date;
+      const col2 = view==='dray'
+        ? `${escH(getPackerShort(r.packerCode)||r.packerCode)} ${escH(r.plant)}`
+        : escH(r.drayShort||r.drayName);
+      return `<tr${rowStyle}>
+        <td>${r.date}</td>
+        <td>${r.time||'—'}</td>
+        <td>${col2}</td>
+        <td>${escH(r.itemShort||r.itemCode||'—')}</td>
+        <td>${escH(r.cttype)}</td>
+        <td>${escH(r.inco)}</td>
+      </tr>`;
+    }).join('');
+
+    html += `<div class="sc-company-card">
+      <div class="sc-company-header" onclick="toggleScGroup('${id}')">
+        <div class="sc-company-name">${escH(grpName)}</div>
+        <div class="sc-company-count">${grpRows.length}本</div>
+        <div class="sc-chevron open" id="${id}_chev">›</div>
+      </div>
+      <div class="sc-company-body open" id="${id}">
+        <table class="sc-table">
+          <thead><tr>${colHeaders}</tr></thead>
+          <tbody>${trs}</tbody>
+          <tfoot><tr class="sc-total-row">
+            <td colspan="5">合計</td><td>${grpRows.length}本</td>
+          </tr></tfoot>
+        </table>
+      </div>
+    </div>`;
+  });
+
+  // CSV 데이터 보관
+  window._scRows = rows;
+  window._scView = view;
+  wrap.innerHTML = html;
+}
+
+function toggleScGroup(id){
+  const body=document.getElementById(id);
+  const chev=document.getElementById(id+'_chev');
+  body.classList.toggle('open');
+  chev.classList.toggle('open');
+}
+
+function exportScCsv(){
+  if(!window._scRows?.length) return;
+  const view = window._scView;
+  const headers = view==='dray'
+    ? ['作業日','時刻','Packer','Plant','ITEM','CT種別','渡し条件','ドレー']
+    : ['作業日','時刻','Packer','Plant','ITEM','CT種別','渡し条件','ドレー'];
+  const lines = [headers.join(',')];
+  window._scRows.forEach(r=>{
+    lines.push([
+      r.date, r.time||'',
+      getPackerShort(r.packerCode)||r.packerCode, r.plant,
+      r.itemShort||r.itemCode, r.cttype, r.inco,
+      r.drayShort||r.drayName
+    ].map(v=>`"${(v||'').replace(/"/g,'""')}"`).join(','));
+  });
+  const bom = '\uFEFF';
+  const blob = new Blob([bom+lines.join('\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download=`DRAY_SCHEDULE_${document.getElementById('scFrom').value}_${document.getElementById('scTo').value}.csv`;
+  a.click();
+}
+
+// ══════════════════════════════════════════
+// DRAY MASTER (PO_TOOL에서 복사 — 46건)
+// ══════════════════════════════════════════
+const DRAY_MASTER_BY_GUID = {};   /* SIM: マスター (master_dray: guid・id・short・name) から 埋める (PO_TOOL と 同じ) */
+const DRAY_MASTER_BY_ID = {};
+Object.values(DRAY_MASTER_BY_GUID).forEach(d => { DRAY_MASTER_BY_ID[String(d.id)] = d; });
+
+// ITEM 일본어명 (PO_TOOL ITEM_JA_MAP에서 복사)
+const ITEM_JA_MAP = {
+  'JOCC':'OCC','JONP':'新聞','JOMP':'雑誌','JOCP':'段ボール','JOMX':'ミックス',
+  'JOWP':'白上質','JOCP2':'カップ','JOOP':'ONP','JOSP':'上白','JOPP':'PPG',
+  'JOPS':'PP','JOPE':'PE','JOPX':'PX','JOAL':'AL','JOST':'スチール',
+  'JOSS':'ステンレス','JOCU':'銅',
+};
+
+// ══════════════════════════════════════════
+// 표시 패턴 마스터 (엑셀표 형식 기반)
+// ══════════════════════════════════════════
+
+// POL 마스터 (compass_mapping.xlsx 실측 — crcf9_region_japan)
+const REGION_JAPAN_MAP = {};   /* SIM: 原本でも 未使用 — 写さない */
+
+// ITEM 코드 → 약칭 (엑셀표 기반)
+const ITEM_CODE_SHORT = {
+  // ITEM 코드 (cr49f_item 필드) → 엑셀 약칭
+  'JOCC':'C',  'JOMG':'M',  'JOOP':'S',  'JONP':'N',
+  'JOCP':'B',  'JOMP':'雑', 'JOWP':'W',  'JOSP':'上白',
+  'JOPP':'P',  'JOPS':'PP', 'JOPE':'PE', 'JOPX':'PX',
+  'JOAL':'AL', 'JOST':'ST', 'JOSS':'SUS','JOCU':'Cu',
+  'JOCP2':'K', 'JOMX':'M',
+  // crcf9_item_japan (일본어명) → 엑셀 약칭
+  '段ボール':'C', '雑誌':'M',  'ONP':'N',   'SOP':'S',
+  'BBC':'B',      'OCC':'C',   'OMG':'M',
+  'SHREDDER':'シ','OINP':'残紙',
+  'KGB-B':'袋B','KGB':'袋','PAPER CORE':'紙管','JMC':'MC','KCB':'KC','JOINP':'残紙',
+  'e段':'E',      'KGB-B':'KG','KGB':'KG',  'PPG':'P',
+  'UC':'UC',
+  '牛乳パック':'牛乳', '紙管':'紙管', '間紙':'間紙',
+  // 풀네임 → 약칭
+  'Old Corrugated Containers':'C',
+  'Magazines':'M',
+};
+
+// CT種別 → 약칭 (엑셀표 형식: C=40ft, M=MIX/20ft계, S=SOP 등)
+const CT_SHORT = {
+  '45GP':'C', '40GP':'C', '45HQ':'C', '40HQ':'C',
+  '40ft':'C', '45ft':'C', '40HQ':'C',
+  '20GP':'M', '20ft':'M',
+  '45R':'R',  '40R':'R',
+};
+
+// 드레이 약칭 (short 그대로 사용, CY → 直送)
+function getDrayShort(drayShort){
+  if(!drayShort) return '直送';
+  // 2글자 이하면 그대로
+  if(drayShort.length <= 2) return drayShort;
+  // 영문+숫자만으로 구성된 경우: 공백 앞까지 (例: ABC transport → ABC)
+  if(/^[A-Za-z0-9&]+/.test(drayShort)){
+    const m = drayShort.match(/^[A-Za-z0-9&]+/);
+    if(m && m[0].length <= 4) return m[0];
+  }
+  // 일본어 포함: 앞 2글자
+  return drayShort.slice(0, 2);
+}
+
+// Plant 전체 표기 → 약칭
+function getPlantShort(plantName){
+  if(!plantName) return '';
+  for(const [full, short] of PLANT_SHORT){
+    const key = (full.match(/[(（]([^)）]+)[)）]/) || [null, full])[1];   /* SIM: 括弧の 中 (原本は 特定の 名前を 外していた) */
+    if(plantName === full || plantName.includes(key)) return short;
+  }
+  // 그 외: 괄호 안 내용 추출
+  const m = plantName.match(/[（(]([^)）]+)[)）]/);
+  if(m) return m[1].replace('営業所','');
+  // Plant 정보 없으면 本社 디폴트
+  return '本社';
+}
+
+// Packer명 → 약칭
+function getPackerShort(packerName){
+  if(!packerName) return '';
+  for(const [full, short] of PACKER_SHORT){
+    if(packerName.includes(full)) return short;
+  }
+  // 불명 → 앞 2글자
+  return packerName.replace('株式会社','').replace('有限会社','').slice(0,2);
+}
+
+// ITEM코드/이름 → 엑셀 약칭
+function getItemShort(itemCode, itemJa){
+  if(!itemCode && !itemJa) return '';
+  // 1. ITEM 코드로 직접 매핑
+  if(itemCode && ITEM_CODE_SHORT[itemCode]) return ITEM_CODE_SHORT[itemCode];
+  // 2. 일본어명으로 매핑
+  if(itemJa && ITEM_CODE_SHORT[itemJa]) return ITEM_CODE_SHORT[itemJa];
+  // 3. WASTE PAPER 접두사 제거 후 재시도
+  if(itemJa){
+    const cleaned = itemJa.replace(/^WASTE PAPER\s*/i,'').replace(/^WASTE\s*/i,'').trim();
+    if(ITEM_CODE_SHORT[cleaned]) return ITEM_CODE_SHORT[cleaned];
+  }
+  // 4. 불명 → ITEM코드 그대로
+  return itemCode || itemJa || '';
+}
+
+// CT種別 → 약칭
+function getCtShort(cttype){
+  if(!cttype) return '';
+  return CT_SHORT[cttype] || cttype.replace('GP','').replace('HQ','');
+}
+
+// ══ 엑셀표 형식으로 1행 텍스트 생성 ══
+// 형식: Packer約(Plant約)-ドレー約 ITEM+本数 時間
+function formatScheduleLine(packerName, plantName, drayShort, itemCode, itemJa, cttype, hon, time, isCyDirect){
+  const pk = getPackerShort(packerName);
+  const pl = getPlantShort(plantName);
+  const dr = isCyDirect ? '直送' : getDrayShort(drayShort);
+  const it = getItemShort(itemCode, itemJa);  // OCC→C, 雑誌→M 등
+  const h  = hon || 1;
+  const tm = time ? time.slice(0,5) : 'フリー';
+
+  const pkPl = pl ? `${pk}(${pl})` : pk;
+  // CT 약칭なし — ITEM약칭 + 本数 のみ
+  const ctPart = it ? `${it}${h}` : `${h}`;
+
+  return `${pkPl}-${dr} ${ctPart} ${tm}`.trim();
+}
+
+// ══════════════════════════════════════════
+// COMPASS 집계 (STEP1 + STEP2 동시)
+// ══════════════════════════════════════════
+async function refreshCompass(saveToCache = false){
+  if(LEENAI.auth.status.dataverse !== 'ok'){
+    toast('COMPASSログインが必要です', 'err');
+    return;
+  }
+  // 🔒 기존 B-05 스케줄 보존 (refreshCompass는 COMPASS데이터만 갱신)
+  const savedSchedules = [...(S.schedules||[])];
+  showLoading('COMPASS取得中...');
+  try {
+    const y = S.currentYear, m = S.currentMonth;
+    const yStr = String(y);
+    const mStr = String(m).padStart(2,'0');
+    const lastDay = new Date(y, m, 0).getDate();
+    const fromISO = `${yStr}-${mStr}-01T00:00:00Z`;
+    const toISO   = `${yStr}-${mStr}-${lastDay}T23:59:59Z`;
+    // 作業期限の月フィルタ (DateOnly形式)
+    const fromDate = `${yStr}-${mStr}-01`;
+    const toDate   = `${yStr}-${mStr}-${lastDay}`;
+
+    // ── STEP 1: 구매계약 잔량 ──
+    // 店頭渡し → 全Packer対象
+    // 港渡し   → 港渡し 対象の 購買元 のみ (クライアントサイドフィルター)
+    //   ※ _cr49f_packer_id_value は purchase_detail に存在しないため
+    //     purchase_contract 経由で取得後にフィルター
+    showLoading('購買契約 取得中...');
+    // 港渡し 対象の 購買元 (Packer) GUID — SIM: マスター (master_dray_packer) から (sim-layer.js が window.SIM_MINATO_GUIDS に 入れる)
+    const MINATO_PACKER_GUIDS = new Set(window.SIM_MINATO_GUIDS || []);
+    const polFilter = `(cr49f_loading_port eq '東京' or cr49f_loading_port eq '横浜')`;
+    // API: 店頭+港 両方取得 → クライアントで港渡しを 対象の 購買元 に絞る
+    const pdFilter = [
+      `(cr49f_incoterms eq '店頭' or cr49f_incoterms eq '港')`,
+      polFilter,
+      `cr49f_closing eq false`,
+    ].join(' and ');
+    const pdFields = [
+      'cr49f_purchase_detailid',
+      'cr49f_count',             // 本数
+      'cr49f_price',             // 単価(¥/kg)
+      '_cr49f_item_id_value',    // 品目 GUID (item_idname は REST API 非対応)
+      'cr49f_loading_port',      // POL
+      'cr49f_incoterms',    // 渡し条件
+      'cr49f_remark',       // 備考
+      'cr49f_closing',      // 締め
+      '_cr49f_purchase_contract_id_value', // 구매계약 GUID
+    ].join(',');
+
+    const pdData = await dvGet(
+      `cr49f_purchase_details?$filter=${pdFilter}&$select=${pdFields}&$top=2000`
+    );
+    const allDetails = pdData.value || [];
+
+    // 구매계약 GUID 일괄 취득
+    const pcGuids = [...new Set(allDetails.map(d => d['_cr49f_purchase_contract_id_value']).filter(Boolean))];
+    const pcMap = {};  // guid → {contract_no, latest_vanning, packer_guid}
+    const pkMap = {};  // packer_guid → packer_name
+    showLoading(`購買契約 詳細取得中... (${pcGuids.length}件)`);
+    await Promise.all(pcGuids.map(async g => {
+      try {
+        const r = await dvGet(
+          `cr49f_purchase_contracts(${g})?$select=cr49f_purchase_contract_no,cr49f_latest_vanning,_cr49f_packer_id_value`
+        );
+        pcMap[g] = {
+          contract_no:    r.cr49f_purchase_contract_no || '',
+          latest_vanning: r.cr49f_latest_vanning || '',
+          packer_guid:    r['_cr49f_packer_id_value'] || '',
+        };
+      } catch(_){}
+    }));
+
+    // Packer GUID 일괄 취득
+    const pkGuids = [...new Set(Object.values(pcMap).map(p => p.packer_guid).filter(Boolean))];
+    await Promise.all(pkGuids.map(async g => {
+      try {
+        const r = await dvGet(`cr49f_packers(${g})?$select=cr49f_packer,cr49f_packer_name`);
+        pkMap[g] = r.cr49f_packer_name || r.cr49f_packer || g.slice(0,8);
+      } catch(_){}
+    }));
+
+    // 해당월 latest_vanning 필터 + 데이터 보강
+    S.purchaseDetails = allDetails
+      .map(d => {
+        const pcGuid = d['_cr49f_purchase_contract_id_value'] || '';
+        const pc = pcMap[pcGuid] || {};
+        const pkName = pkMap[pc.packer_guid] || '(不明)';
+        const van = pc.latest_vanning || '';
+        return {
+          ...d,
+          _contract_no:    pc.contract_no,
+          _latest_vanning: van,
+          _packer_name:    pkName,
+          _packer_guid:    pc.packer_guid || '',
+          _item_ja:        ITEM_JA_MAP[d['_cr49f_item_id_value_formatted']] || d['_cr49f_item_id_value_formatted'] || '',
+        };
+      })
+      .filter(d => {
+        // 港渡し は 港渡し 対象の 購買元 のみ表示
+        if(d.cr49f_incoterms === '港' && !MINATO_PACKER_GUIDS.has(d._packer_guid)) return false;
+        // TOKYO+YOKOHAMA만 표시
+        if(d.cr49f_loading_port !== '東京' && d.cr49f_loading_port !== '横浜') return false;
+        return true; // TOKYO+YOKOHAMA
+      });
+
+    // Packer별 집계
+    S.purchaseByPacker = {};
+    S.purchaseTotalHon = 0;
+    S.purchaseDetails.forEach(d => {
+      const pk = d._packer_name;
+      const hon = d.cr49f_count || 0;
+      if(!S.purchaseByPacker[pk]) S.purchaseByPacker[pk] = {total:0, details:[]};
+      S.purchaseByPacker[pk].total += hon;
+      S.purchaseByPacker[pk].details.push(d);
+      S.purchaseTotalHon += hon;
+    });
+
+    // ── STEP 1b: ITEM 명칭 조회 ──
+    showLoading('品目情報取得中...');
+    const itemGuids = [...new Set(S.purchaseDetails.map(d => d['_cr49f_item_id_value']).filter(Boolean))];
+    const itemMap = {}; // guid → {code, ja}
+    await Promise.all(itemGuids.map(async g => {
+      try {
+        const r = await dvGet(`cr49f_items(${g})?$select=cr49f_item,crcf9_item_japan`);
+        itemMap[g.toUpperCase()] = { code: r.cr49f_item || '', ja: r.crcf9_item_japan || r.cr49f_item || '' };
+      } catch(_){}
+    }));
+    // detail에 item 이름 반영
+    S.purchaseDetails.forEach(d => {
+      const guid = (d['_cr49f_item_id_value'] || '').toUpperCase();
+      const item = itemMap[guid];
+      d._item_ja = item ? (item.ja || item.code) : '';
+    });
+    // ── STEP 2: COMPASS 확정 스케줄 취득 (crcf9_container_informations) ──
+    showLoading('確定スケジュール取得中...');
+    const ciFilter = [
+      `crcf9_work_date ge ${fromISO}`,
+      `crcf9_work_date le ${toISO}`,
+      `crcf9_incoterms eq '店頭'`,
+    ].join(' and ');
+    // compass_mapping.xlsx 실측 확인 완료 필드
+    const ciFields = [
+      'crcf9_container_informationid',
+      'crcf9_work_date',
+      'crcf9_work_time',
+      '_crcf9_dray_id_value',
+      'crcf9_type',
+      '_crcf9_parker_plant_id_value',
+      '_crcf9_item_id_value',
+      '_crcf9_booking_id_value',   // POL 판별용 (BKG 경유)
+    ].join(',');
+    const ciData = await dvGet(
+      `crcf9_container_informations?$filter=${ciFilter}&$select=${ciFields}&$top=2000`
+    );
+    const ciRows = ciData.value || [];
+
+    // BKG → POL + BKG No + Vessel + Carrier + POD 일괄 취득
+    showLoading('BKG情報取得中...');
+    const bkgGuids = [...new Set(ciRows.map(r => r['_crcf9_booking_id_value']).filter(Boolean))];
+    const bkgPolMap = {};   // bkgGuid → polCode
+    const bkgInfoMap = {};  // bkgGuid → {bkgNo, vessel, carrier, pod}
+    // BKG를 5건씩 배치로 조회 (에러 표시 포함)
+    const BKG_BATCH = 5;
+    for(let bi=0; bi<bkgGuids.length; bi+=BKG_BATCH){
+      const batch = bkgGuids.slice(bi, bi+BKG_BATCH);
+      await Promise.all(batch.map(async g => {
+        try {
+          const r = await dvGet(
+            `cr49f_bookings(${g})?$select=cr49f_booking_no,cr49f_main_ship_name` +
+            `&$expand=cr49f_carrier_id($select=crcf9_carrier),cr49f_region_japan_id($select=crcf9_pol),cr49f_region_id($select=cr49f_pod)`
+          );
+          const gUp = g.toUpperCase();
+          const pol = r['cr49f_region_japan_id']?.crcf9_pol || '';
+          // POL 문자열을 TOKYO/YOKOHAMA 코드로 변환
+          let polCode = '';
+          if(pol === 'TOKYO')     polCode = 'TOKYO';
+          else if(pol === 'YOKOHAMA') polCode = 'YOKOHAMA';
+          else if(pol)            polCode = pol; // 그 외 POL 그대로 사용
+          bkgPolMap[gUp] = polCode;
+          bkgInfoMap[gUp] = {
+            bkgNo:   r.cr49f_booking_no    || '',
+            vessel:  r.cr49f_main_ship_name || '',
+            carrier: r['cr49f_carrier_id']?.crcf9_carrier || '',
+            pod:     r['cr49f_region_id']?.cr49f_pod     || '',
+          };
+        } catch(e){ console.warn('BKG取得エラー:', g, e.message); }
+      }));
+      await new Promise(r=>setTimeout(r,100));
+    }
+    console.log(`BKG取得完了: ${Object.keys(bkgPolMap).length}/${bkgGuids.length}件`);
+    // Carrier/POD 취득은 별도 구현 예정
+
+    // POL 필터는 rebuildCompassByPol()에서 처리 — ここでは全件保存
+    // (POL 전환 시 API 재호출 없이 즉시 반영하기 위해)
+
+    // Plant 명칭 + Packer 취득 (ciRows 전체 기준)
+    showLoading(`Plant/Packer情報取得中...`);
+    const plantGuids = [...new Set(ciRows.map(r => r['_crcf9_parker_plant_id_value']).filter(Boolean))];
+    const plantMap = {}; // guid → {plant, packerCode}
+    await Promise.all(plantGuids.map(async g => {
+      try {
+        const r = await dvGet(`crcf9_packer_plants(${g})?$select=crcf9_plant,crcf9_packer_id`);
+        plantMap[g.toUpperCase()] = {
+          plant:      r.crcf9_plant || '',
+          packerCode: r.crcf9_packer_id || '',
+        };
+      } catch(_){}
+    }));
+
+    // ITEM 명칭 일괄 취득
+    showLoading('品目情報取得中...');
+    const ciItemGuids = [...new Set(ciRows.map(r => r['_crcf9_item_id_value']).filter(Boolean))];
+    const ciItemMap = {}; // guid → {code, ja}
+    await Promise.all(ciItemGuids.map(async g => {
+      try {
+        const ir = await dvGet(`cr49f_items(${g})?$select=cr49f_item,crcf9_item_japan`);
+        ciItemMap[g.toUpperCase()] = { code: ir.cr49f_item || '', ja: ir.crcf9_item_japan || '' };
+      } catch(_){}
+    }));
+
+    // COMPASS 스케줄 데이터 보강 — 전 POL 전체 저장 (POL필터는 rebuildCompassByPol에서)
+    S.compassSchedules = ciRows.map(r => {
+      const drayGuid  = (r['_crcf9_dray_id_value']        || '').toUpperCase();
+      const plantGuid = (r['_crcf9_parker_plant_id_value'] || '').toUpperCase();
+      const itemGuid  = (r['_crcf9_item_id_value']         || '').toUpperCase();
+      const bkgGuid   = (r['_crcf9_booking_id_value']      || '').toUpperCase();
+      const dray      = DRAY_MASTER_BY_GUID[drayGuid];
+      const dateStr   = (r.crcf9_work_date || '').slice(0, 10);
+      const plantInfo = plantMap[plantGuid] || {};
+      const itemInfo  = ciItemMap[itemGuid] || {};
+      const isCyDirect = !drayGuid || !dray;
+      const bkgInfo = bkgInfoMap[bkgGuid] || {};
+      return {
+        id:         r.crcf9_container_informationid,
+        date:       dateStr,
+        time:       r.crcf9_work_time || '',
+        drayShort:  dray ? getDrayShort(dray.short) : '',
+        drayGuid,
+        plant:      plantInfo.plant || '',
+        plantGuid,
+        packerCode: plantInfo.packerCode || '',
+        cttype:     r.crcf9_type || '',
+        itemCode:   itemInfo.code || '',
+        itemJa:     itemInfo.ja  || '',
+        pol:        bkgPolMap[bkgGuid] || '',
+        bkgGuid:    bkgGuid,
+        bkgNo:      bkgInfo.bkgNo  || '',
+        vessel:     bkgInfo.vessel  || '',
+        carrier:    bkgInfo.carrier || '',
+        pod:        bkgInfo.pod     || '',
+        isCyDirect,
+      };
+    });
+
+    // 날짜별 인덱스
+    S.compassByDate = {};
+    S.compassSchedules.forEach(s => {
+      if(!S.compassByDate[s.date]) S.compassByDate[s.date] = [];
+      S.compassByDate[s.date].push(s);
+    });
+
+    // 드레이별 집계
+    S.compassTotal = ciRows.length; // 전체 — POL별 집계는 rebuildCompassByPol에서
+    S.compassByTruck = {};
+    S.compassSchedules.forEach(s => {
+      if(s.drayShort) S.compassByTruck[s.drayShort] = (S.compassByTruck[s.drayShort] || 0) + 1;
+    });
+
+    // ── STEP 3: 잔량 계산 ──
+    S.remainTotalHon = Math.max(0, S.purchaseTotalHon - S.compassTotal);
+
+    renderSummary();
+    render(); // 캘린더도 갱신
+
+    // 과거 월이면 localStorage에 캐시 저장
+    if(saveToCache){
+      const cacheKey = `b05_compass_${S.currentYear}_${String(S.currentMonth).padStart(2,'0')}`;
+      try{
+        localStorage.setItem(cacheKey, JSON.stringify({
+          schedules: S.compassSchedules,
+          total:     S.compassTotal,
+          byTruck:   S.compassByTruck,
+          savedAt:   new Date().toISOString(),
+        }));
+        toast(`${S.currentYear}年${S.currentMonth}月 購買契約${S.purchaseTotalHon}本 / 確定${S.compassTotal}本 / 残量${S.remainTotalHon}本 (保存済)`, 'ok');
+      } catch(_){
+        toast(`COMPASS完了: 確定${S.compassTotal}本 (保存失敗)`, 'info');
+      }
+    } else {
+      toast(`COMPASS完了: 購買契約${S.purchaseTotalHon}本 / 確定${S.compassTotal}本 / 残量${S.remainTotalHon}本`, 'ok');
+    }
+  } catch(e){
+    toast('COMPASS取得エラー: ' + e.message.slice(0,60), 'err');
+    console.error(e);
+  } finally {
+    // 🔒 B-05 스케줄 완전 보존 (refreshCompass는 COMPASS데이터만 갱신)
+    S.schedules = savedSchedules;
+    hideLoading();
+    render();
+  }
+}
+
+// ══════════════════════════════════════════
+// RENDER
+// ══════════════════════════════════════════
+// POL 변경 시 compassByDate / compassByTruck / purchaseByPacker 재구성
+function rebuildCompassByPol(){
+  if(!S.compassSchedules?.length && !S.purchaseDetails?.length) return;
+  const polSet = S.pol === 'TOKYO+YOKOHAMA'
+    ? new Set(['TOKYO','YOKOHAMA'])
+    : new Set([S.pol]);
+
+  // COMPASS 확정 재필터
+  // TOKYO+YOKOHAMA만 표시 (필터는 유지, 화면 분리는 하지 않음)
+  const filtered = (S.compassSchedules||[]).filter(s => s.pol === 'TOKYO' || s.pol === 'YOKOHAMA' || s.pol === '');
+  S.compassByDate = {};
+  filtered.forEach(s => {
+    if(!S.compassByDate[s.date]) S.compassByDate[s.date] = [];
+    S.compassByDate[s.date].push(s);
+  });
+  S.compassTotal = filtered.length;
+  S.compassByTruck = {};
+  filtered.forEach(s => {
+    if(s.drayShort) S.compassByTruck[s.drayShort] = (S.compassByTruck[s.drayShort]||0) + 1;
+  });
+
+  // BKG 드롭다운 업데이트
+  const bkgSel = document.getElementById('bkgFilter');
+  if(bkgSel){
+    const currentVal = bkgSel.value;
+    const bkgNos = [...new Set(
+      (S.compassSchedules||[])
+        .filter(c => c.bkgNo && (c.pol === 'TOKYO' || c.pol === 'YOKOHAMA'))
+        .map(c => c.bkgNo)
+    )].sort();
+    bkgSel.innerHTML = '<option value="">全BKG</option>' +
+      bkgNos.map(b => `<option value="${b}"${b===currentVal?' selected':''}>${b}</option>`).join('');
+  }
+
+  // 구매계약 잔량 재집계 (POL 필터 적용)
+  if(S.purchaseDetails?.length){
+    S.purchaseByPacker = {};
+    S.purchaseTotalHon = 0;
+    S.purchaseDetails.forEach(d => {
+      // POL 필터
+      // TOKYO+YOKOHAMA만 표시
+      if(d.cr49f_loading_port !== '東京' && d.cr49f_loading_port !== '横浜') return false;
+      const pk = d._packer_name;
+      const hon = d.cr49f_count || 0;
+      if(!S.purchaseByPacker[pk]) S.purchaseByPacker[pk] = {total:0, details:[]};
+      S.purchaseByPacker[pk].total += hon;
+      S.purchaseByPacker[pk].details.push(d);
+      S.purchaseTotalHon += hon;
+    });
+    S.remainTotalHon = Math.max(0, S.purchaseTotalHon - S.compassTotal);
+  }
+}
+
+function render(){
+  S.pol = 'TOKYO+YOKOHAMA'; // 常にTOKYO+YOKOHAMA固定
+  S.drayFilter   = document.getElementById('drayFilter')?.value   || '';
+  S.packerFilter = document.getElementById('packerFilter')?.value || '';
+  S.itemFilter   = document.getElementById('itemFilter')?.value   || '';
+  S.bkgFilter    = document.getElementById('bkgFilter')?.value    || '';
+  const ml = `${S.currentYear}年${S.currentMonth}月`;
+  document.getElementById('monthLabel').textContent = ml;
+  rebuildCompassByPol(); // POL 변경 반영
+  renderSummary();
+  renderCalendar();
+  renderKariPanel();
+}
+
+function renderSummary(){
+  // 상단 확정 바
+  document.getElementById('totalHon').textContent = S.compassTotal || '—';
+  const tc = document.getElementById('truckBars');
+  tc.innerHTML = '';
+  // COMPASS 확정 데이터 기반 드레이 전체 + 仮押さえ 등록 드레이 합산
+  const truckList = Object.entries(S.compassByTruck||{})
+    .sort((a,b) => b[1]-a[1]).map(([t])=>t);
+  const kariPol = null; // POL固定廃止
+  const kariTrucks = [...new Set(S.kariRules
+    .filter(r => !kariPol || r.pol === kariPol)
+    .map(r=>r.truck))];
+  const allTrucks = [...new Set([...truckList, ...kariTrucks])];
+
+  allTrucks.forEach(truck => {
+    const color = TRUCK_COLORS[truck] || '#aaa';
+    const confirmed = S.compassByTruck[truck] || 0;
+    const isActive = S.drayFilter === truck;
+    const div = document.createElement('div');
+    div.className = 'truck-chip' + (isActive ? ' active' : '');
+    div.style.cursor = 'pointer';
+    div.title = 'クリックでカレンダーフィルター';
+    div.innerHTML = `<span style="color:${color};font-weight:700;">${truck}</span><span style="color:var(--ok);">確${confirmed}本</span>`;
+    div.addEventListener('click', () => {
+      S.drayFilter = (S.drayFilter === truck) ? '' : truck;
+      document.getElementById('drayFilter').value = S.drayFilter;
+      renderSummary();
+      renderCalendar();
+    });
+    tc.appendChild(div);
+  });
+  // 우측 패널 집계
+  if(S.purchaseTotalHon > 0){
+    document.getElementById('totalPurchase').textContent = S.purchaseTotalHon;
+    document.getElementById('totalConfirmed').textContent = S.compassTotal;
+    document.getElementById('totalRemain').textContent = S.remainTotalHon;
+  }
+  renderPurchasePanel();
+}
+
+// COMPASS packerCode → purchase_detail getPackerShort 약칭 변환
+function compassPackerToShort(code){
+  if(!code) return '';
+  return COMPASS_PACKER_MAP[code.toUpperCase()] || code;
+}
+
+// Grade 코드 → 약칭
+const GRADE_SHORT = {
+  // ITEM 코드
+  'JOCC':'C','JOMG':'M','JOOP':'S','JBBC':'B','JOCP':'B',
+  'JONP':'N','JSOP':'S','SHREDDER':'シ','JOWP':'W',
+  'KGB-B':'袋B','KGB':'袋','PAPER CORE':'紙管','JMC':'MC','KCB':'KC','JOINP':'残紙',
+  'OCC':'C','OMG':'M','SOP':'S','BBC':'B','ONP':'N',
+  // 일본어명 (purchase_detail _item_ja)
+  '段ボール':'C','雑誌':'M','新聞':'N','残紙':'残',
+  'SOP':'S','シュレッダー':'シ','古着':'古','古紙':'古',
+};
+function gradeShort(code){
+  if(!code) return '—';
+  return GRADE_SHORT[code] || GRADE_SHORT[code.trim()] || code || '—';
+}
+
+// Grade 일본어 표시名 (우측 패널용)
+const GRADE_JA = {
+  'JOCC':'段ボール', 'JOMG':'雑誌',   'JOOP':'SOP',    'JBBC':'BBC',
+  'JOCP':'台紙',     'JONP':'新聞',    'JSOP':'SOP',    'JOWP':'白',
+  'SHREDDER':'シ',
+  'KGB-B':'袋B','KGB':'袋','PAPER CORE':'紙管','JMC':'MC','KCB':'KC','JOINP':'残紙',
+  // 日本語名そのまま通す
+  '段ボール':'段ボール','雑誌':'雑誌','新聞':'新聞','残紙':'残紙',
+  'SOP':'SOP','シュレッダー':'シ','古着':'古着','古紙':'古紙',
+};
+function gradeJa(code){
+  if(!code) return '—';
+  return GRADE_JA[code] || GRADE_JA[code.trim()] || code || '—';
+}
+
+function renderPurchasePanel(){
+  const body = document.getElementById('purchaseBody');
+  if(!body) return;
+  if(!S.purchaseDetails.length){
+    body.innerHTML = '<div style="text-align:center;color:var(--text3);padding:20px;font-size:12px;">COMPASSログイン後に表示</div>';
+    return;
+  }
+
+  // COMPASS 스케줄 → packerShort+Grade 별 집계 (POL별)
+  // compassPackerToShort으로 영문코드→일본어약칭 변환
+  const compassCount = {}; // pol_packerShort_grade → count
+  (S.compassSchedules||[]).forEach(c => {
+    if(!c.pol || (c.pol!=='TOKYO'&&c.pol!=='YOKOHAMA')) return;
+    const pkShort = compassPackerToShort(c.packerCode||'');
+    const k = `${c.pol}|${pkShort}|${gradeJa(c.itemCode||'')}`;
+    compassCount[k] = (compassCount[k]||0) + 1;
+  });
+
+  // B05 스케줄 → packerShort+Grade 별 집계
+  const b05Count = {}; // pol_packerShort_grade → count
+  (S.schedules||[]).forEach(s => {
+    const pol = s.leenai_pol||s.pol||'';
+    if(pol!=='TOKYO'&&pol!=='YOKOHAMA') return;
+    const sp = getPackerShort(s.packer||'');
+    const gr = gradeJa(s.leenai_cttype||s.cttype||'');
+    const k = `${pol}|${sp}|${gr}`;
+    b05Count[k] = (b05Count[k]||0) + 1;
+  });
+
+  // purchase_detail → pol별 분리
+  const detailsByPol = {TOKYO:[], YOKOHAMA:[]};
+  S.purchaseDetails.forEach(d => {
+    const pol = d.cr49f_loading_port === '東京' ? 'TOKYO'
+              : d.cr49f_loading_port === '横浜' ? 'YOKOHAMA' : null;
+    if(pol) detailsByPol[pol].push({...d, _pol: pol});
+  });
+
+  let html = '';
+  ['TOKYO','YOKOHAMA'].forEach(pol => {
+    const details = detailsByPol[pol];
+    if(!details.length) return;
+
+    // Packer별 그룹
+    const byPacker = {};
+    details.forEach(d => {
+      const pk = d._packer_name || '(不明)';
+      if(!byPacker[pk]) byPacker[pk] = [];
+      byPacker[pk].push(d);
+    });
+
+    // POL 합계
+    let polTotal=0, polCompass=0, polB05=0;
+    details.forEach(d => polTotal += d.cr49f_count||0);
+
+    html += `<div class="pr-pol-section">
+      <div class="pr-pol-header">⚓ ${pol}</div>`;
+
+    Object.entries(byPacker)
+      .sort((a,b) => b[1].reduce((s,d)=>s+(d.cr49f_count||0),0) - a[1].reduce((s,d)=>s+(d.cr49f_count||0),0))
+      .forEach(([pkName, pkDetails], pidx) => {
+        const displayName = (window.SIM_PK_RENAME || []).reduce((s, [a, b]) => s.replace(a, b), pkName.replace('株式会社','').replace('有限会社','')).trim();   /* SIM: 名前の 置き換えは マスター (master_dray_packer kind=表示名) */
+        const shortName   = getPackerShort(pkName) || displayName;
+        const cardId      = `pk_${pol}_${pidx}`;
+        const isActive    = S.packerFilter === shortName;
+
+        // Grade별 그룹
+        const byGrade = {};
+        pkDetails.forEach(d => {
+          const gr = gradeJa(d._item_ja || d['_cr49f_item_id_value_formatted'] || '');
+          if(!byGrade[gr]) byGrade[gr] = [];
+          byGrade[gr].push(d);
+        });
+
+        let pkTotal=0, pkCompass=0, pkB05=0;
+
+        const gradeRows = Object.entries(byGrade)
+          .sort((a,b) => a[0].localeCompare(b[0]))
+          .map(([gr, gds], grIdx) => {
+            const contract = gds.reduce((s,d)=>s+(d.cr49f_count||0),0);
+            const ck = `${pol}|${shortName}|${gr}`;
+            const compass = compassCount[ck]||0;
+            const b05     = b05Count[ck]||0;
+            const rem     = Math.max(0, contract - compass);
+            pkTotal   += contract;
+            pkCompass += compass;
+            pkB05     += b05;
+            polCompass += compass;
+            polB05     += b05;
+
+            // Plant → 계약번호 → 각각 행으로 분리
+            const byPlant = {};
+            gds.forEach(d => {
+              const plant = d.cr49f_remark?.trim() || '—';
+              if(!byPlant[plant]) byPlant[plant] = [];
+              byPlant[plant].push(d);
+            });
+            const plantRows = Object.entries(byPlant).map(([plant, pds]) => {
+              // 계약번호별로 각각 1행씩
+              const cnoRows = pds.map(d => {
+                const cno = d._contract_no || '—';
+                const cnt = d.cr49f_count || 0;
+                return `<div class="pr-plant-row">
+                  <span class="pr-plant-name">${escH(plant)}</span>
+                  <span class="pr-plant-cno">${escH(cno)}</span>
+                  <span class="pr-plant-count">${cnt}</span>
+                </div>`;
+              }).join('');
+              return cnoRows;
+            }).join('');
+
+            // plantId: pol+packer인덱스+gradeIndex로 완전 고유하게
+            const plantId = `${cardId}_gr${grIdx}`;
+            return `<div class="pr-grade-block">
+              <div class="pr-grade-row" onclick="togglePkCard('${plantId}')">
+                <span class="pr-grade">${escH(gr)}</span>
+                <span class="pr-num">${contract}</span>
+                <span class="pr-num ok">${compass}</span>
+                <span class="pr-num info">${b05}</span>
+                <span class="pr-num ${rem>0?'warn':''}">${rem}</span>
+              </div>
+              <div class="pr-plant-list closed" id="${plantId}">
+                <div class="pr-plant-header"><span>Plant</span><span>契約番号</span><span>本</span></div>
+                ${plantRows}
+              </div>
+            </div>`;
+          }).join('');
+
+        const pkRem = Math.max(0, pkTotal - pkCompass);
+        const pct   = pkTotal > 0 ? Math.min(100, Math.round(pkCompass/pkTotal*100)) : 0;
+        polTotal += pkTotal;
+
+        html += `<div class="pk-card">
+          <div class="pk-card-header" style="cursor:pointer;"
+            onclick="togglePackerFilter('${cardId}','${shortName}')"
+            title="クリックでカレンダーPacker絞込">
+            <div class="pk-name" style="${isActive?'color:var(--accent);font-weight:900;':''}">
+              ${escH(displayName)}
+            </div>
+            <div style="display:flex;gap:4px;font-size:10px;flex-wrap:wrap;">
+              <span style="color:var(--text3);">契${pkTotal}</span>
+              <span style="color:var(--ok);">確${pkCompass}</span>
+              <span style="color:var(--info);">入${pkB05}</span>
+              <span style="color:${pkRem>0?'var(--warn)':'var(--text3)'};">残${pkRem}</span>
+            </div>
+            <div class="pk-chevron open" id="${cardId}_chev">›</div>
+          </div>
+          <div class="pk-progress"><div class="pk-progress-fill" style="width:${pct}%;"></div></div>
+          <div class="pk-body open" id="${cardId}">
+            <div class="pr-grade-header">
+              <span>Grade</span><span>契</span><span>確</span><span>入</span><span>残</span>
+            </div>
+            ${gradeRows}
+          </div>
+        </div>`;
+      });
+
+    const polRem = Math.max(0, polTotal - polCompass);
+    // POL 소계 삽입 (섹션 헤더 업데이트)
+    html = html.replace(
+      `<div class="pr-pol-header">⚓ ${pol}</div>`,
+      `<div class="pr-pol-header">⚓ ${pol} <span style="font-size:10px;color:var(--text2);margin-left:6px;">契${polTotal} 確${polCompass} 入${polB05} <span style="color:${polRem>0?'var(--warn)':'var(--text3)'};">残${polRem}</span></span></div>`
+    );
+    html += '</div>';
+  });
+
+  body.innerHTML = html || '<div style="text-align:center;color:var(--text3);padding:10px;font-size:11px;">データなし</div>';
+}
+
+function togglePkCard(id){
+  const body = document.getElementById(id);
+  const chev = document.getElementById(id + '_chev');
+  if(!body) return;
+  body.classList.toggle('closed');
+  if(chev) chev.style.transform = body.classList.contains('closed') ? 'rotate(-90deg)' : '';
+}
+
+function togglePackerFilter(cardId, pkShort){
+  // 이미 선택됐으면 해제, 아니면 선택
+  S.packerFilter = (S.packerFilter === pkShort) ? '' : pkShort;
+  document.getElementById('packerFilter').value = S.packerFilter;
+  // 패널 재렌더(색상 표시) + 캘린더 재렌더
+  renderPurchasePanel();
+  renderCalendar();
+}
+
+
+function calcExpectedHon(truck, year, month){
+  const rules = S.kariRules.filter(r => r.truck === truck && r.pol === S.pol && r.active);
+  if(!rules.length) return 0;
+  let total = 0;
+  const lastDay = new Date(year, month, 0).getDate();
+  for(let d = 1; d <= lastDay; d++){
+    const date = new Date(year, month-1, d);
+    const dow = date.getDay(); // 0=Sun,6=Sat
+    const dateStr = `${year}-${String(month).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    rules.forEach(rule => {
+      // 예외 확인
+      const exc = S.kariExceptions.find(e => e.ruleId === rule.id && e.date === dateStr);
+      if(exc?.type === 'skip') return;
+      let hon = exc?.type === 'change_hon' ? exc.hon : rule.hon;
+      if(rule.rule === 'weekday' && dow >= 1 && dow <= 5) total += hon;
+      else if(rule.rule === 'saturday' && dow === 6) total += hon;
+      else if(rule.rule === 'daily') total += hon;
+    });
+  }
+  return total;
+}
+
+function renderCalendar(){
+  const grid = document.getElementById('calGrid');
+  grid.innerHTML = '';
+  const y = S.currentYear, m = S.currentMonth;
+  const days = getMonthDays(y, m);
+  const todayStr = dateStr(new Date());
+
+  days.forEach(({date, cur}) => {
+    const ds = dateStr(date);
+    const dow = date.getDay();
+    const cell = document.createElement('div');
+    cell.className = 'cal-cell' +
+      (!cur ? ' other-month' : '') +
+      (ds === todayStr ? ' today' : '') +
+      (dow === 6 ? ' sat' : '') +
+      (dow === 0 ? ' sun' : '');
+
+    if(cur) {
+      // 仮押さえ 상태 계산
+      const {slots, fulfillment} = getKariSlots(ds, dow);
+      cell.classList.add(fulfillment);
+
+      // 스케줄 필터 적용
+      let dayScheds = S.schedules.filter(s => s.date === ds);
+      let compassDay = S.compassByDate[ds] || [];
+
+      // ドレー 필터
+      if(S.drayFilter){
+        dayScheds  = dayScheds.filter(s => s.truck === S.drayFilter);
+        compassDay = compassDay.filter(c => c.drayShort === S.drayFilter);
+      }
+      // ITEM 필터
+      if(S.itemFilter){
+        dayScheds  = dayScheds.filter(s => (s.leenai_cttype||s.cttype||'').startsWith(S.itemFilter.replace('JOCC','C').replace('JOMG','M').replace('JOOP','S').replace('JONP','N').replace('JOCP','B')) || (s.leenai_cttype||s.cttype||'') === S.itemFilter);
+        compassDay = compassDay.filter(c => c.itemCode === S.itemFilter);
+      }
+      // BKG 필터
+      if(S.bkgFilter){
+        compassDay = compassDay.filter(c => c.bkgNo === S.bkgFilter);
+        dayScheds  = dayScheds.filter(s => (s.leenai_bkgno||s.bkgno||'') === S.bkgFilter);
+      }
+      // Packer 필터
+      if(S.packerFilter){
+        dayScheds  = dayScheds.filter(s => getPackerShort(s.packer||'') === S.packerFilter);
+        compassDay = compassDay.filter(c => getPackerShort(c.packerCode||'') === S.packerFilter
+                                        || (c.packerCode||'').toUpperCase().startsWith(S.packerFilter.toUpperCase()));
+      }
+
+      cell.innerHTML = buildCellHTML(date, ds, slots, dayScheds, fulfillment, compassDay);
+    } else {
+      cell.innerHTML = `<div class="cell-header"><span class="cell-date" style="color:var(--text3)">${date.getDate()}</span></div>`;
+    }
+
+    cell.addEventListener('click', e => {
+      if(!e.target.closest('.kari-slot') && !e.target.closest('.sched-add') && cur) {
+        openSchedModal(ds, date);
+      }
+    });
+
+    grid.appendChild(cell);
+  });
+}
+
+function buildCellHTML(date, ds, slots, dayScheds, fulfillment, compassDay){
+  compassDay = compassDay || S.compassByDate[ds] || [];
+  const badgeMap = {'all-ok':'badge-ok 充足','partial-ng':'badge-partial 一部未充','all-ng':'badge-ng 未充足'};
+  const [badgeCls, badgeText] = (badgeMap[fulfillment] || 'badge-ok 充足').split(' ');
+  const hasBadge = fulfillment !== 'all-ok' || slots.length > 0;
+  const badge = hasBadge ? `<span class="cell-badge ${badgeCls}">${badgeText}</span>` : '';
+
+  // ── 대조 로직 ──
+  // ❗ COMPASS에 있는데 스케줄표에 없는 것
+  const compassOnly = compassDay.filter(c => {
+    return !dayScheds.some(s =>
+      s.truck === c.drayShort &&
+      (s.packer || '').includes(c.plant?.split('(')[0] || '??')
+    );
+  });
+  // 🟡 스케줄표에 있는데 COMPASS에 없는 것
+  const schedOnly = dayScheds.filter(s => {
+    return !compassDay.some(c => s.truck === c.drayShort);
+  });
+
+  // 셀 헤더 — 누락 배지 강조
+  const hasAlert = compassOnly.length > 0;
+  const alertBadge = hasAlert
+    ? `<span class="cell-badge" style="background:var(--danger);color:#fff;">❗${compassOnly.length}</span>`
+    : '';
+
+  let html = `
+    <div class="cell-header">
+      <span class="cell-date">${date.getDate()}</span>
+      <span style="display:flex;gap:2px;">${badge}${alertBadge}</span>
+    </div>
+  `;
+
+  // 仮押さえ
+  const amSlots = slots.filter(s => s.timezone === '午前' || s.timezone === null);
+  const pmSlots = slots.filter(s => s.timezone === '午後');
+  if(slots.length > 0){
+    html += `<div class="kari-section" style="display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap;">`;
+    if(amSlots.length > 0)
+      html += `<div style="display:flex;gap:2px;align-items:center;"><span class="kari-label" style="font-size:9px;margin:0;">午前</span><div class="kari-slots">${amSlots.map(s => buildKariSlot(s, ds)).join('')}</div></div>`;
+    if(pmSlots.length > 0)
+      html += `<div style="display:flex;gap:2px;align-items:center;"><span class="kari-label" style="font-size:9px;margin:0;">午後</span><div class="kari-slots">${pmSlots.map(s => buildKariSlot(s, ds)).join('')}</div></div>`;
+    html += `</div>`;
+  }
+
+  // ── COMPASS + B-05 통합 표시 ──
+  // 매칭 키: 날짜 + 드레이 + POL
+  // COMPASS에 있으면 COMPASS 기준으로 1건 표시 (B-05 정보 병합)
+  // B-05에만 있으면 별도 표시 (COMPASS未)
+  // COMPASS에만 있으면 별도 표시 (❗)
+
+  const usedSchedIdx = new Set(); // 매칭된 B-05 스케줄 인덱스 추적
+  const mergedItems = []; // {type:'both'|'compass'|'b05', compass?, sched?}
+
+  // 시간 정규화 함수 (フリー ↔ '' 동일 처리)
+  const normTime = t => (!t || t === 'フリー') ? '' : t.trim();
+
+  // COMPASS 기준으로 매칭 (날짜+드레이+시간 精密マッチ)
+  const compassSorted = [...compassDay].sort((a,b) => {
+    if(!a.time) return 1; if(!b.time) return -1;
+    return a.time < b.time ? -1 : 1;
+  });
+  compassSorted.forEach(c => {
+    const cTime = normTime(c.time);
+    // STEP1: 날짜+드레이+시간 완전 일치
+    let schedIdx = dayScheds.findIndex((s,i) =>
+      !usedSchedIdx.has(i) &&
+      s.truck === c.drayShort &&
+      normTime(s.leenai_scheduletime||s.time) === cTime
+    );
+    // STEP2: 시간 불일치시 드레이만으로 폴백 (단, 해당 드레이가 1건뿐일 때)
+    if(schedIdx < 0){
+      const candidates = dayScheds.filter((s,i) =>
+        !usedSchedIdx.has(i) && s.truck === c.drayShort
+      );
+      if(candidates.length === 1){
+        schedIdx = dayScheds.indexOf(candidates[0]);
+      }
+    }
+    if(schedIdx >= 0){
+      usedSchedIdx.add(schedIdx);
+      mergedItems.push({type:'both', compass:c, sched:dayScheds[schedIdx]});
+    } else {
+      mergedItems.push({type:'compass', compass:c});
+    }
+  });
+  // B-05에만 있는 것 (COMPASS未)
+  dayScheds.forEach((s,i) => {
+    if(!usedSchedIdx.has(i)) mergedItems.push({type:'b05', sched:s});
+  });
+
+  // 렌더링
+  if(compassDay.length > 0 || dayScheds.length > 0){
+    html += `<div class="compass-section"><div class="compass-label">🔵 COMPASS</div>`;
+    const showItems = mergedItems; // 件数制限なし 全件表示
+    showItems.forEach(item => {
+      if(item.type === 'both'){
+        const c = item.compass;
+        const s = item.sched;
+        const line = formatScheduleLine(c.packerCode, c.plant, c.drayShort, c.itemCode, c.itemJa, c.cttype, 1, c.time, c.isCyDirect);
+        html += `<div class="sched-item compass" style="font-size:12px;">${escH(line)}<span class="match-badge match-ok">✓</span></div>`;
+      } else if(item.type === 'compass'){
+        const c = item.compass;
+        const line = formatScheduleLine(c.packerCode, c.plant, c.drayShort, c.itemCode, c.itemJa, c.cttype, 1, c.time, c.isCyDirect);
+        html += `<div class="sched-item compass-ng" style="font-size:12px;">${escH(line)}<span class="match-badge match-ng">❗</span></div>`;
+      } else {
+        // B-05만 (COMPASS未)
+        const s = item.sched;
+        const pkShort  = getPackerShort(s.packer||'');
+        const plShort  = getPlantShort(s.packer||'');
+        const pkPl     = plShort && plShort !== pkShort ? `${pkShort}(${plShort})` : pkShort;
+        const dray     = s.truck ? getDrayShort(s.truck) : '';
+        const ct       = s.leenai_cttype || s.cttype || '';
+        const tm       = (s.leenai_scheduletime||s.time||'フリー').slice(0,5);
+        // CT表示: 既にC1/M1形式→そのまま / 40ft/45GP等→CT_SHORTで変換して1を付与 / その他→そのまま
+        let ctDisp = ct;
+        if(/^[A-Za-z]\d+$/.test(ct)){
+          ctDisp = ct; // 既にC1/M2形式
+        } else if(CT_SHORT[ct]){
+          ctDisp = CT_SHORT[ct] + '1'; // 40ft→C1, 20ft→M1 等
+        } else if(ITEM_CODE_SHORT[ct]){
+          ctDisp = ITEM_CODE_SHORT[ct] + '1'; // JOCC→C1 等
+        }
+        const left = pkPl ? `${pkPl}-${dray}` : dray;
+        const colorCls    = s.color     ? ` sched-color-${s.color}`     : '';
+        const textColCls = s.textColor ? ` sched-text-${s.textColor}` : '';
+        html += `<div class="sched-item sched-only${colorCls}${textColCls}" style="font-size:12px;">${escH(left)} ${escH(ctDisp)} ${escH(tm)}<span class="match-badge match-warn">COMPASS未</span></div>`;
+      }
+    });
+
+    html += `</div>`;
+  }
+
+  // 追加 버튼
+  html += `<div class="sched-section"><div class="sched-add" onclick="event.stopPropagation();openSchedModal('${ds}',null,true)">＋ 追加</div></div>`;
+
+  return html;
+}
+
+function buildKariSlot(slot, ds){
+  const exc = S.kariExceptions.find(e => e.ruleId === slot.ruleId && e.date === ds);
+  let cls = slot.fulfilled ? 'ok' : 'ng';
+  let text = slot.truck.slice(0,2) + slot.hon;
+  let title = `${slot.truck} ${slot.hon}台`;
+  if(exc?.type === 'skip'){ cls = 'skip'; text = slot.truck.slice(0,2) + '-'; }
+  else if(exc?.type === 'change_hon'){ cls = 'changed ok'; text = slot.truck.slice(0,2) + exc.hon; }
+  return `<span class="kari-slot ${cls}" title="${title}" onclick="event.stopPropagation();openExcModal('${slot.ruleId}','${ds}')">${text}</span>`;
+}
+
+function getKariSlots(ds, dow){
+  const activeRules = S.kariRules.filter(r => r.active && (
+    (r.rule === 'weekday' && dow >= 1 && dow <= 5) ||
+    (r.rule === 'saturday' && dow === 6) ||
+    (r.rule === 'daily')
+  ));
+
+  if(!activeRules.length) return {slots:[], fulfillment:'all-ok'};
+
+  // 수동 등록 + COMPASS 확정 스케줄 합산
+  const dayScheds = S.schedules.filter(s => s.date === ds);
+  const compassDay = S.compassByDate[ds] || [];
+
+  const slots = activeRules.map(rule => {
+    const exc = S.kariExceptions.find(e => e.ruleId === rule.id && e.date === ds);
+    if(exc?.type === 'skip') return {ruleId:rule.id, truck:rule.truck, timezone:rule.timezone, hon:rule.hon, fulfilled:true};
+    const hon = exc?.type === 'change_hon' ? exc.hon : rule.hon;
+    // 수동 스케줄에서 매칭
+    const manualCount = dayScheds.filter(s => s.truck === rule.truck).length;
+    // COMPASS 확정에서도 매칭 (drayShort === rule.truck)
+    const compassCount = compassDay.filter(c => c.drayShort === rule.truck).length;
+    const fulfilled = (manualCount + compassCount) >= hon;
+    return {ruleId:rule.id, truck:rule.truck, timezone:rule.timezone, hon, fulfilled};
+  });
+
+  const unfulfilled = slots.filter(s => !s.fulfilled && !S.kariExceptions.find(e => e.ruleId === s.ruleId && e.date === ds && e.type === 'skip'));
+  let fulfillment = 'all-ok';
+  if(unfulfilled.length > 0 && unfulfilled.length < slots.length) fulfillment = 'partial-ng';
+  else if(unfulfilled.length === slots.length && slots.length > 0) fulfillment = 'all-ng';
+
+  return {slots, fulfillment};
+}
+
+// ══════════════════════════════════════════
+// SCHEDULE MODAL
+// ══════════════════════════════════════════
+function openSchedModal(ds, dateObj, addMode = false){
+  // COMPASSログイン必須: 未ログインはモーダル開放禁止
+  if(LEENAI.auth.status.dataverse !== 'ok'){
+    toast('スケジュール入力にはCOMPASSログインが必要です', 'err');
+    return;
+  }
+  S.modalDate = ds;
+  S.editingSchedId = null;
+  const d = new Date(ds);
+  const wd = ['日','月','火','水','木','金','土'][d.getDay()];
+  document.getElementById('schedModalDate').textContent = `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日（${wd}）`;
+  const body = document.getElementById('schedModalBody');
+  const dayScheds = S.schedules.filter(s => s.date === ds);
+
+  let html = '';
+  if(dayScheds.length > 0){
+    html += `<div class="form-section-label">登録済みスケジュール</div>
+    <div class="existing-list">`;
+    const compassDay = S.compassByDate[ds] || [];
+    const normTime = t => (!t || t === 'フリー') ? '' : t.trim();
+    dayScheds.forEach(s => {
+      const itemLabel = s.leenai_cttype||s.cttype||'';
+      const sTime = normTime(s.leenai_scheduletime||s.time);
+      // COMPASS 매칭 확인 (날짜+드레이+시간)
+      const compassMatch = compassDay.find(c =>
+        c.drayShort === s.truck &&
+        normTime(c.time) === sTime
+      ) || (compassDay.filter(c=>c.drayShort===s.truck).length===1
+        ? compassDay.find(c=>c.drayShort===s.truck)
+        : null);
+      const matchCls = compassMatch ? 'ei-compass-ok' : 'ei-compass-ng';
+      const matchBadge = compassMatch
+        ? `<span style="font-size:10px;color:var(--ok);margin-right:4px;">✓COMPASS</span>`
+        : `<span style="font-size:9px;color:var(--danger);margin-right:4px;">COMPASS未</span>`;
+      html += `<div class="existing-item ${s.status} ${matchCls}">
+        <div class="ei-truck">${escH(s.truck)}</div>
+        <div class="ei-info">${escH(s.packer||'')} ${escH(s.leenai_scheduletime||s.time||'')} ${escH(itemLabel)}</div>
+        ${matchBadge}
+        <span class="ei-status status-${s.status}">${statusLabel(s.status)}</span>
+        <button class="icon-btn" title="編集" onclick="editSchedule('${s.id}')">✏️</button>
+        <button class="icon-btn" title="削除" onclick="deleteSchedule('${s.id}')">🗑</button>
+      </div>`;
+    });
+    html += '</div>';
+  }
+
+  html += `<div class="form-section-label">新規登録</div>
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">ドレー業者</label>
+      <select class="form-select" id="fTruck">
+        ${TRUCK_LIST.map(t => `<option value="${t}">${t}</option>`).join('')}
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">到着時間</label>
+      <select class="form-select" id="fTime">
+        <option value="フリー">フリー</option>
+        ${['03:00','03:30','06:45', ...Array.from({length:18}, (_,i)=>i+4).flatMap(h=>['00','30'].map(m=>`${String(h).padStart(2,'0')}:${m}`))].sort().map(t=>`<option value="${t}"${t==='08:00'?' selected':''}>${t}</option>`).join('')}
+      </select>
+    </div>
+  </div>
+  <div class="form-group full">
+    <label class="form-label">圧縮場</label>
+    <select class="form-select" id="fPacker">
+      <option value="">-- 選択 --</option>
+      ${PACKER_LIST.map(p => `<option value="${p}">${p}</option>`).join('')}
+    </select>
+  </div>
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">品目 (ITEM)</label>
+      <select class="form-select" id="fItem">
+        <option value="JOCC">C — 段ボール</option>
+        <option value="JOMG">M — 雑誌</option>
+        <option value="JOOP">S — SOP</option>
+        <option value="JONP">N — 新聞</option>
+        <option value="JOCP">B — 台紙</option>
+        <option value="KGB-B">袋B — KGB-B</option>
+        <option value="KGB">袋 — KGB</option>
+        <option value="PAPER CORE">紙管 — PAPER CORE</option>
+        <option value="JMC">MC — JMC</option>
+        <option value="KCB">KC — KCB</option>
+        <option value="JOINP">残紙 — JOINP</option>
+        <option value="SHREDDER">シ — SHREDDER</option>
+        <option value="UC">UC — 古着</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">CT種別</label>
+      <select class="form-select" id="fCttype">
+        ${CT_TYPES.map(t => `<option value="${t}"${t==='40ft'?' selected':''}>${t}</option>`).join('')}
+      </select>
+    </div>
+  </div>
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">本数</label>
+      <input type="number" class="form-input" id="fHon" value="1" min="1" max="20">
+    </div>
+
+  </div>
+  <div class="form-group full">
+    <label class="form-label">ステータス</label>
+    <div class="status-btns">
+      <div class="status-btn active confirmed" onclick="selStatus(this,'confirmed')">確定</div>
+      <div class="status-btn review" onclick="selStatus(this,'review')">調整中</div>
+      <div class="status-btn pending" onclick="selStatus(this,'pending')">確認待ち</div>
+    </div>
+  </div>
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">BKG No.</label>
+      <input type="text" class="form-input" id="fBkg" placeholder="TYOG...">
+    </div>
+    <div class="form-group">
+      <label class="form-label">CY CUT</label>
+      <input type="date" class="form-input" id="fCycut">
+    </div>
+  </div>
+  <div class="form-row">
+    <div class="form-group">
+      <label class="form-label">バーの色</label>
+      <select class="form-select" id="fColor">
+        <option value="">白 (デフォルト)</option>
+        <option value="red">赤</option>
+        <option value="purple">紫</option>
+        <option value="blue">青</option>
+        <option value="yellow">黄色</option>
+        <option value="green">緑</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">文字色</label>
+      <select class="form-select" id="fTextColor">
+        <option value="">黒 (デフォルト)</option>
+        <option value="red">赤</option>
+        <option value="purple">紫</option>
+        <option value="blue">青</option>
+        <option value="yellow">黄色</option>
+        <option value="green">緑</option>
+      </select>
+    </div>
+  </div>
+  <div class="form-row">
+    <div class="form-group" style="display:flex;align-items:center;gap:16px;padding-top:8px;">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;">
+        <input type="checkbox" id="fBanyu" style="width:16px;height:16px;">搬入票
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;">
+        <input type="checkbox" id="fPo" style="width:16px;height:16px;">PO
+      </label>
+    </div>
+  </div>
+  <div class="form-group full">
+    <label class="form-label">備考</label>
+    <input type="text" class="form-input" id="fComment" placeholder="特記事項">
+  </div>`;
+
+  body.innerHTML = html;
+  document.getElementById('schedModal').classList.add('open');
+}
+
+function selStatus(el, status){
+  document.querySelectorAll('.status-btn').forEach(b => b.classList.remove('active','confirmed','review','pending'));
+  el.classList.add('active', status);
+  el.dataset.status = status;
+}
+
+function closeSchedModal(){
+  document.getElementById('schedModal').classList.remove('open');
+}
+
+async function saveSchedule(){
+  const truck = document.getElementById('fTruck').value;
+  const activeStatus = document.querySelector('.status-btn.active');
+  const status = activeStatus?.dataset.status || 'pending';
+  const item = document.getElementById('fItem').value;
+  const ct   = document.getElementById('fCttype').value;
+  const itemSh = getItemShort(item, '');
+  const ctNum = ct.startsWith('20') ? '2' : '1';
+  const cttype = itemSh ? `${itemSh}${ctNum}` : ct;
+
+  const isEdit = !!S.editingSchedId;
+  const existing = isEdit ? S.schedules.find(x => x.id === S.editingSchedId) : null;
+
+  const sched = {
+    id:        isEdit ? existing.id : 'sc_' + Date.now(),
+    _dvId:     isEdit ? existing._dvId : undefined,
+    date:      S.modalDate,
+    truck,
+    time:      document.getElementById('fTime').value,
+    packer:    document.getElementById('fPacker').value,
+    itemCode:  item,
+    cttype,
+    hon:       parseInt(document.getElementById('fHon').value) || 1,
+    status,
+    bkgno:     document.getElementById('fBkg').value,
+    cycut:     document.getElementById('fCycut').value,
+    comment:   document.getElementById('fComment').value,
+    color:     document.getElementById('fColor')?.value     || '',
+    textColor: document.getElementById('fTextColor')?.value || '',
+    hasBanyu:  document.getElementById('fBanyu')?.checked || false,
+    hasPo:     document.getElementById('fPo')?.checked    || false,
+    pol:       isEdit ? (existing.pol||'') : '',
+    leenai_pol: isEdit ? (existing.leenai_pol||'') : '',
+    leenai_bkgno: document.getElementById('fBkg').value,
+    createdby: isEdit ? (existing.createdby||(LEENAI.user&&LEENAI.user.email||'')) : (LEENAI.user&&LEENAI.user.email||''),
+  };
+
+  if(isEdit){
+    // 편집: 기존 항목 교체
+    const idx = S.schedules.findIndex(x => x.id === S.editingSchedId);
+    if(idx >= 0) S.schedules[idx] = sched;
+  } else {
+    S.schedules.push(sched);
+  }
+  S.editingSchedId = null;
+  saveLocalData();
+  closeSchedModal();
+  render();
+  toast('保存中...', 'info');
+
+  if(LEENAI.auth.status.dataverse === 'ok'){
+    try {
+      if(isEdit && existing?._dvId){
+        // PATCH — 상이한 필드만 업데이트
+        await dvPatch('leenai_b05_drayschedules', existing._dvId, {
+          leenai_truck:        sched.truck,
+          leenai_scheduletime: sched.time,
+          leenai_packer:       sched.packer,
+          leenai_cttype:       sched.cttype,
+          leenai_hon:          sched.hon,
+          leenai_status:       sched.status,
+          leenai_bkgno:        sched.bkgno,
+          leenai_comment:      sched.comment,
+          cr0e2_color:         sched.color     || '',
+          cr0e2_textcolor:     sched.textColor || '',
+          cr0e2_leenai_banyu:  sched.hasBanyu  || false,
+          cr0e2_leenai_po:     sched.hasPo    || false,
+        });
+        toast('スケジュールを更新しました ✅', 'ok');
+      } else {
+        const dvId = await saveScheduleToDv(sched);
+        if(dvId) sched._dvId = dvId;
+        toast('スケジュールを保存しました ✅', 'ok');
+      }
+    } catch(e){
+      toast('DV保存失敗(ローカル保存済): '+e.message.slice(0,40), 'err');
+    }
+  } else {
+    toast('スケジュールをローカル保存しました', 'ok');
+  }
+}
+
+function editSchedule(id){
+  const s = S.schedules.find(x => x.id === id);
+  if(!s) return;
+  S.editingSchedId = id;
+  // 폼에 기존 값 세팅
+  const fTruck = document.getElementById('fTruck');
+  const fTime  = document.getElementById('fTime');
+  const fPacker = document.getElementById('fPacker');
+  const fItem  = document.getElementById('fItem');
+  const fCttype = document.getElementById('fCttype');
+  const fHon   = document.getElementById('fHon');
+  const fBkg   = document.getElementById('fBkg');
+  const fComment = document.getElementById('fComment');
+  if(fTruck)  fTruck.value  = s.truck||'';
+  if(fTime)   fTime.value   = s.leenai_scheduletime||s.time||'フリー';
+  if(fPacker) fPacker.value = s.packer||'';
+  if(fItem)   fItem.value   = s.leenai_cttype||s.cttype||'JOCC';
+  if(fCttype) fCttype.value = s.cttype||'40ft';
+  if(fHon)    fHon.value    = s.leenai_hon||s.hon||1;
+  if(fBkg)    fBkg.value    = s.leenai_bkgno||s.bkgno||'';
+  if(fComment)fComment.value= s.comment||'';
+  const fColor  = document.getElementById('fColor');
+  const fBanyu  = document.getElementById('fBanyu');
+  const fPo     = document.getElementById('fPo');
+  if(fColor)  fColor.value    = s.color||'';
+  const fTextColor = document.getElementById('fTextColor');
+  if(fTextColor) fTextColor.value = s.textColor||'';
+  if(fBanyu)  fBanyu.checked  = s.hasBanyu||false;
+  if(fPo)     fPo.checked     = s.hasPo||false;
+  // 新規登録ラベルを編集中に変更
+  document.querySelectorAll('.form-section-label').forEach(el => {
+    if(el.textContent === '新規登録') el.textContent = '✏️ 編集中';
+  });
+}
+
+async function deleteSchedule(id){
+  if(!confirm('このスケジュールを削除しますか？')) return;
+  const sched = S.schedules.find(s => s.id === id);
+  S.schedules = S.schedules.filter(s => s.id !== id);
+  saveLocalData();
+  closeSchedModal();
+  render();
+  // Dataverse 削除
+  if(sched?._dvId && LEENAI.auth.status.dataverse === 'ok'){
+    try {
+      await dvDelete('leenai_b05_drayschedules', sched._dvId);
+      toast('削除しました ✅', 'ok');
+    } catch(e){
+      toast('DV削除失敗(ローカル削除済): '+e.message.slice(0,40), 'err');
+    }
+  } else {
+    toast('削除しました', 'ok');
+  }
+}
+
+// ══════════════════════════════════════════
+// EXCEPTION MODAL
+// ══════════════════════════════════════════
+function openExcModal(ruleId, ds){
+  S.excRuleId = ruleId;
+  S.excDate = ds;
+  const rule = S.kariRules.find(r => r.id === ruleId);
+  const exc = S.kariExceptions.find(e => e.ruleId === ruleId && e.date === ds);
+  const d = new Date(ds);
+  const wd = ['日','月','火','水','木','金','土'][d.getDay()];
+  document.getElementById('excModalTitle').textContent = `${rule?.truck || ''} 仮押さえ 例外設定`;
+  document.getElementById('excModalDate').textContent = `${d.getMonth()+1}/${d.getDate()}（${wd}）`;
+
+  // 현재 예외 상태 복원
+  S.excType = exc?.type || 'normal';
+  document.querySelectorAll('.exc-option').forEach(el => {
+    el.classList.remove('selected');
+    const t = el.dataset.exctype;
+    if(t === S.excType || (!t && S.excType === 'normal')) el.classList.add('selected');
+  });
+  document.getElementById('excModal').classList.add('open');
+}
+
+function selectExc(el, type){
+  S.excType = type;
+  document.querySelectorAll('.exc-option').forEach(o => o.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('excHonInput').classList.toggle('show', type === 'change_hon');
+  document.getElementById('excTimeInput').classList.toggle('show', type === 'change_time');
+}
+
+function closeExcModal(){
+  document.getElementById('excModal').classList.remove('open');
+}
+
+function saveException(){
+  // 기존 예외 제거
+  const oldExc = S.kariExceptions.find(e => e.ruleId === S.excRuleId && e.date === S.excDate);
+  S.kariExceptions = S.kariExceptions.filter(e => !(e.ruleId === S.excRuleId && e.date === S.excDate));
+  // 기존 예외 DV 삭제
+  if(oldExc?._dvId && LEENAI.auth.status.dataverse === 'ok'){
+    dvDelete('leenai_b05_ruleexceptions', oldExc._dvId).catch(()=>{});
+  }
+  if(S.excType !== 'normal'){
+    const exc = {ruleId: S.excRuleId, date: S.excDate, type: S.excType};
+    if(S.excType === 'change_hon') exc.hon = parseInt(document.getElementById('excHon').value) || 2;
+    if(S.excType === 'change_time') exc.time = document.getElementById('excTime').value;
+    S.kariExceptions.push(exc);
+    // DV 저장
+    if(LEENAI.auth.status.dataverse === 'ok'){
+      saveExceptionToDv(exc).catch(e => console.warn('例外DV保存失敗:', e));
+    }
+  }
+  saveLocalData();
+  closeExcModal();
+  render();
+  toast('例外を設定しました', 'ok');
+}
+
+// ══════════════════════════════════════════
+// 仮押さえ PANEL
+// ══════════════════════════════════════════
+function toggleKariPanel(){
+  document.getElementById('kariPanel').classList.toggle('open');
+}
+
+function renderKariPanel(){
+  const body = document.getElementById('kariPanelBody');
+  if(!S.kariRules.length){
+    body.innerHTML = '<div style="text-align:center;color:var(--text3);padding:20px;">規則がありません</div>';
+    return;
+  }
+  body.innerHTML = S.kariRules.map(r => {
+    const ruleLabel = r.rule === 'weekday' ? '平日' : r.rule === 'saturday' ? '土曜' : '毎日';
+    const tzLabel = r.timezone ? ` ${r.timezone}` : '';
+    const color = TRUCK_COLORS[r.truck] || '#888';
+    return `
+    <div class="kari-rule-item">
+      <div class="kari-rule-info">
+        <div class="kari-rule-name" style="color:${color}">${r.truck}</div>
+        <div class="kari-rule-detail">${ruleLabel}${tzLabel} ${r.hon}台${r.timerange ? ' / '+r.timerange : ''}</div>
+      </div>
+      <div class="kari-rule-actions">
+        <button class="icon-btn" onclick="toggleKariActive('${r.id}')" title="${r.active?'無効化':'有効化'}">${r.active?'✅':'⭕'}</button>
+        <button class="icon-btn" onclick="deleteKariRule('${r.id}')" title="削除">🗑</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleKariActive(id){
+  const rule = S.kariRules.find(r => r.id === id);
+  if(rule) rule.active = !rule.active;
+  saveLocalData();
+  render();
+}
+
+function deleteKariRule(id){
+  if(!confirm('この規則を削除しますか？')) return;
+  S.kariRules = S.kariRules.filter(r => r.id !== id);
+  saveLocalData();
+  render();
+}
+
+function addKariRule(){
+  // 簡易: 기본 규칙 추가 (실제로는 더 상세한 폼 필요)
+  const truck = prompt('ドレー業者名:');
+  if(!truck) return;
+  const rule = {
+    id: 'kr_' + Date.now(),
+    truck, rule:'weekday', timezone:null, hon:1,
+    timerange:'06:00~08:30', pol:S.pol, active:true
+  };
+  S.kariRules.push(rule);
+  saveLocalData();
+  render();
+  toast('規則を追加しました', 'ok');
+}
+
+// ══════════════════════════════════════════
+// MAIL MODAL (stub)
+// ══════════════════════════════════════════
+function openMailModal(){
+  toast('メール送付機能は近日実装予定です', 'info');
+}
+
+// ══════════════════════════════════════════
+// 엑셀 스케줄 일괄 등록 (leenai_b05_drayschedule)
+// ══════════════════════════════════════════
+const IMPORT_RECORDS = [];   /* SIM: 原本の 実データ (エクセル 解析 済み) は 写さない — 一括登録は SIM では 使えない */
+
+function openImportModal(){
+  const total = IMPORT_RECORDS.length;
+  const modal = document.getElementById('importModal');
+  document.getElementById('importInfo').textContent = `エクセル表から解析済み: ${total}件 (2026-05-07 〜 2026-07-04)`;
+  document.getElementById('importProgress').style.width = '0%';
+  document.getElementById('importStatus').textContent = '';
+  modal.classList.add('open');
+}
+function closeImportModal(){
+  document.getElementById('importModal').classList.remove('open');
+}
+async function runBulkImport(){
+  if(LEENAI.auth.status.dataverse !== 'ok'){
+    toast('COMPASSログインが必要です', 'err'); return;
+  }
+  const btn = document.getElementById('importRunBtn');
+  btn.disabled = true;
+  const bar = document.getElementById('importProgress');
+  const status = document.getElementById('importStatus');
+
+  // COMPASS未ロードの場合は先にロード
+  if(!S.compassSchedules || S.compassSchedules.length === 0){
+    status.textContent = 'COMPASS情報取得中...';
+    await refreshCompass();
+  }
+
+  // COMPASS データを 日付+ドレー でインデックス化
+  // 同日同ドレー複数の場合: 配列で保持し順番にマッチ
+  const compassIdx = {}; // 'date_drayShort' → [compassSched, ...]
+  (S.compassSchedules || []).forEach(cs => {
+    if(!cs.drayShort) return;
+    const key = `${cs.date}_${cs.drayShort}`;
+    if(!compassIdx[key]) compassIdx[key] = [];
+    compassIdx[key].push(cs);
+  });
+  const usedCompass = new Set(); // 使用済みcompass id
+
+  const total = IMPORT_RECORDS.length;
+  let ok = 0, fail = 0, matched = 0;
+  const BATCH = 5;
+
+  for(let i = 0; i < total; i += BATCH){
+    const batch = IMPORT_RECORDS.slice(i, i+BATCH);
+    await Promise.all(batch.map(async rec => {
+      try {
+        // COMPASS マッチング: 日付+ドレー
+        const truckShort = rec.leenai_truck;
+        const key = `${rec.leenai_scheddate.slice(0,10)}_${truckShort}`;
+        const candidates = (compassIdx[key] || []).filter(c => !usedCompass.has(c.id));
+        const cs = candidates[0] || null;
+        if(cs){
+          usedCompass.add(cs.id);
+          matched++;
+          rec.leenai_pol    = cs.pol   || rec.leenai_pol || '';
+          rec.leenai_bkgno  = cs.bkgNo || '';
+          // vessel/carrier/pod는 컬럼 확인 후 별도 PATCH 예정
+        }
+        await dvPost('leenai_b05_drayschedules', rec);
+        ok++;
+      } catch(e){ fail++; console.error(rec.leenai_name, e); }
+    }));
+    const pct = Math.round((i+BATCH)/total*100);
+    bar.style.width = Math.min(100,pct)+'%';
+    status.textContent = `${Math.min(i+BATCH,total)}/${total}件処理中... (COMPASS一致:${matched}件)`;
+    await new Promise(r=>setTimeout(r,150));
+  }
+  status.textContent = `完了: ✅${ok}件 ❌${fail}件 / COMPASSマッチ:${matched}件`;
+  bar.style.width = '100%';
+  btn.disabled = false;
+  toast(`一括登録完了: ✅${ok}件 ❌${fail}件 COMPASSマッチ:${matched}件`, ok>0?'ok':'err');
+  if(ok>0) await loadFromDataverse();
+}
+
+// 일괄 삭제
+async function runBulkDelete(){
+  if(LEENAI.auth.status.dataverse !== 'ok'){
+    toast('COMPASSログインが必要です', 'err'); return;
+  }
+  if(!confirm('leenai_b05_drayschedule の全データを削除します。よろしいですか？')) return;
+  const btn = document.getElementById('importDelBtn');
+  btn.disabled = true;
+  const bar = document.getElementById('importProgress');
+  const status = document.getElementById('importStatus');
+  status.textContent = '全件取得中...';
+  try {
+    // 全件取得 (最大2000件)
+    const res = await dvGet(`leenai_b05_drayschedules?$select=leenai_name&$top=2000`);
+    const all = res.value || [];
+    const total = all.length;
+    if(total === 0){ status.textContent = '削除対象データなし'; btn.disabled=false; return; }
+    status.textContent = `${total}件削除中...`;
+    let ok=0, fail=0;
+    const BATCH = 5;
+    for(let i=0; i<total; i+=BATCH){
+      const batch = all.slice(i, i+BATCH);
+      await Promise.all(batch.map(async r => {
+        // PK 자동감지: leenai_b05_*id 패턴 또는 @odata.etag에서 추출
+        const pkKey = Object.keys(r).find(k => k.startsWith('leenai_b05_') && k.endsWith('id'));
+        let id = pkKey ? r[pkKey] : null;
+        // etag fallback: "@odata.etag": "W/"12345"" → guid는 URL에서
+        if(!id && r['@odata.id']){
+          const m = r['@odata.id'].match(/\(([^)]+)\)/);
+          if(m) id = m[1];
+        }
+        if(!id){ fail++; console.warn('PK not found:', r); return; }
+        try { await dvDelete('leenai_b05_drayschedules', id); ok++; }
+        catch(e){ fail++; console.error(id, e); }
+      }));
+      bar.style.width = Math.min(100, Math.round((i+BATCH)/total*100))+'%';
+      status.textContent = `${Math.min(i+BATCH,total)}/${total}件削除中...`;
+      await new Promise(r=>setTimeout(r,150));
+    }
+    status.textContent = `削除完了: ✅${ok}件 ❌${fail}件`;
+    btn.disabled = false;
+    toast(`一括削除完了: ✅${ok}件 ❌${fail}件`, ok>0?'ok':'err');
+    if(ok>0) await loadFromDataverse();
+  } catch(e){
+    status.textContent = `エラー: ${e.message}`;
+    btn.disabled = false;
+  }
+}
+
+// ══════════════════════════════════════════
+// MONTH NAV
+// ══════════════════════════════════════════
+function changeMonth(dir){
+  S.currentMonth += dir;
+  if(S.currentMonth > 12){ S.currentMonth = 1; S.currentYear++; }
+  if(S.currentMonth < 1){ S.currentMonth = 12; S.currentYear--; }
+  render();
+  if(LEENAI.auth.status.dataverse === 'ok'){
+    const now = new Date();
+    const isCurrentMonth = S.currentYear === now.getFullYear() && S.currentMonth === now.getMonth() + 1;
+    const isPast = S.currentYear < now.getFullYear() ||
+                   (S.currentYear === now.getFullYear() && S.currentMonth < now.getMonth() + 1);
+    if(isCurrentMonth){
+      // 현재 월 → 항상 refresh
+      refreshCompass();
+    } else if(isPast){
+      // 과거 월 → 캐시 있으면 사용, 없으면 취득
+      const cacheKey = `b05_compass_${S.currentYear}_${String(S.currentMonth).padStart(2,'0')}`;
+      const cached = localStorage.getItem(cacheKey);
+      if(cached){
+        try{
+          const data = JSON.parse(cached);
+          S.compassSchedules = data.schedules || [];
+          S.compassTotal     = data.total || 0;
+          S.compassByTruck   = data.byTruck || {};
+          S.compassByDate    = {};
+          S.compassSchedules.forEach(s => {
+            if(!S.compassByDate[s.date]) S.compassByDate[s.date] = [];
+            S.compassByDate[s.date].push(s);
+          });
+          renderSummary();
+          render();
+          toast(`${S.currentYear}年${S.currentMonth}月 キャッシュ読込 (${S.compassTotal}本)`, 'info');
+        } catch(_){ refreshCompass(); }
+      } else {
+        // 캐시 없음 → COMPASS에서 취득 후 저장
+        refreshCompass(true); // true = 취득 후 캐시 저장
+      }
+    } else {
+      // 미래 월 → B-05 스케줄만 Dataverse에서 취득
+      loadSchedulesForMonth(S.currentYear, S.currentMonth);
+    }
+  }
+}
+
+// 특정 월의 B-05 스케줄을 Dataverse에서 취득して S.schedules にマージ
+async function loadSchedulesForMonth(year, month){
+  if(LEENAI.auth.status.dataverse !== 'ok') return;
+  const yStr = String(year);
+  const mStr = String(month).padStart(2,'0');
+  const lastDay = new Date(year, month, 0).getDate();
+  const fromD = `${yStr}-${mStr}-01T00:00:00Z`;
+  const toD   = `${yStr}-${mStr}-${lastDay}T23:59:59Z`;
+  try {
+    const rs = await dvGet(`leenai_b05_drayschedules?$filter=leenai_scheddate ge ${fromD} and leenai_scheddate le ${toD}&$select=leenai_name,leenai_truck,leenai_packer,leenai_scheduletime,leenai_cttype,leenai_hon,leenai_status,leenai_pol,leenai_bkgno,leenai_comment,cr0e2_color,cr0e2_textcolor,leenai_createdby,leenai_scheddate&$top=500`);
+    const newScheds = (rs.value||[]).map(r => {
+      const pkKey = Object.keys(r).find(k => k.startsWith('leenai_b05_') && k.endsWith('id')) || null;
+      const dvId  = pkKey ? r[pkKey] : null;
+      return {
+        id:       dvId || r.leenai_name,
+        _dvId:    dvId,
+        date:     (r.leenai_scheddate||'').slice(0,10),
+        truck:    r.leenai_truck        || '',
+        packer:   r.leenai_packer       || '',
+        time:     r.leenai_scheduletime || '',
+        cttype:   r.leenai_cttype       || '',
+        hon:      r.leenai_hon          || 1,
+        status:   r.leenai_status       || 'pending',
+        pol:      r.leenai_pol          || 'TOKYO',
+        bkgno:    r.leenai_bkgno        || '',
+        comment:  r.leenai_comment      || '',
+        color:     r.cr0e2_color         || '',
+        textColor: r.cr0e2_textcolor     || '',
+        hasBanyu:  r.cr0e2_leenai_banyu  || false,
+        hasPo:    r.cr0e2_leenai_po     || false,
+        createdby: r.leenai_createdby   || '',
+      };
+    });
+    // 해당 월 기존 데이터 교체 후 나머지 월 데이터와 병합
+    const prefix = `${yStr}-${mStr}`;
+    S.schedules = S.schedules.filter(s => !s.date.startsWith(prefix));
+    S.schedules.push(...newScheds);
+    saveLocalData();
+    render();
+  } catch(e){
+    console.error('月別スケジュール取得エラー:', e);
+  }
+}
+
+// ══════════════════════════════════════════
+// UTILS
+// ══════════════════════════════════════════
+function getMonthDays(y, m){
+  const first = new Date(y, m-1, 1);
+  const last  = new Date(y, m, 0);
+  const days  = [];
+  let dow = first.getDay();
+  dow = dow === 0 ? 6 : dow - 1; // 월요일=0
+  for(let i = 0; i < dow; i++){
+    const d = new Date(y, m-1, -dow+i+1);
+    days.push({date:d, cur:false});
+  }
+  for(let d = 1; d <= last.getDate(); d++) days.push({date:new Date(y,m-1,d), cur:true});
+  while(days.length % 7 !== 0){
+    const d = days[days.length-1].date;
+    const nd = new Date(d); nd.setDate(d.getDate()+1);
+    days.push({date:nd, cur:false});
+  }
+  return days;
+}
+
+function dateStr(d){
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+
+function escH(v){ return v ? String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : ''; }
+
+function statusLabel(s){ return s==='confirmed'?'確定':s==='review'?'調整中':'確認待ち'; }
+
+// ══════════════════════════════════════════
+// LOADING / TOAST (LEENAI_COMMON に委譲)
+// ══════════════════════════════════════════
+function showLoading(msg){ LEENAI.loading.show(msg||'読み込み中...'); }
+function hideLoading(){ LEENAI.loading.hide(); }
+function toast(msg, type){
+  var t = type==='err'?'danger':type==='ok'?'ok':'info';
+  LEENAI.toast(msg, t);
+}
+</script>
+<script src="sim-layer.js"></script>
+<script src="sim-master.js"></script>
+</body>
+</html>

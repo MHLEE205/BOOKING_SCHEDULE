@@ -1,0 +1,441 @@
+/* B-05 SIM(TEST) — 저장층 + B-06 연결 (sim-layer.js). B-05 본체 스크립트 뒤 (</body> 직전) 에서 읽는다.
+   원본 B-05 코드는 거의 그대로 두고, 여기서 전역 함수를 바꿔 끼운다 (원본 갱신 때 이 파일만 다시 맞추면 됨).
+   ② 쓰기: dvPost / dvPatch / dvDelete → SIM 저장소 (SharePoint B-06_MEMO/sim/b05/<YYYY-MM>.json · exc.json — 전원 공유, etag 충돌 처리).
+      읽기 (dvGet) 는 원본 Dataverse 를 읽고, 그 위에 SIM 의 생성·변경·삭제를 덮어 보인다.
+   ③ 一括登録·全件削除 = 숨김·막음. 確定メール = 원본 그대로 (stub).
+   ⑤ B-06 연결: 수배 카드마다 B-06 부킹 (Booking no.·本船·CY Cut·搬入先). 1순위 Booking no. / 2순위 Packer略称+날짜+POL+本数 (B05CHECK 와 같은 규칙).
+      B-06 에만 있는 건 = 그 날짜에 점선 카드 「未手配」. */
+(function(){
+  'use strict';
+  const SIM = window.SIM;
+  if(!SIM || typeof dvGet !== 'function') return;
+
+  const SIMROOT = '古紙/-. AI 活用/B-06_MEMO/sim/b05';   /* B-06 メモ と 同じ 場所 (MEMO_ROOT) の 下 */
+  const GR = 'https://graph.microsoft.com/v1.0/drives/';
+  const clone = o => o == null ? o : JSON.parse(JSON.stringify(o));
+  const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const str = v => v == null ? '' : String(v);
+  const firstLine = s => str(s).split(/\r?\n/)[0].trim();
+  const normBkg = s => firstLine(s).toUpperCase().replace(/\s+/g, '');   /* B-06 normBkg と 同じ */
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+  const nowIso = () => new Date().toISOString();
+  const who = () => { const u = LEENAI.user || {}; return u.name || u.email || '?'; };
+  const curYm = () => S.currentYear + '-' + String(S.currentMonth).padStart(2, '0');
+  const fmtMD = d => { d = str(d).slice(0, 10); return d ? (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)) : ''; };
+  function monthRange(ym){ const y = +ym.slice(0, 4), m = +ym.slice(5, 7); return [ym + '-01', ym + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0')]; }
+  function monthsIn(a, b){ const out = []; let y = +a.slice(0, 4), m = +a.slice(5, 7); const ey = +b.slice(0, 4), em = +b.slice(5, 7);
+    for(let i = 0; i < 36 && (y < ey || (y === ey && m <= em)); i++){ out.push(y + '-' + String(m).padStart(2, '0')); m++; if(m > 12){ m = 1; y++; } } return out; }
+
+  /* ══ SIM 저장소 ══ */
+  function e412(){ const e = new Error('412'); e.status = 412; return e; }
+  const spItem = name => GR + LEENAI.SP.DRIVE_ID + '/root:/' + (SIMROOT + '/' + name).split('/').map(encodeURIComponent).join('/');
+  const Store = {
+    mem: new Map(), ver: 1,   /* デモ: この 画面の メモリ だけ */
+    async get(name){
+      if(SIM.demo){ const m = this.mem.get(name); return m ? {doc:clone(m.doc), etag:m.etag} : {doc:null, etag:null}; }
+      const tok = await LEENAI.auth.token('graph');
+      const r = await fetch(spItem(name), {headers:{Authorization:'Bearer ' + tok}, cache:'no-store'});
+      if(r.status === 404) return {doc:null, etag:null};
+      if(!r.ok) throw new Error('SIM の 読み込みに 失敗 (' + r.status + ')');
+      const meta = await r.json();
+      const d = await fetch(spItem(name) + ':/content', {headers:{Authorization:'Bearer ' + tok}, cache:'no-store'});
+      if(!d.ok) throw new Error('SIM の 本文を 読めません (' + d.status + ')');
+      let doc; try{ doc = JSON.parse(await d.text()); }catch(e){ throw new Error('SIM ファイルの 形式が 正しくありません'); }
+      return {doc:doc, etag:meta.eTag};
+    },
+    /* etag: 文字 = その版の 時だけ (If-Match)・null = 新しく 作る 時だけ (If-None-Match: * — B-06 v3.92 と 同じ) */
+    async put(name, doc, etag){
+      if(SIM.demo){
+        const m = this.mem.get(name);
+        if(etag ? (!m || m.etag !== etag) : (etag === null && m)) throw e412();
+        const et = '"demo-' + (this.ver++) + '"'; this.mem.set(name, {doc:clone(doc), etag:et}); return et;
+      }
+      const h = {'Content-Type':'application/json', Authorization:'Bearer ' + (await LEENAI.auth.token('graph'))};
+      if(etag) h['If-Match'] = etag; else if(etag === null) h['If-None-Match'] = '*';
+      const r = await fetch(spItem(name) + ':/content', {method:'PUT', headers:h, body:JSON.stringify(doc)});
+      if(r.status === 412 || (etag === null && r.status === 409)) throw e412();
+      if(!r.ok) throw new Error('SIM の 保存に 失敗 (' + r.status + ')');
+      return (await r.json()).eTag;
+    },
+  };
+  SIM.Store = Store;
+  SIM.F = {};          /* name → {doc, etag} (最後に 読んだ・書いた 版) */
+  SIM.orig = {};       /* id → 元の B-05 レコード (SIM を 重ねる 前) */
+  SIM.dateOf = {};     /* id → 日付 */
+  function blank(name){ return {v:1, file:name, src:SIM.src, sched:{add:{}, mod:{}, del:{}}, exc:{add:{}, mod:{}, del:{}}, links:{}, log:[]}; }
+  function norm(doc, name){
+    const d = doc && typeof doc === 'object' ? doc : blank(name);
+    ['sched', 'exc'].forEach(k => { d[k] = d[k] || {}; ['add', 'mod', 'del'].forEach(x => { d[k][x] = d[k][x] || {}; }); });
+    d.links = d.links || {}; d.log = d.log || []; return d;
+  }
+  async function loadFile(name){ const r = await Store.get(name); return (SIM.F[name] = {doc:norm(r.doc, name), etag:r.doc ? r.etag : null}); }
+  const queue = {};
+  /* 1 つの ファイルへの 書き込みは 順番に (同時 → 412 を 減らす)。412 = 読み直して もう一度 (最大 4 回) */
+  function mutate(name, fn, logRec){
+    const run = async () => {
+      let clash = false;
+      for(let i = 0; i < 4; i++){
+        const f = SIM.F[name] || await loadFile(name);
+        const doc = clone(f.doc); fn(doc);
+        if(logRec){ doc.log.unshift(Object.assign({at:nowIso(), by:who()}, logRec)); if(doc.log.length > 300) doc.log.length = 300; }
+        doc.updated_at = nowIso(); doc.updated_by = who(); doc.src = SIM.src;
+        try{ const et = await Store.put(name, doc, f.etag); SIM.F[name] = {doc:doc, etag:et}; if(clash) toast('他の人の SIM 変更と 重なったため 読み直して 保存しました（⟳ で 最新を 表示）', 'info'); return doc; }
+        catch(e){ if(e.status !== 412) throw e; clash = true; await loadFile(name); }
+      }
+      throw new Error('SIM の 保存が 他の人と 何度も 重なりました。もう一度 試してください');
+    };
+    const p = (queue[name] || Promise.resolve()).then(run, run);
+    queue[name] = p.catch(() => {});
+    return p;
+  }
+  SIM.mutate = mutate; SIM.loadFile = loadFile;
+
+  /* ══ 読み取り: 元の Dataverse + SIM ══ */
+  function parseRange(path){
+    let p = path; try{ p = decodeURIComponent(path); }catch(e){}
+    const m = p.match(/leenai_scheddate ge (\d{4}-\d{2}-\d{2})\S* and leenai_scheddate le (\d{4}-\d{2}-\d{2})/);
+    return m ? [m[1], m[2]] : null;
+  }
+  const ENT = {
+    leenai_b05_drayschedules: {pk:'leenai_b05_drayscheduleid', kind:'sched'},
+    leenai_b05_ruleexceptions: {pk:'leenai_b05_ruleexceptionid', kind:'exc'},
+  };
+  function overlay(rows, K, pk, inRange){
+    let out = rows.filter(r => !K.del[r[pk]]);
+    out = out.map(r => { const md = K.mod[r[pk]]; return md ? Object.assign({}, r, clone(md.set)) : r; });
+    Object.values(K.add).forEach(a => { if(!inRange || inRange(a)) out.push(clone(a)); });
+    return out;
+  }
+  async function simOverlay(path, j){
+    const ent = String(path).split('?')[0];
+    if(!ENT[ent] || !j || !Array.isArray(j.value)) return j;
+    const pk = ENT[ent].pk;
+    j.value.forEach(r => { const id = r[pk]; if(id){ SIM.orig[id] = clone(r); if(r.leenai_scheddate) SIM.dateOf[id] = str(r.leenai_scheddate).slice(0, 10); } });
+    if(ent === 'leenai_b05_ruleexceptions'){
+      const f = await loadFile('exc.json');
+      return Object.assign({}, j, {value:overlay(j.value, f.doc.exc, pk)});
+    }
+    const rg = parseRange(path); if(!rg) return j;
+    let out = j.value;
+    for(const ym of monthsIn(rg[0], rg[1])){
+      const f = await loadFile(ym + '.json');
+      out = overlay(out, f.doc.sched, pk, a => { const d = str(a.leenai_scheddate).slice(0, 10); return d >= rg[0] && d <= rg[1]; });
+      Object.values(f.doc.sched.add).forEach(a => { SIM.dateOf[a[pk]] = str(a.leenai_scheddate).slice(0, 10); });
+    }
+    return Object.assign({}, j, {value:out});
+  }
+  const _dvGet = dvGet;
+  dvGet = async function(path){ return simOverlay(path, SIM.demo ? await demoGet(path) : await _dvGet(path)); };
+
+  /* ══ 書き込み: SIM へ (Dataverse には 送らない) ══ */
+  function fileFor(kind, id, body){
+    if(kind === 'exc') return 'exc.json';
+    const d = (body && body.leenai_scheddate) || SIM.dateOf[id] || (curYm() + '-01');
+    return str(d).slice(0, 7) + '.json';
+  }
+  function okResp(entity, id){ return new Response(null, {status:204, headers:{'OData-EntityId':CFG.DV_URL + '/api/data/v9.2/' + entity + '(' + id + ')'}}); }
+  function refuse(op, entity){ const e = new Error('SIM(TEST): ' + entity + ' への ' + op + ' は できません'); console.warn('[B-05 SIM]', e.message); (window.__SIM_BLOCKED || []).push({at:nowIso(), kind:'dv', method:op, url:entity}); return e; }
+  const sumRec = b => [str(b.leenai_scheddate).slice(0, 10), b.leenai_truck, b.leenai_packer, b.leenai_scheduletime, b.leenai_hon != null ? b.leenai_hon + '本' : '', b.leenai_bkgno, b.leenai_type].filter(Boolean).join(' ');
+  dvPost = async function(entity, body){
+    const E = ENT[entity]; if(!E) throw refuse('POST', entity);
+    const id = 'sim-' + uuid();
+    const rec = Object.assign(clone(body), {[E.pk]:id});
+    await mutate(fileFor(E.kind, id, body), doc => { doc[E.kind].add[id] = rec; }, {op:'新規', kind:E.kind, id:id, s:sumRec(body)});
+    if(body.leenai_scheddate) SIM.dateOf[id] = str(body.leenai_scheddate).slice(0, 10);
+    afterWrite(); return okResp(entity, id);
+  };
+  dvPatch = async function(entity, id, body){
+    const E = ENT[entity]; if(!E) throw refuse('PATCH', entity);
+    await mutate(fileFor(E.kind, id, body), doc => {
+      const K = doc[E.kind];
+      if(K.add[id]) Object.assign(K.add[id], clone(body));
+      else { const p = K.mod[id] || {set:{}, orig:clone(SIM.orig[id] || null)}; Object.assign(p.set, clone(body)); K.mod[id] = p; }
+    }, {op:'変更', kind:E.kind, id:id, s:sumRec(Object.assign({}, SIM.orig[id] || {}, body))});
+    afterWrite(); return okResp(entity, id);
+  };
+  dvDelete = async function(entity, id){
+    const E = ENT[entity]; if(!E) throw refuse('DELETE', entity);
+    await mutate(fileFor(E.kind, id), doc => {
+      const K = doc[E.kind];
+      if(K.add[id]) delete K.add[id];
+      else { K.del[id] = {orig:clone((K.mod[id] && K.mod[id].orig) || SIM.orig[id] || null), at:nowIso(), by:who()}; delete K.mod[id]; }
+    }, {op:'削除', kind:E.kind, id:id, s:sumRec(SIM.orig[id] || {})});
+    afterWrite();
+  };
+  let awT = 0;
+  function afterWrite(){ clearTimeout(awT); awT = setTimeout(() => { try{ render(); }catch(e){} }, 50); }   /* SIM の 印 を 付け直す */
+
+  /* ③ 一括登録・全件削除 は SIM では 使わない */
+  const noBulk = () => toast('SIM(TEST) では 一括登録・全件削除 は 使えません', 'err');
+  openImportModal = noBulk; runBulkImport = async () => noBulk(); runBulkDelete = async () => noBulk();
+
+  /* SIM の 状態 (この id は SIM で 新規・変更 か) */
+  function stateOf(id){
+    for(const k in SIM.F){ const K = SIM.F[k].doc.sched; if(K.add[id]) return 'add'; if(K.mod[id]) return 'mod'; }
+    return null;
+  }
+  SIM.stateOf = stateOf;
+
+  /* ══ B-06 連結 ══ */
+  SIM.b6 = {ym:null, slots:[], err:null, loading:false};
+  async function loadB6(ym){
+    let api = null; try{ api = SIM.opener && !SIM.opener.closed ? SIM.opener.B6SIM : null; }catch(e){}
+    if(!api){ SIM.b6 = {ym:ym, slots:[], err:'B-06 の タブが 閉じているため B-06 の ブッキングを 読めません', loading:false}; return; }
+    const rg = monthRange(ym);
+    const raw = await api.slots(rg[0], rg[1]);
+    SIM.b6 = {ym:ym, slots:clone(raw) || [], err:null, loading:false};
+  }
+  const recId = s => s._dvId || s.id;
+  const inR = (d, sl) => sl.d2 ? (d >= sl.d && d <= sl.d2) : d === sl.d;
+  function computeMatch(){
+    const ym = curYm();
+    const slots = SIM.b6.ym === ym ? SIM.b6.slots : [];
+    const recs = (S.schedules || []).filter(s => str(s.date).startsWith(ym));
+    const f = SIM.F[ym + '.json']; const links = f ? f.doc.links : {};
+    const res = new Map(), used = new Set();
+    recs.forEach(r => { const L = links[recId(r)]; const sl = L && slots.find(x => x.key === L.key); if(sl){ res.set(recId(r), {slot:sl, how:'選択'}); used.add(sl.key); } });
+    recs.forEach(r => { if(res.has(recId(r))) return; const b = normBkg(r.leenai_bkgno || r.bkgno); if(!b) return;
+      const sl = slots.find(x => x.bkg && x.bkg === b && inR(r.date, x)); if(sl){ res.set(recId(r), {slot:sl, how:'BKG'}); used.add(sl.key); } });
+    recs.forEach(r => { if(res.has(recId(r))) return;
+      const pol = str(r.pol).toUpperCase();
+      let c = slots.filter(x => x.short && x.short === r.packer && x.port === pol && inR(r.date, x));
+      const cu = c.filter(x => !used.has(x.key)); if(cu.length) c = cu;
+      const ch = c.filter(x => x.n != null && +x.n === +(r.leenai_hon || r.hon)); if(ch.length) c = ch;
+      if(c.length === 1){ res.set(recId(r), {slot:c[0], how:'候補一致'}); used.add(c[0].key); }
+      else if(c.length > 1) res.set(recId(r), {cands:c});
+    });
+    const pend = new Set(); res.forEach(v => { if(v.cands) v.cands.forEach(x => pend.add(x.key)); });
+    const unarr = slots.filter(x => !used.has(x.key) && !pend.has(x.key));
+    SIM.match = {ym:ym, res:res, unarr:unarr, slots:slots};
+    return SIM.match;
+  }
+  function slotInfo(sl){
+    return '<b>' + esc(sl.bkgRaw || '—') + '</b>' + (sl.vessel ? ' · ' + esc(firstLine(sl.vessel)) : '') + (sl.cycut ? ' · CY ' + esc(fmtMD(sl.cycut)) : '')
+      + (sl.delivery ? ' · 搬入 ' + esc(firstLine(sl.delivery)) : '');
+  }
+  function cellSection(ds, dayScheds){
+    const M = SIM.match; if(!M) return '';
+    let h = '';
+    (dayScheds || []).forEach(s => {
+      const id = recId(s), st = stateOf(id), m = M.res.get(id);
+      const badge = st === 'add' ? '<span class="sim-bd add">SIM新規</span>' : st === 'mod' ? '<span class="sim-bd mod">SIM変更</span>' : '';
+      let link;
+      if(m && m.slot) link = '<span class="sim-lk" title="B-06 と 連結 (' + esc(m.how) + ')">🔗 ' + slotInfo(m.slot) + (m.how === '選択' ? ' <span class="sim-cand" data-rec="' + esc(id) + '" title="選び直す">✎</span>' : '') + '</span>';
+      else if(m && m.cands) link = '<span class="sim-cand" data-rec="' + esc(id) + '">候補 ' + m.cands.length + '</span>';
+      else link = M.slots.length || SIM.b6.ym === M.ym ? '<span class="sim-no">B-06 未連結</span>' : '';
+      if(!badge && !link) return;
+      h += '<div class="sim-ln' + (st ? ' ' + st : '') + '">' + badge + '<span class="sim-who">' + esc(s.truck) + ' ' + esc(str(s.time || 'フリー').slice(0, 5)) + ' ' + esc(s.hon) + '本</span> ' + link + '</div>';
+    });
+    const f = SIM.F[M.ym + '.json'];
+    if(f) Object.entries(f.doc.sched.del).forEach(([id, d]) => { const o = d.orig || {};
+      if(str(o.leenai_scheddate).slice(0, 10) === ds) h += '<div class="sim-ln del"><span class="sim-bd del">SIM削除</span><s>' + esc(o.leenai_truck) + ' ' + esc(o.leenai_packer) + ' ' + esc(o.leenai_scheduletime) + ' ' + esc(o.leenai_hon) + '本</s></div>'; });
+    M.unarr.filter(x => x.d === ds).forEach(x => {
+      h += '<div class="sim-unarr" data-slot="' + esc(x.key) + '" title="B-06 に あるが B-05 に 無い — クリックで SIM に 追加">未手配 ' + esc(x.short || x.packer) + ' ' + (x.n == null ? '?' : esc(x.n)) + '本' + (x.d2 ? ' (〜' + esc(fmtMD(x.d2)) + ')' : '') + '<br>' + slotInfo(x) + '</div>';
+    });
+    if(SIM.unregChips) h += SIM.unregChips(ds);
+    return h ? '<div class="sim-sec"><div class="sim-lbl">🧪 SIM · B-06</div>' + h + '</div>' : '';
+  }
+  const _bch = buildCellHTML;
+  buildCellHTML = function(date, ds, slots, dayScheds){
+    let html = _bch.apply(this, arguments);
+    const sec = cellSection(ds, dayScheds);
+    if(sec){ const i = html.lastIndexOf('<div class="sched-section">'); html = i >= 0 ? html.slice(0, i) + sec + html.slice(i) : html + sec; }
+    return html;
+  };
+  const _render = render;
+  render = function(){
+    const ym = curYm();
+    if(SIM.scanExtra) try{ SIM.scanExtra(); }catch(e){ console.warn(e); }
+    computeMatch();
+    _render.apply(this, arguments);
+    paintInfo();
+    if(SIM.paintBand) SIM.paintBand();
+    if(SIM.b6.ym !== ym && !SIM.b6.loading){
+      SIM.b6.loading = true;
+      Promise.resolve(SIM.F[ym + '.json'] || loadFile(ym + '.json').catch(() => null))
+        .then(() => loadB6(ym))
+        .catch(e => { SIM.b6 = {ym:ym, slots:[], err:'B-06 の ブッキングを 読めません: ' + (e && e.message || e), loading:false}; })
+        .then(() => { if(curYm() === ym) render(); });
+    }
+  };
+
+  /* 予定の 窓: 登録済み一覧に SIM の 印 */
+  const _osm = openSchedModal;
+  openSchedModal = function(ds){
+    const r = _osm.apply(this, arguments);
+    const body = document.getElementById('schedModalBody'); if(!body) return r;
+    const day = (S.schedules || []).filter(s => s.date === ds);
+    body.querySelectorAll('.existing-item').forEach((el, i) => {
+      const s = day[i]; if(!s) return; const st = stateOf(recId(s));
+      if(st){ const b = document.createElement('span'); b.className = 'sim-bd ' + st; b.textContent = st === 'add' ? 'SIM新規' : 'SIM変更'; el.insertBefore(b, el.firstChild); }
+    });
+    if(!body.querySelector('.sim-note')){
+      const n = document.createElement('div'); n.className = 'sim-note';
+      n.textContent = '🧪 SIM(TEST) — 保存しても 実 B-05 は 変わりません（SIM 保存先: B-06_MEMO/sim/b05/' + ds.slice(0, 7) + '.json・全員で 共有）';
+      body.insertBefore(n, body.firstChild);
+    }
+    return r;
+  };
+
+  /* クリック: 候補 / 未手配 (日付の セルの クリック より 先に 受ける) */
+  document.addEventListener('click', ev => {
+    const c = ev.target.closest && ev.target.closest('.sim-cand, .sim-unarr');
+    if(!c) { if(!ev.target.closest || !ev.target.closest('.sim-pick')) closePick(); return; }
+    ev.stopPropagation(); ev.preventDefault();
+    if(c.classList.contains('sim-cand')) openPick(c, c.dataset.rec); else openUnarr(c.dataset.slot);
+  }, true);
+  function closePick(){ const p = document.getElementById('sim-pick'); if(p) p.remove(); }
+  function openPick(anchor, rid){
+    closePick();
+    const M = SIM.match; if(!M) return;
+    const rec = (S.schedules || []).find(s => recId(s) === rid); if(!rec) return;
+    const pol = str(rec.pol).toUpperCase();
+    const c = M.slots.filter(x => x.short && x.short === rec.packer && x.port === pol && inR(rec.date, x));
+    const list = c.length ? c : M.slots.filter(x => inR(rec.date, x));
+    const p = document.createElement('div'); p.id = 'sim-pick'; p.className = 'sim-pick';
+    p.innerHTML = '<div class="sim-pick-h">B-06 の どの ブッキング？ <span class="muted">(' + esc(rec.truck) + ' ' + esc(rec.packer) + ' ' + esc(rec.hon) + '本)</span></div>'
+      + list.map(x => '<button data-k="' + esc(x.key) + '">' + slotInfo(x) + ' <span class="muted">' + esc(x.short || x.packer) + ' ' + (x.n == null ? '?' : esc(x.n)) + '本</span></button>').join('')
+      + '<button data-k="" class="muted">選択を 解除</button>';
+    document.body.appendChild(p);
+    const r = anchor.getBoundingClientRect();
+    p.style.left = Math.min(window.innerWidth - 380, r.left) + 'px'; p.style.top = Math.min(window.innerHeight - 40, r.bottom + 4) + 'px';
+    p.addEventListener('click', async ev => {
+      const b = ev.target.closest('button'); if(!b) return; ev.stopPropagation();
+      const k = b.dataset.k, sl = M.slots.find(x => x.key === k);
+      closePick();
+      try{
+        await mutate(M.ym + '.json', doc => { if(sl) doc.links[rid] = {key:sl.key, bookkey:sl.bookkey, bkg:sl.bkgRaw, at:nowIso(), by:who()}; else delete doc.links[rid]; },
+          {op:sl ? '連結' : '連結解除', kind:'link', id:rid, s:(rec.date || '') + ' ' + rec.truck + (sl ? ' → ' + (sl.bkgRaw || sl.key) : '')});
+        render(); toast(sl ? 'B-06 の ブッキングと 連結しました (SIM)' : '連結を 解除しました (SIM)', 'ok');
+      }catch(e){ toast('SIM 保存 失敗: ' + e.message, 'err'); }
+    });
+  }
+  function openUnarr(key){
+    const M = SIM.match; const x = M && M.slots.find(s => s.key === key); if(!x) return;
+    openSchedModal(x.d, null, true);
+    const set = (id, v) => { const el = document.getElementById(id); if(el && v != null && v !== '') el.value = v; return el; };
+    const fp = document.getElementById('fPacker');
+    if(fp && x.short){ const o = Array.from(fp.options).find(o => o.value === x.short) || Array.from(fp.options).find(o => o.value && (o.value.indexOf(x.short) >= 0 || x.short.indexOf(o.value) >= 0)); if(o) fp.value = o.value; }
+    if(x.n != null) set('fHon', x.n);
+    set('fBkg', x.bkgRaw);
+    if(x.cycut) set('fCycut', str(x.cycut).slice(0, 10));
+    const ft = document.getElementById('fTime'); if(ft && x.t && Array.from(ft.options).some(o => o.value === x.t)) ft.value = x.t;
+    set('fComment', ['B-06', x.vessel ? '本船 ' + firstLine(x.vessel) : '', x.delivery ? '搬入先 ' + firstLine(x.delivery) : ''].filter(Boolean).join(' / '));
+    document.querySelectorAll('#schedModalBody .form-section-label').forEach(el => { if(el.textContent === '新規登録') el.textContent = '新規登録（B-06 未手配 から）'; });
+  }
+
+  /* ══ ツールバー: SIM 変更一覧・初期化・状態 ══ */
+  function toolbar(){
+    const bar = document.getElementById('ctrlBar'); if(!bar || document.getElementById('sim-tools')) return;
+    const imp = bar.querySelector('[onclick="openImportModal()"]'); if(imp) imp.style.display = 'none';
+    const w = document.createElement('span'); w.id = 'sim-tools'; w.style.cssText = 'display:inline-flex;gap:6px;align-items:center;margin-left:6px';
+    w.innerHTML = '<button class="btn btn-ghost btn-sm" id="sim-diff">📝 SIM 変更一覧</button><button class="btn btn-ghost btn-sm" id="sim-reset">↺ SIM 変更初期化（この月）</button><span id="sim-info" class="sim-info"></span>';
+    bar.appendChild(w);
+    document.getElementById('sim-diff').addEventListener('click', openDiff);
+    document.getElementById('sim-reset').addEventListener('click', resetMonth);
+  }
+  function paintInfo(){
+    toolbar();
+    const el = document.getElementById('sim-info'); if(!el) return;
+    const f = SIM.F[curYm() + '.json']; const K = f ? f.doc.sched : null;
+    const n = K ? Object.keys(K.add).length + Object.keys(K.mod).length + Object.keys(K.del).length : 0;
+    const M = SIM.match;
+    el.innerHTML = 'SIM 変更 <b>' + n + '</b>' + (M ? ' · 未手配 <b>' + M.unarr.length + '</b>' : '')
+      + (SIM.b6.err ? ' · <span style="color:var(--warn)">' + esc(SIM.b6.err) + '</span>' : SIM.b6.loading ? ' · B-06 読込中…' : '');
+  }
+  const FIELD_JA = {leenai_truck:'ドレー', leenai_packer:'圧縮場', leenai_scheduletime:'時間', leenai_cttype:'品目/CT', leenai_hon:'本数', leenai_status:'状態', leenai_bkgno:'BKG', leenai_comment:'備考',
+    cr0e2_color:'色', cr0e2_textcolor:'文字色', cr0e2_leenai_banyu:'搬入票', cr0e2_leenai_po:'PO', leenai_scheddate:'日付', leenai_pol:'POL'};
+  const vNorm = v => (v == null || v === false || v === '') ? '' : String(v);   /* 空・false・無し は 同じ と みなす */
+  async function openDiff(){
+    const ym = curYm();
+    let f; try{ f = await loadFile(ym + '.json'); }catch(e){ toast('SIM を 読めません: ' + e.message, 'err'); return; }
+    const K = f.doc.sched; let rows = '';
+    Object.values(K.add).forEach(a => { rows += '<tr><td><span class="sim-bd add">新規</span></td><td>' + esc(sumRec(a)) + '</td><td></td></tr>'; });
+    Object.entries(K.mod).forEach(([id, m]) => { const o = m.orig || {};
+      const ch = Object.keys(m.set).filter(k => vNorm(m.set[k]) !== vNorm(o[k])).map(k => esc(FIELD_JA[k] || k) + ': ' + esc(o[k] == null ? '' : o[k]) + ' → <b>' + esc(m.set[k]) + '</b>').join('<br>');
+      rows += '<tr><td><span class="sim-bd mod">変更</span></td><td>' + esc(sumRec(o)) + '</td><td>' + (ch || '<span class="muted">(違い なし)</span>') + '</td></tr>'; });
+    Object.values(K.del).forEach(d => { rows += '<tr><td><span class="sim-bd del">削除</span></td><td><s>' + esc(sumRec(d.orig || {})) + '</s></td><td></td></tr>'; });
+    Object.entries(f.doc.links).forEach(([id, l]) => { const r = (S.schedules || []).find(s => recId(s) === id);
+      rows += '<tr><td><span class="sim-bd">連結</span></td><td>' + esc(r ? r.date + ' ' + r.truck + ' ' + r.packer : id) + '</td><td>→ ' + esc(l.bkg || l.key) + '</td></tr>'; });
+    const log = f.doc.log.slice(0, 30).map(l => '<div>' + esc(str(l.at).slice(5, 16).replace('T', ' ')) + ' ' + esc(l.by) + ' — ' + esc(l.op) + ' ' + esc(l.s) + '</div>').join('');
+    let ov = document.getElementById('sim-diff-ov'); if(ov) ov.remove();
+    ov = document.createElement('div'); ov.id = 'sim-diff-ov'; ov.className = 'modal-overlay open';
+    ov.innerHTML = '<div class="modal" style="width:760px"><div class="modal-header"><div><div class="modal-title">📝 SIM 変更一覧 — ' + esc(ym) + '</div><div class="modal-date">元 B-05 との 違い（SIM 保存: B-06_MEMO/sim/b05/' + esc(ym) + '.json'
+      + (f.doc.updated_by ? ' · 最終 ' + esc(f.doc.updated_by) + ' ' + esc(str(f.doc.updated_at).slice(5, 16).replace('T', ' ')) : '') + '）</div></div><button class="modal-close" id="sim-diff-x">×</button></div>'
+      + '<div class="modal-body">' + (rows ? '<table class="sc-table" style="width:100%"><thead><tr><th>種類</th><th>予定</th><th>違い</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="muted">この月の SIM 変更は ありません</div>')
+      + (log ? '<div class="form-section-label">履歴（新しい順 30 件）</div><div style="font-size:11px;color:var(--text2);line-height:1.7">' + log + '</div>' : '') + '</div></div>';
+    document.body.appendChild(ov);
+    ov.addEventListener('click', ev => { if(ev.target === ov || ev.target.id === 'sim-diff-x') ov.remove(); });
+  }
+  async function resetMonth(){
+    const ym = curYm();
+    if(!confirm(ym + ' の SIM 変更（新規・変更・削除・連結）を すべて 消して、元の B-05 の 表示に 戻します。\n全員の SIM から 消えます。よろしいですか？')) return;
+    try{
+      const [a, b] = monthRange(ym);
+      await mutate(ym + '.json', doc => { doc.sched = {add:{}, mod:{}, del:{}}; doc.links = {}; }, {op:'初期化', kind:'all', id:'', s:ym});
+      const fx = SIM.F['exc.json'] || await loadFile('exc.json');
+      const inM = x => { const d = str(x && x.leenai_exceptdate).slice(0, 10); return d >= a && d <= b; };
+      const has = ['add', 'mod', 'del'].some(k => Object.entries(fx.doc.exc[k]).some(([id, v]) => inM(k === 'add' ? v : k === 'mod' ? Object.assign({}, v.orig, v.set) : v.orig)));
+      if(has) await mutate('exc.json', doc => { ['add', 'mod', 'del'].forEach(k => Object.keys(doc.exc[k]).forEach(id => { const v = doc.exc[k][id];
+        if(inM(k === 'add' ? v : k === 'mod' ? Object.assign({}, v.orig, v.set) : v.orig)) delete doc.exc[k][id]; })); }, {op:'初期化', kind:'exc', id:'', s:ym});
+      await loadFromDataverse(); render();
+      toast(ym + ' の SIM 変更を 初期化しました', 'ok');
+    }catch(e){ toast('初期化 失敗: ' + e.message, 'err'); }
+  }
+
+  /* ══ 元 B-05 の 更新 検知 ══ */
+  async function checkStale(){
+    try{
+      const tx = SIM.loadOrigText ? await SIM.loadOrigText() : null;
+      if(!tx) return;
+      const m = tx.match(/version:\s*'([\d.]+)'/);
+      const el = document.getElementById('sim-stale');
+      if(m && el && m[1] !== SIM.src.version){ el.textContent = '⚠ 元 B-05 が更新されました（v' + m[1] + '）— この SIM は v' + SIM.src.version + ' の 写し'; SIM.staleVersion = m[1]; }
+    }catch(e){}
+  }
+
+  /* ══ デモ (B-06 ?demo=1 から 開いた 時): B-06 の 合成データ だけ。Dataverse は 読まない ══ */
+  async function demoGet(path){
+    const p = String(path);
+    let api = null; try{ api = SIM.opener.B6SIM; }catch(e){}
+    if(p.indexOf('leenai_b05_drayschedules') === 0){
+      const rg = parseRange(path); if(!rg || !api) return {value:[]};
+      const rows = clone(await api.b05rows(rg[0], rg[1])) || [];
+      return {value:rows.map(r => ({leenai_b05_drayscheduleid:'demo-' + r.name, leenai_name:r.name, leenai_scheddate:r.rawdate || (r.date + 'T00:00:00Z'), leenai_truck:r.truck,
+        leenai_packer:r.packer, leenai_scheduletime:r.time, leenai_cttype:r.cttype, leenai_hon:r.hon, leenai_status:r.status, leenai_pol:r.pol, leenai_bkgno:r.bkgno, leenai_comment:''}))};
+    }
+    if(p.indexOf('leenai_b05_drayrules') === 0) return {value:[{leenai_b05_drayruleid:'demo-rule-1', leenai_truck:'デモ運送A', leenai_rule:'weekday', leenai_timezone:null, leenai_hon:1, leenai_timerange:'06:00~08:30', leenai_pol:'TOKYO', leenai_active:true}]};
+    return {value:[]};   /* 例外・COMPASS は 空 */
+  }
+  SIM.demoMaster = async function(name){
+    if(name !== 'dray_packer') return [];
+    let api = null; try{ api = SIM.opener.B6SIM; }catch(e){}
+    const t = new Date(), ym = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0');
+    const set = new Set();
+    try{ for(const m of [-1, 0, 1]){ const d = new Date(t.getFullYear(), t.getMonth() + m, 1); const y = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); const rg = monthRange(y);
+      (clone(await api.slots(rg[0], rg[1])) || []).forEach(x => { if(x.short) set.add(x.short); });
+      (clone(await api.b05rows(rg[0], rg[1])) || []).forEach(x => { if(x.packer) set.add(x.packer); }); } }catch(e){}
+    void ym;
+    return Array.from(set).sort().map(s => ({kind:'圧縮場', name:s, short:s}));
+  };
+
+  SIM.beforeReady = async function(){
+    if(SIM.masterInit) await SIM.masterInit();   /* 共通マスター → 定数 (sim-master.js) */
+    checkStale();
+  };
+
+  /* 見た目 */
+  const css = document.createElement('style');
+  css.textContent = '.sim-sec{margin-top:3px;padding-top:3px;border-top:1px dashed var(--border)}.sim-lbl{font-size:9px;color:#e8590c;font-weight:700}'
+    + '.sim-ln{font-size:10px;line-height:1.35;color:var(--text2);margin:1px 0}.sim-ln.add{color:var(--text)}.sim-ln.del{opacity:.7}.sim-who{color:var(--text)}'
+    + '.sim-bd{display:inline-block;font-size:9px;font-weight:700;padding:0 3px;border-radius:3px;margin-right:3px;background:var(--surface2);border:1px solid var(--border)}'
+    + '.sim-bd.add{background:#e8590c;color:#fff;border-color:#e8590c}.sim-bd.mod{background:#f59f00;color:#000;border-color:#f59f00}.sim-bd.del{background:#868e96;color:#fff;border-color:#868e96}'
+    + '.sim-lk{font-size:10px}.sim-no{font-size:9px;color:var(--text3)}'
+    + '.sim-cand{cursor:pointer;font-size:10px;color:#e8590c;border:1px solid #e8590c;border-radius:3px;padding:0 3px;font-weight:700}.sim-cand:hover{background:#e8590c;color:#fff}'
+    + '.sim-unarr{cursor:pointer;font-size:10px;line-height:1.35;border:1.5px dashed #e8590c;border-radius:5px;padding:2px 4px;margin:2px 0;color:var(--text2)}.sim-unarr:hover{background:rgba(232,89,12,.12)}'
+    + '.sim-pick{position:fixed;z-index:9999;width:370px;max-height:320px;overflow:auto;background:var(--surface);border:1px solid #e8590c;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.4);padding:6px;display:flex;flex-direction:column;gap:3px}'
+    + '.sim-pick-h{font-size:11px;font-weight:700;padding:2px 4px}.sim-pick button{text-align:left;font-size:11px;padding:5px 6px;border:1px solid var(--border);border-radius:5px;background:var(--surface2);color:var(--text);cursor:pointer;font-family:inherit}'
+    + '.sim-pick button:hover{border-color:#e8590c}.sim-pick .muted,.sim-info .muted{color:var(--text3)}.sim-info{font-size:11px;color:var(--text2)}'
+    + '.sim-note{font-size:11px;color:#e8590c;border:1px dashed #e8590c;border-radius:6px;padding:4px 8px}';
+  document.head.appendChild(css);
+})();

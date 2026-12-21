@@ -1374,6 +1374,7 @@ details.rp summary{cursor:pointer;font-size:12.5px}
         <button class="b6-btn" id="b5-load">照合</button>
         <label>状態 <select class="b6-sel" id="b5-filter"></select></label>
         <button class="b6-btn" id="b5-map">Packer 表記マッピング</button>
+        <button class="b6-btn" id="b5-sim" title="B-05 と 同じ 画面の シミュレーション版 を 別の 窓で 開く（実 B-05 は 変わりません・SIM の 変更は 全員で 共有）" style="border-color:#e8590c;color:#e8590c">🧪 B-05 SIM(TEST)</button>
         <span class="muted">読み取り専用 — B-05 テーブルには書き込みません。行をクリックすると「B-05 へ送る場合」のプレビュー。</span>
       </div>
       <div class="b6-sum" id="b5-sum"></div>
@@ -1673,7 +1674,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.98', date:'2026-12-18', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'3.99', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -8699,25 +8700,46 @@ function openQty(b, a){
 }
 
 /* ══════════ B05CHECK (③ — 読み取り専用。B-05 への書き込みは一切しない) ══════════ */
+/* B-05 の 対象 = 関東 (KANTO) の TOKYO・YOKOHAMA の 割り当て の 日付 (from〜to に かかる もの)。B05CHECK と B-05 SIM で 共通 (v3.99) */
+async function b05Slots(from, to){
+  const as = await S.store.asgByDate(from, to);
+  const bks = new Map((await S.store.bookingsByKeys(Array.from(new Set(as.map(a=>a.bookkey))))).map(b=>[b.bookkey,b]));
+  const slots = [];
+  as.forEach(a => {
+    const b = bks.get(a.bookkey); if(!b || b.region!=='KANTO') return;
+    const port = str(b.port).trim().toUpperCase(); if(!B05_PORTS.includes(port)) return;
+    (a.slots||[]).forEach((s, i) => {
+      if(!s.d) return;
+      const end = s.d2 || s.d;
+      if(end<from || s.d>to) return;
+      slots.push({d:s.d, d2:s.d2||null, n:s.n, t:s.t||'', bkg:normBkg(b.bkgno), bkgRaw:firstLine(b.bkgno), packer:a.packer, short:packerShort(a.packer), port:port, b:b, a:a, i:i});
+    });
+  });
+  return slots;
+}
+/* B-05 SIM(TEST) (b05sim/ — 別の 窓・同じ 出所) が 読む 窓口。読み取り だけ。SIM は この タブの ログインを 借りる (window.opener) */
+window.B6SIM = {
+  demo: CFG.DEMO,
+  async slots(from, to){
+    return (await b05Slots(from, to)).map(s => ({key:s.a.bookkey+'|'+(s.a.id||s.a.seq)+'|'+s.i+'|'+s.d, bookkey:s.a.bookkey, d:s.d, d2:s.d2, n:s.n, t:s.t, bkg:s.bkg, bkgRaw:s.bkgRaw,
+      packer:s.packer, short:s.short, port:s.port, vessel:firstLine(s.b.vessel), cycut:s.b.cycut||'', delivery:str(s.b.delivery), invoiceno:firstLine(s.b.invoiceno)}));
+  },
+  async b05rows(from, to){ return CFG.DEMO ? S.store.b05(from, to) : []; },   /* デモ の 合成 B-05 (実データ の 時は SIM が 自分で Dataverse を 読む) */
+};
+let b05SimWin = null;
+function openB05Sim(){
+  if(b05SimWin && !b05SimWin.closed){ try{ b05SimWin.focus(); }catch(e){} return; }
+  const w = window.open('b05sim/'+(CFG.DEMO ? '?demo=1' : ''), 'LEENAI_B05SIM');   /* noopener に しない (SIM が この タブの ログインを 借りる) */
+  if(!w){ toast('ポップアップが 止められました — このサイトの ポップアップを 許可してください', 'warn'); return; }
+  b05SimWin = w; try{ w.focus(); }catch(e){}
+}
 async function loadB05Tab(){
   const ym = $('#b5-month').value; if(!ym) return;
   const R = monthRange(ym);
   LEENAI.loading.show('B-05 と照合中…');
   try{
-    const as = await S.store.asgByDate(R.from, R.to);
-    const bks = new Map((await S.store.bookingsByKeys(Array.from(new Set(as.map(a=>a.bookkey))))).map(b=>[b.bookkey,b]));
+    const slots = await b05Slots(R.from, R.to);
     const b05 = (await S.store.b05(R.from, R.to)).filter(r => B05_PORTS.includes(str(r.pol).toUpperCase()));
-    const slots = [];
-    as.forEach(a => {
-      const b = bks.get(a.bookkey); if(!b || b.region!=='KANTO') return;
-      const port = str(b.port).trim().toUpperCase(); if(!B05_PORTS.includes(port)) return;
-      (a.slots||[]).forEach(s => {
-        if(!s.d) return;
-        const end = s.d2 || s.d;
-        if(end<R.from || s.d>R.to) return;
-        slots.push({d:s.d, d2:s.d2||null, n:s.n, t:s.t||'', bkg:normBkg(b.bkgno), bkgRaw:firstLine(b.bkgno), packer:a.packer, short:packerShort(a.packer), port:port, b:b, a:a});
-      });
-    });
     const used = new Set();
     const inR = (r, s) => s.d2 ? (r.date>=s.d && r.date<=s.d2) : r.date===s.d;
     const res = slots.map(s => {
@@ -14239,6 +14261,7 @@ function initUI(){
   $('#b5-load').addEventListener('click', loadB05Tab);
   $('#b5-filter').addEventListener('change', renderB05);
   $('#b5-map').addEventListener('click', b05MapReport);
+  $('#b5-sim').addEventListener('click', openB05Sim);
   $('#b5-body').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-i]'); if(tr) b05Preview(+tr.dataset.i); });
   /* 取込・出力 */
   $('#io-file').addEventListener('change', onImportFiles);
