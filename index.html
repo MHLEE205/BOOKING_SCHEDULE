@@ -768,7 +768,18 @@ html[data-msgd=letter] .b6-mcl .b6-ml .mi{border-radius:6px}
 .mp-grip{position:absolute;left:0;top:0;bottom:0;width:6px;cursor:ew-resize}
 .mp-grip:hover{background:color-mix(in srgb,var(--accent) 30%,transparent)}
 .me-host{display:flex;flex-direction:column;flex:1;min-height:0}
-.me-bar{display:flex;gap:1px;align-items:center;padding:3px 6px;border-bottom:1px solid var(--border)}
+.me-bar{display:flex;flex-wrap:wrap;gap:1px 1px;align-items:center;padding:3px 6px;border-bottom:1px solid var(--border);position:relative}
+/* v4.05 パレット・書体 */
+.me-bar .me-g{display:inline-flex;align-items:center;gap:0}
+.me-bar button.me-dd{min-width:13px;width:13px;padding:0;font-size:9px;color:var(--text3);margin-right:2px}
+.me-bar button.me-hl{border-color:color-mix(in srgb,var(--text3) 35%,transparent)}
+.me-bar .me-ff{height:22px;max-width:76px;background:var(--surface);color:var(--text2);border:1px solid var(--border);border-radius:4px;font:inherit;font-size:11.5px;padding:0 2px;margin:0 2px;cursor:pointer}
+.me-pal{position:absolute;z-index:30;display:flex;gap:3px;padding:4px;background:var(--surface);border:1px solid var(--border);border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.28)}
+.me-pal button{min-width:24px;height:22px;border:1px solid var(--border);border-radius:4px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;background:var(--surface2)}
+.me-pal button:hover{outline:2px solid var(--accent);outline-offset:-1px}
+.me-pal button.none{font-weight:400;font-size:11px;padding:0 6px;color:var(--text2)}
+/* 黒い 画面: マーカー (背景色) の 上の 字は 濃い 色に (字の 色を 決めて いる 時は その 色) */
+[data-theme="dark"] .me-ed [style*="background-color"]:not([style*="transparent"]),[data-theme="dark"] .bk-mtxt [style*="background-color"]:not([style*="transparent"]){color:#1f2937}
 .me-bar button{background:none;border:1px solid transparent;color:var(--text2);border-radius:4px;min-width:24px;height:22px;padding:0 4px;font:inherit;font-size:12px;cursor:pointer}
 .me-bar button:hover{background:var(--surface2);border-color:var(--border)}
 .me-bar button.me-save{margin-left:auto}
@@ -1731,7 +1742,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.04', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.05', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -7625,6 +7636,14 @@ function memoStore(){ return S.memo || (S.memo = CFG.DEMO ? makeMemMemo() : SpMe
 /* ── 貼り付け HTML の消毒 (他の人の画面にも出るので厳しめ) ── */
 const MEMO_TAGS = new Set(['B','STRONG','I','EM','U','S','STRIKE','BR','DIV','P','SPAN','FONT','TABLE','THEAD','TBODY','TFOOT','TR','TD','TH','COLGROUP','COL','UL','OL','LI','IMG','H1','H2','H3','H4','HR','BLOCKQUOTE','PRE','CODE','SUB','SUP']);
 const MEMO_DROP = new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','LINK','META','TITLE','HEAD','SVG','MATH','FORM','INPUT','BUTTON','TEXTAREA','SELECT','TEMPLATE','NOSCRIPT','VIDEO','AUDIO','CANVAS']);
+/* v4.05 (Cowork 20261221-1352-1): メモの マーカー色・文字色の パレット・書体 3 つ */
+const ME_HL = [['#fde68a','黄'],['#d9f99d','黄緑'],['#bae6fd','水色'],['#fbcfe8','ピンク'],['#fed7aa','オレンジ'],['#ddd6fe','紫'],['#e5e7eb','灰']];
+const ME_FC = [['#22a35a','緑'],['#e8890c','オレンジ'],['#9b6cf6','紫'],['#868e96','灰'],['#92400e','茶']];
+const ME_FONTS = {min:['明朝','Yu Mincho,游明朝,MS Mincho,serif'], ud:['UDゴシック','BIZ UDPGothic,Meiryo,sans-serif'], mono:['等幅','Consolas,MS Gothic,monospace']};
+/* font-family は この 3 つ だけ 通す (引用符・空白・大文字を 無視して 比べ、決まった 書き方に 直す)。ほかは 捨てる */
+const meFontNorm = v => str(v).replace(/["'\s]/g, '').toLowerCase();
+const ME_FONT_OK = new Map(Object.values(ME_FONTS).map(([, f]) => [meFontNorm(f), f]));
+const meFontOk = v => ME_FONT_OK.get(meFontNorm(v)) || '';
 const MEMO_CSS = /^(color|background-color|background|font-weight|font-style|font-size|text-decoration|text-align|vertical-align|border|border-(top|right|bottom|left|collapse|color|width|style)|padding|width|white-space)$/;
 const MEMO_IMG = /^img\/\d{6}\/[0-9a-f-]{36}\.(png|jpe?g|gif|webp)$/;
 const MEMO_PDF = /^memo_files\/[A-Za-z0-9_-]{1,60}\/[0-9a-f-]{36}\.pdf$/;   /* v3.87 PDF (SharePoint の 元の ファイル — メモには 場所・名前・ページ数・大きさ だけ) */
@@ -7655,11 +7674,12 @@ function memoSanitize(html){
       }
       const st = n.getAttribute('style');
       if(st){
-        const ok = st.split(';').map(x=>x.trim()).filter(Boolean).filter(d => {
-          const i = d.indexOf(':'); if(i<0) return false;
+        const ok = st.split(';').map(x=>x.trim()).filter(Boolean).map(d => {
+          const i = d.indexOf(':'); if(i<0) return '';
           const p = d.slice(0,i).trim().toLowerCase(), v = d.slice(i+1).trim().toLowerCase();
-          return MEMO_CSS.test(p) && !/url\(|image-set|image\(|expression|javascript|@import|[<>\\"']/.test(v);
-        });
+          if(p==='font-family'){ const f = meFontOk(v); return f ? 'font-family:'+f : ''; }   /* v4.05: 決まった 3 つ だけ */
+          return MEMO_CSS.test(p) && !/url\(|image-set|image\(|expression|javascript|@import|[<>\\"']/.test(v) ? d : '';
+        }).filter(Boolean);
         if(ok.length) keep.style = ok.join(';');
       }
       Array.from(n.attributes).forEach(a => n.removeAttribute(a.name));
@@ -7777,9 +7797,13 @@ function makeMemoEditor(host, opt){
   opt = opt || {};
   host.innerHTML = '<div class="me-bar">'
     + '<button data-c="bold" title="太字 (Ctrl+B)"><b>B</b></button><button data-c="underline" title="下線"><u>U</u></button>'
-    + '<button data-c="fcClear" title="黒（標準の文字色）" class="fc-def">A</button>'
+    + '<span class="me-g"><button data-c="fcClear" title="黒（標準の文字色）" class="fc-def">A</button>'
     + '<button data-c="foreColor" data-v="#e5484d" title="赤字" class="fc-red">A</button><button data-c="foreColor" data-v="#3b82f6" title="青字" class="fc-blue">A</button>'
-    + '<button data-c="hiliteColor" data-v="#fde047" title="マーカー" style="background:#fde04788">ab</button>'
+    + '<button data-c="pal" data-p="fc" class="me-dd" title="ほかの 文字色（緑・オレンジ・紫・灰・茶）">▾</button></span>'
+    + '<span class="me-g"><button data-c="hl" class="me-hl" title="マーカー（最後に 使った 色）">ab</button>'
+    + '<button data-c="pal" data-p="hl" class="me-dd" title="マーカーの 色（なし = 消す）">▾</button></span>'
+    + '<select class="me-ff" title="書体（選んだ 文字だけ）"><option value="" hidden>書体</option><option value="std">標準</option>'
+    + Object.entries(ME_FONTS).map(([k, [l, f]]) => '<option value="'+k+'" style="font-family:'+f+'">'+l+'</option>').join('')+'</select>'
     + '<button data-c="fsDown" class="me-fs" title="文字を 小さく（小 11・中 13・大 16・特大 20 px）— Ctrl+Shift+&lt;">A−</button>'
     + '<button data-c="fsUp" class="me-fs" title="文字を 大きく（小 11・中 13・大 16・特大 20 px）— Ctrl+Shift+&gt;">A＋</button>'
     + '<button data-c="insertUnorderedList" title="箇条書き">•≡</button>'
@@ -8013,19 +8037,69 @@ function makeMemoEditor(host, opt){
   /* v4.01 黒 A: 選んだ 文字の 色指定を 外す (= 標準の 文字色。ライトは 黒・ダークは 明るい 字)。
      いったん 目印の 色で 塗って (中の 赤・青も まとめて 置き換わる)、その 色だけ 外す — 選んで いない 部分の 色は そのまま */
   const FC_MARK = 'rgb(1, 2, 3)';
-  const fcClear = () => {
-    const sel = window.getSelection();
-    if(!sel || !sel.rangeCount || sel.isCollapsed || !ed.contains(sel.anchorNode)){ setSt('黒に する 文字を 選んでから 押してください'); return; }
-    ed.focus(); document.execCommand('styleWithCSS', false, true);
-    document.execCommand('foreColor', false, '#010203');
-    ed.querySelectorAll('[style*="color"], font[color]').forEach(el => {
-      if(el.tagName==='FONT'){ if(/^#?010203$/i.test(el.getAttribute('color') || '')) el.removeAttribute('color'); }
-      else if(el.style.color===FC_MARK){ el.style.removeProperty('color'); }
+  /* 選択を 覚える (書体の 選択欄・パレットを 押すと 編集欄の 選択が 消える ことが ある — v4.05) */
+  let lastRg = null;
+  const rgSave = () => { if(!ed.isConnected){ document.removeEventListener('selectionchange', rgSave); return; } const s = window.getSelection(); if(s && s.rangeCount && ed.contains(s.anchorNode)) lastRg = s.getRangeAt(0).cloneRange(); };
+  document.addEventListener('selectionchange', rgSave);
+  const rgBack = () => { ed.focus(); const s = window.getSelection();
+    if(lastRg && (!s.rangeCount || !ed.contains(s.anchorNode))){ s.removeAllRanges(); s.addRange(lastRg); } };
+  const hasSel = () => { const s = window.getSelection(); return s && s.rangeCount && !s.isCollapsed && ed.contains(s.anchorNode); };
+  /* 目印の 値で 塗って (中の 指定も まとめて 置き換わる) その 値だけ 外す — 選んで いない 部分は そのまま */
+  const unset = (cmd, mark, prop, isMark, fontAttr) => {
+    document.execCommand('styleWithCSS', false, true);
+    document.execCommand(cmd, false, mark);
+    ed.querySelectorAll('[style], font').forEach(el => {
+      if(el.tagName==='FONT' && fontAttr && isMark(el.getAttribute(fontAttr) || '')) el.removeAttribute(fontAttr);
+      if(el.style && isMark(el.style.getPropertyValue(prop))) el.style.removeProperty(prop);
       if(!el.getAttribute('style')) el.removeAttribute('style');
       if((el.tagName==='SPAN' || el.tagName==='FONT') && !el.attributes.length) el.replaceWith(...Array.from(el.childNodes));
     });
     ed.normalize(); schedule();
   };
+  const fcClear = () => {
+    rgBack();
+    if(!hasSel()){ setSt('黒に する 文字を 選んでから 押してください'); return; }
+    unset('foreColor', '#010203', 'color', v => v===FC_MARK || /^#?010203$/i.test(v), 'color');
+  };
+  const run = (cmd, v) => { rgBack(); document.execCommand('styleWithCSS', false, true); document.execCommand(cmd, false, v); schedule(); };
+  /* マーカー: 本体 = 最後に 使った 色 (人ごと・この PC)。最初は 黄 */
+  const hlKey = 'b6_me_hl_'+str(userEmail()).toLowerCase();
+  const hlLast = () => { let v = ''; try{ v = localStorage.getItem(hlKey) || ''; }catch(e){} return ME_HL.some(x => x[0]===v) ? v : ME_HL[0][0]; };
+  const hlPaint = () => { const b = $('.me-hl', host); if(b){ b.style.background = hlLast(); b.style.color = '#1f2937'; } };
+  hlPaint();
+  const hlApply = v => {
+    if(!v){ rgBack(); if(!hasSel()){ setSt('マーカーを 消す 文字を 選んでから 押してください'); return; }
+      unset('hiliteColor', '#010203', 'background-color', x => x===FC_MARK); return; }
+    try{ localStorage.setItem(hlKey, v); }catch(e){} hlPaint(); run('hiliteColor', v);
+  };
+  const fontApply = k => {
+    rgBack();
+    if(!hasSel()){ setSt('書体を 変える 文字を 選んでから 選んでください'); return; }
+    if(k==='std'){ unset('fontName', 'b6std', 'font-family', v => /^["']?b6std["']?$/i.test(str(v).trim()), 'face'); return; }
+    const f = ME_FONTS[k]; if(f) run('fontName', f[1]);
+  };
+  /* パレット (▾): 外を 押す・Esc で 閉じる */
+  let palEl = null;
+  const palClose = () => { if(palEl){ palEl.remove(); palEl = null; document.removeEventListener('mousedown', palOut, true); document.removeEventListener('keydown', palEsc, true); } };
+  const palOut = ev => { if(palEl && !palEl.contains(ev.target) && !ev.target.closest('.me-dd')) palClose(); };
+  const palEsc = ev => { if(ev.key==='Escape'){ ev.stopPropagation(); ev.preventDefault(); palClose(); } };
+  const palOpen = btn => {
+    const kind = btn.dataset.p; if(palEl){ const same = palEl.dataset.p===kind; palClose(); if(same) return; }
+    const bar = $('.me-bar', host), P = kind==='hl' ? ME_HL : ME_FC;
+    palEl = document.createElement('div'); palEl.className = 'me-pal'; palEl.dataset.p = kind;
+    palEl.innerHTML = P.map(([v, l]) => '<button type="button" data-v="'+v+'" title="'+esc(l)+'" style="'+(kind==='hl' ? 'background:'+v+';color:#1f2937' : 'color:'+v)+'">'+(kind==='hl' ? 'ab' : 'A')+'</button>').join('')
+      + (kind==='hl' ? '<button type="button" data-v="" class="none" title="マーカーを 消す">なし</button>' : '');
+    bar.appendChild(palEl);
+    palEl.style.left = Math.max(0, Math.min(btn.offsetLeft - 4, bar.clientWidth - palEl.offsetWidth - 4))+'px';
+    palEl.style.top = (btn.offsetTop + btn.offsetHeight + 2)+'px';
+    palEl.addEventListener('mousedown', ev => ev.preventDefault());
+    palEl.addEventListener('click', ev => { ev.stopPropagation(); const b = ev.target.closest('button[data-v]'); if(!b) return;
+      const v = b.dataset.v; palClose(); if(kind==='hl') hlApply(v); else run('foreColor', v); });
+    document.addEventListener('mousedown', palOut, true); document.addEventListener('keydown', palEsc, true);
+  };
+  { const ff = $('.me-ff', host);
+    ff.addEventListener('mousedown', rgSave);
+    ff.addEventListener('change', () => { const k = ff.value; ff.value = ''; if(k) fontApply(k); }); }
   $('.me-bar', host).addEventListener('mousedown', ev => { if(ev.target.closest('button')) ev.preventDefault(); });
   $('.me-bar', host).addEventListener('click', ev => {
     const b = ev.target.closest('button[data-c]'); if(!b) return;   /* 状態欄のボタン (再読込など) は別処理 */
@@ -8034,6 +8108,8 @@ function makeMemoEditor(host, opt){
     if(b.dataset.c==='save'){ saveNow(); return; }
     if(b.dataset.c==='fsUp' || b.dataset.c==='fsDown'){ fsStep(b.dataset.c==='fsUp' ? 1 : -1); return; }
     if(b.dataset.c==='fcClear'){ fcClear(); return; }
+    if(b.dataset.c==='pal'){ palOpen(b); return; }
+    if(b.dataset.c==='hl'){ hlApply(hlLast()); return; }
     ed.focus(); document.execCommand('styleWithCSS', false, true);
     document.execCommand(b.dataset.c, false, b.dataset.v || null); schedule();
   });
@@ -8480,6 +8556,7 @@ function memoRichPv(root){
       const inner = walk(c);
       if(INL.has(tag)){
         let st = str(c.getAttribute('style')).split(';').map(x => x.trim()).filter(d => STY.test(d.split(':')[0].trim().toLowerCase())).join(';');
+        { const m = str(c.getAttribute('style')).match(/font-family\s*:\s*([^;]+)/i), f = m && meFontOk(m[1]); if(f) st += (st ? ';' : '')+'font-family:'+f; }   /* v4.05 */
         /* 文字の 大きさ (v3.49): セルの 中は 中 (13px) を 基準に 比で、大 (16px) まで — 枠から はみ出さない */
         { const m = str(c.getAttribute('style')).match(/font-size\s*:\s*([\d.]+)px/i);
           if(m){ const em = Math.min(+m[1], 16) / 13; st += (st ? ';' : '')+'font-size:'+(Math.round(em*100)/100)+'em'; } }
