@@ -432,9 +432,18 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 .b6-t td .cmt-tri.nw::before{content:'';position:absolute;top:-3px;right:-12px;width:6px;height:6px;border-radius:50%;background:#f59f00;box-shadow:0 0 0 1.5px var(--surface)}
 .b6-t tr.del td .cmt-tri{opacity:.6}
 /* 吹き出し (v3.71 → v3.73 シンプルに): 薄い 黄色 1 色・細い 灰色の 枠・角 4px・影は ほぼ なし・小さい しっぽ 1 つ。黒い 画面 = 暗い 背景 + 細い 枠 */
-:root{--bb-bg:#fffbe6;--bb-bd:#d4d0c4;--bb-tx:#212529;--bb-mu:#868e96;--bb-ln:#ebe6d4}
-[data-theme="dark"],[data-theme="focus"]{--bb-bg:#262a35;--bb-bd:#4b5163;--bb-tx:#e3e6ee;--bb-mu:#9aa1b2;--bb-ln:#373c4a}
-.b6-bub{position:fixed;z-index:80;width:auto;min-width:200px;max-width:260px;max-height:60vh;display:flex;flex-direction:column;background:var(--bb-bg);color:var(--bb-tx);border:1px solid var(--bb-bd);border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.08);font-size:12px;line-height:1.45;--ty:14px;--tx:20px}
+/* v4.06 (Cowork 20261221-1413-1): 漫画の 吹き出し — 角の とても 丸い 四角 (低いと 錠剤の 形) + 曲がった しっぽ (SVG・枠と 1 本の 線)。白 (黒い 画面 = 暗い) + 濃い 灰色の 枠 2px・影 なし・黄色 なし */
+:root{--bb-bg:#ffffff;--bb-bd:#4b5563;--bb-tx:#212529;--bb-mu:#868e96;--bb-ln:#e5e7eb}
+[data-theme="dark"],[data-theme="focus"]{--bb-bg:#23262f;--bb-bd:#c4c9d4;--bb-tx:#e3e6ee;--bb-mu:#9aa1b2;--bb-ln:#373c4a}
+.b6-bub{position:fixed;z-index:80;width:auto;min-width:200px;max-width:260px;max-height:60vh;display:flex;flex-direction:column;background:var(--bb-bg);color:var(--bb-tx);border:2px solid var(--bb-bd);border-radius:20px;box-shadow:none;font-size:12px;line-height:1.45;--ty:24px;--tx:24px}
+.b6-bub::after{display:none!important}
+/* しっぽ: 24×24 の SVG。(20,12) = 付け根の 真ん中 = 枠の 外側の 線。左 (sr) を 基本に 右 = 左右 反転・下 (sb) = 上へ・上 (st) = 下へ 回す */
+.b6-tail{position:absolute;width:24px;height:24px;overflow:visible;pointer-events:none;transform-origin:20px 12px;left:-22px;top:calc(var(--ty) - 14px)}
+.b6-tail .f{fill:var(--bb-bg)}
+.b6-tail .s{fill:none;stroke:var(--bb-bd);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sl>.b6-tail{left:calc(100% - 18px);transform:scaleX(-1)}
+.sb>.b6-tail{left:calc(var(--tx) - 22px);top:-14px;transform:rotate(90deg)}
+.st>.b6-tail{left:calc(var(--tx) - 22px);top:calc(100% - 10px);transform:rotate(-90deg)}
 .b6-bub[hidden]{display:none}
 .b6-bub::after{content:'';position:absolute;width:0;height:0;border:solid transparent}
 .b6-bub.sr::after{left:-6px;top:calc(var(--ty) - 5px);border-width:5px 6px 5px 0;border-right-color:var(--bb-bd)}
@@ -442,14 +451,14 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 .b6-bub.sb::after{top:-6px;left:calc(var(--tx) - 5px);border-width:0 5px 6px 5px;border-bottom-color:var(--bb-bd)}
 .b6-bub.st::after{bottom:-6px;left:calc(var(--tx) - 5px);border-width:6px 5px 0 5px;border-top-color:var(--bb-bd)}
 .b6-bub.busy{cursor:progress}
-.b6-bub .bh{display:flex;align-items:center;gap:2px;padding:4px 4px 2px 8px;font-size:10.5px;color:var(--bb-mu)}
+.b6-bub .bh{display:flex;align-items:center;gap:2px;padding:7px 10px 2px 14px;font-size:10.5px;color:var(--bb-mu)}
 .b6-bub .bt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .b6-bub .bi{display:inline-flex;gap:0;visibility:hidden}
 .b6-bub:hover .bi{visibility:visible}
 .b6-bub .ic{border:0;background:none;color:var(--bb-mu);min-width:18px;height:18px;border-radius:3px;cursor:pointer;font-size:10.5px;padding:0 3px;line-height:18px}
 .b6-bub .ic:hover{color:var(--bb-tx);background:rgba(127,127,127,.12)}
 .b6-bub .ic.on{color:var(--bb-tx);font-weight:700}
-.b6-bub .bl{flex:1;min-height:0;overflow:auto;padding:0 8px}
+.b6-bub .bl{flex:1;min-height:0;overflow:auto;padding:0 14px}
 .b6-bub .bl:empty{display:none}
 .b6-bub .bm{padding:4px 0}
 .b6-bub .bm + .bm,.b6-bub .bg2 + .bm,.b6-bub .bm + .bg2{border-top:1px solid var(--bb-ln)}
@@ -466,16 +475,17 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 .b6-bub .be{width:100%;box-sizing:border-box;border:1px solid var(--bb-bd);border-radius:3px;background:transparent;color:inherit;font:inherit;resize:none;padding:2px 5px}
 .b6-bub .bo2{display:flex;justify-content:flex-end;gap:10px;margin-top:2px}
 .b6-bub .bo2 .pri{color:var(--bb-tx)}
-.b6-bub .bn{display:flex;align-items:flex-end;gap:4px;padding:6px 8px 7px;border-top:1px solid var(--bb-ln)}
-.b6-bub .bn textarea{flex:1;min-height:22px;max-height:120px;box-sizing:border-box;border:1px solid var(--bb-bd);border-radius:3px;background:transparent;color:inherit;font:inherit;resize:none;padding:2px 6px;overflow:auto}
-.b6-bub .bn .bs{border:1px solid var(--bb-bd);background:transparent;color:var(--bb-mu);border-radius:3px;height:22px;padding:0 7px;font-size:11px;cursor:pointer}
+.b6-bub .bn{display:flex;align-items:flex-end;gap:4px;padding:6px 12px 10px 14px;border-top:1px solid var(--bb-ln)}
+.b6-bub .bn textarea{flex:1;min-height:22px;max-height:120px;box-sizing:border-box;border:1px solid var(--bb-ln);border-radius:10px;background:transparent;color:inherit;font:inherit;resize:none;padding:2px 6px;overflow:auto}
+.b6-bub .bn .bs{border:1px solid var(--bb-ln);background:transparent;color:var(--bb-mu);border-radius:10px;height:22px;padding:0 7px;font-size:11px;cursor:pointer}
 .b6-bub .bn .bs:hover{color:var(--bb-tx)}
-.b6-bub.pv{pointer-events:none;min-width:150px;padding:2px 8px;font-size:11.5px}
+.b6-bub.pv{pointer-events:none;min-width:150px;padding:5px 14px;font-size:11.5px}
 .b6-bub.pv .bm{padding:3px 0}
-#b6-board > .b6-cpin{zoom:1;position:absolute;z-index:1;max-width:180px;min-width:80px;background:var(--bb-bg);color:var(--bb-tx);border:1px solid var(--bb-bd);border-radius:4px;padding:2px 6px;font-size:11px;line-height:1.35;box-shadow:none;cursor:pointer}
-#b6-board > .b6-cpin::after{content:'';position:absolute;width:0;height:0;border:solid transparent;left:-5px;top:5px;border-width:4px 5px 4px 0;border-right-color:var(--bb-bd)}
+#b6-board > .b6-cpin{zoom:1;position:absolute;z-index:1;max-width:180px;min-width:80px;background:var(--bb-bg);color:var(--bb-tx);border:2px solid var(--bb-bd);border-radius:16px;padding:3px 10px 4px;font-size:11px;line-height:1.35;box-shadow:none;cursor:pointer;--ty:13px}
+#b6-board > .b6-cpin.fold{--ty:50%}
+#b6-board > .b6-cpin.fold>.b6-tail{top:calc(50% - 14px)}
 #b6-board > .b6-cpin.res{color:var(--bb-mu)}
-#b6-board > .b6-cpin.fold{min-width:0;padding:0 5px}
+#b6-board > .b6-cpin.fold{min-width:0;padding:0 8px}
 #b6-board > .b6-cpin .muted{color:var(--bb-mu)}
 #b6-board > .b6-cpin .cp-h{display:flex;align-items:center;gap:3px;white-space:nowrap;font-size:10.5px;color:var(--bb-mu)}
 #b6-board > .b6-cpin .cp-h b{font-weight:400}
@@ -1742,7 +1752,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.05', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.06', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -6473,6 +6483,9 @@ async function cmtDelAll(bk, tk){
 }
 /* 吹き出しを セルの 横に 置く (v3.71): 右 → 入らなければ 左 → それも だめなら 下。しっぽ (三角) は セルを 指す。
    el = 置く 箱 (position:fixed)・td = セル。戻り値 false = セルが 表の 見える 所に ない */
+/* v4.06 しっぽ (枠と つながる 1 本の 線): 付け根は 枠を 背景色で 隠し、曲線 2 本だけ 枠の 色で 描く */
+const BUB_TAIL = '<svg class="b6-tail" viewBox="-20 -12 24 24" aria-hidden="true"><path class="f" d="M4,-6.5 L0,-6.5 Q-8,-5 -16,10 Q-6,4.5 0,6.5 L4,6.5 Z"/><path class="s" d="M1,-6.5 Q-8,-5 -16,10 Q-6,4.5 1,6.5"/></svg>';
+function bubTail(el){ if(el && !el.querySelector(':scope > .b6-tail')) el.insertAdjacentHTML('beforeend', BUB_TAIL); }
 function cmtPlace(el, td){
   const wrap = document.getElementById('b6-board'); if(!el || !td || !td.isConnected || !wrap) return false;
   const r = td.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
@@ -6486,8 +6499,11 @@ function cmtPlace(el, td){
   el.style.left = Math.round(x)+'px'; el.style.top = Math.round(y)+'px';
   el.classList.remove('sr', 'sl', 'sb', 'st'); el.classList.add(side==='b' && y < r.top ? 'st' : 's'+side);
   /* しっぽの 位置: 左右 = セルの 上の 方の 高さ・下 = セルの 真ん中 */
-  if(side==='b') el.style.setProperty('--tx', Math.round(Math.min(Math.max(14, r.left + r.width/2 - x), w - 14))+'px');
-  else el.style.setProperty('--ty', Math.round(Math.min(Math.max(12, r.top + Math.min(r.height, 40)/2 - y), h - 12))+'px');
+  /* 丸い 角の 上には 付けない (枠の 直線の 所 — 低い 吹き出しは 真ん中) */
+  const cl = (v, n, m) => Math.min(Math.max(Math.min(m, n/2), v), Math.max(n - m, n/2));
+  if(side==='b') el.style.setProperty('--tx', Math.round(cl(r.left + r.width/2 - x, w, 26))+'px');
+  else el.style.setProperty('--ty', Math.round(cl(r.top + Math.min(r.height, 40)/2 - y, h, 22))+'px');
+  bubTail(el);
   return true;
 }
 /* 吹き出し (スレッド) — v3.71: 画面 真ん中の 窓 ではなく セルの 横の 付箋 の ような 吹き出し。外を 押す・Esc で 閉じる */
@@ -6581,11 +6597,11 @@ function cmtPinPaint(){
     Object.keys(th0).forEach(tk => { const th = th0[tk], lv = cmtLive(th); if(!th.pin || !lv.length) return;
       const td = cmtTd(bk, tk); if(!td) return; const r = td.getBoundingClientRect(); if(!r.width) return;
       const x = lv[lv.length-1], fold = F.has(bk+'#'+tk);
-      const d = document.createElement('div'); d.className = 'b6-cpin'+(fold ? ' fold' : '')+(th.res ? ' res' : ''); d.dataset.bk = bk; d.dataset.tk = tk;
-      d.style.left = (r.right - wr.left - wrap.clientLeft + wrap.scrollLeft + 6)+'px'; d.style.top = (r.top - wr.top - wrap.clientTop + wrap.scrollTop)+'px';
+      const d = document.createElement('div'); d.className = 'b6-cpin sr'+(fold ? ' fold' : '')+(th.res ? ' res' : ''); d.dataset.bk = bk; d.dataset.tk = tk;
+      d.style.left = (r.right - wr.left - wrap.clientLeft + wrap.scrollLeft + 15)+'px'; d.style.top = (r.top - wr.top - wrap.clientTop + wrap.scrollTop)+'px';
       d.innerHTML = fold ? '<span class="cp-o" title="開く">💬'+lv.length+'</span>'
         : '<div class="cp-h"><b>'+esc(x.nm || x.em)+'</b>'+(lv.length > 1 ? '<span class="muted"> ほか '+(lv.length-1)+'</span>' : '')+'<button class="cp-f" title="たたむ（自分の 画面だけ）">▾</button></div><div class="cp-t">'+esc(x.t)+'</div>';
-      wrap.appendChild(d); });
+      bubTail(d); wrap.appendChild(d); });
   });
 }
 function cmtPinClick(ev){
