@@ -1159,6 +1159,12 @@ table.b6-t{font-family:"BIZ UDPGothic","BIZ UDゴシック","Meiryo UI","Yu Goth
 /* インドネシア (SURABAYA・JAKARTA) 向け: POD セルの右上に 赤い Ⓒ (ユーザー 2026-12-07) */
 .b6-t td .idc{position:absolute;top:2px;right:2px;width:13px;height:13px;border:1.5px solid #e03131;border-radius:50%;color:#e03131;font-size:9px;font-weight:700;line-height:10.5px;text-align:center;box-sizing:border-box;background:var(--surface);pointer-events:none;font-family:Arial,sans-serif}
 .b6-t td .bk-memo.add{position:absolute;right:2px;top:1px;float:none;margin:0;background:var(--read);border-radius:3px;padding:0 2px}
+/* v4.03 セル メモの 📝+: 右上の 💬 三角・Ⓒ と 重ならない よう 左へ (三角 → 12px・Ⓒ → 18px)。小さめ */
+/* 細い セル (Grade の MIX など) の 字を 隠さない よう 上の 線に 半分 乗せる (上の 行の 下の 余白に かかる・押せる) */
+.b6-t td .bk-memo.add.cma{font-size:9.5px;line-height:12px;height:12px;top:-7px;z-index:3;box-shadow:0 0 0 1px var(--border)}
+.b6-t td:has(.cmt-tri) .bk-memo.add{right:12px}
+.b6-t td:has(.idc) .bk-memo.add{right:18px}
+html.b6-ro .b6-t td .bk-memo.add{display:none!important}
 .b6-t td .amtg:not(.on){position:absolute;right:2px;bottom:1px;margin:0;background:var(--read)}
 .b6-t td .bq.add{position:absolute;right:2px;bottom:1px;margin:0;background:var(--read)}
 .b6-t th .crz{position:absolute;top:0;right:-3px;width:7px;height:100%;cursor:col-resize;z-index:3;touch-action:none}
@@ -1725,7 +1731,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.02', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.03', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -8358,11 +8364,13 @@ function memoIcon(id, attr){
 }
 /* セルの中身の後ろに付ける: 右端の 📝+ (マウスを乗せた時だけ) / メモがあれば 📝 */
 function memoDeco(c, b, a){
-  if(!MEMO_COLS.has(c.k)) return '';
   const id = cellMemoId(b, c.lv==='A' ? a : null, c.k);
   if(S.memoCell && S.memoCell.has(id)) return memoIcon(id, 'data-cmemo="1"');
-  /* 新しいメモは 右クリック →「📝 メモ」か Shift+F2 で — セルの中の 📝+ は 日付を押す時に間違えて押しやすかった (ユーザー 2026-11-16) */
-  return '';
+  /* v4.03 (Cowork 20261221-1241-1): 全部の 本文セルに 右上の 📝+ (マウスを 乗せた 時だけ・押すと この セルの メモ)。
+     (2026-11-16 に 日付を 押し間違えるので やめて いたのを ユーザー 確定で 戻す — 右上の 小さな 印 だけが 押せる 所・セルの 編集は 始まらない)
+     Booking no. は もう ある 📝+ (ブッキング メモ) を そのまま (2 つ 並べない) */
+  if(c.k==='bkgno') return '';
+  return '<span class="bk-memo add cma" data-cmemo="1" title="このセルに メモ（全員で 共有）">📝+</span>';
 }
 function openCellMemo(b, a, k){
   const id = cellMemoId(b, a, k);
