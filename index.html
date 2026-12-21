@@ -1731,7 +1731,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.03', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.04', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2983,7 +2983,7 @@ function allocFilterMemo(w){
       iT.parentNode.insertBefore(fS, iT); iT.parentNode.insertBefore(fC, iT);
       fC.appendChild(fP); fC.appendChild(fD); fC.appendChild(fK); fC.appendChild(iT);
       fS.addEventListener('click', ev => { const c = ev.target.closest('[data-stf]'); if(c) w.b6selSTF(c.dataset.stf); });
-      fK.addEventListener('click', ev => { const c = ev.target.closest('[data-pk]'); if(c) w.b6selPK(c.dataset.pk); });
+      fK.addEventListener('click', ev => { const c = ev.target.closest('[data-pk]'); if(c) w.b6selPK(c.dataset.pk, ev); });
       fK.addEventListener('input', ev => { if(ev.target.classList.contains('b6-pkq')){ w._b6pkq = ev.target.value; w.b6pkFilter(); } });
     }
     w._b6stf = allocStaffList; w._b6stf0 = S.staff || '';
@@ -2998,8 +2998,16 @@ function allocFilterMemo(w){
       if(!x||same(SF_POL,x.ps))SF_POL.clear();else SF_POL=new Set(x.ps);
       buildFilterChips();rT();renderMatrix();
     };
-    window.b6selPK=function(k){if(k==='')SF_PK.clear();else SF_PK.has(k)?SF_PK.delete(k):SF_PK.add(k);buildFilterChips();rT();};
-    window.sel=function(i){SI=i;render();};
+    /* v4.04 (Cowork 20261221-1342-1): 札を 押す = 選び 替え (その 1 つだけ)。選んで いる 1 つを もう 一度 = 外す (全)。
+       Ctrl・Shift (Mac は ⌘) + クリック = 今までの 足す / 外す (複数)。エクセル・エクスプローラーと 同じ */
+    const MULTI='\\n（Ctrl+クリックで複数選択）';
+    const pick=(S,v,ev)=>{if(ev&&(ev.ctrlKey||ev.metaKey||ev.shiftKey)){S.has(v)?S.delete(v):S.add(v);return;}
+      if(S.size===1&&S.has(v))S.clear();else{S.clear();S.add(v);}};
+    window.b6selPK=function(k,ev){if(k==='')SF_PK.clear();else pick(SF_PK,k,ev||window.event);buildFilterChips();rT();};
+    window.selPOL=function(v,ev){if(v==='ALL')SF_POL.clear();else pick(SF_POL,v,ev||window.event);buildFilterChips();rT();renderMatrix();};
+    window.selPOD=function(v,ev){const dv=decodeURI(v);if(dv==='ALL')SF_POD.clear();else pick(SF_POD,dv,ev||window.event);buildFilterChips();rT();renderMatrix();};
+    /* 品目 は 1 つ だけ (元から)。選んで いる 品目を もう 一度 = 全 (ALL) */
+    window.sel=function(i){SI=(i!=='ALL'&&SI===i)?'ALL':i;render();};
     const rT0=window.rT;
     window.rT=function(){if(!SF_PK.size)return rT0();const k=BD;BD=BD.filter(b=>SF_PK.has(b._pk));try{rT0();}finally{BD=k;}};
     window.buildFilterChips=function(){
@@ -3015,15 +3023,15 @@ function allocFilterMemo(w){
         sl.forEach(x=>{sh+='<div class="fchip '+(same(SF_POL,x.ps)?'on':'')+'" data-stf="'+e(x.c)+'" title="'+e(x.ps.join(' ・ '))+'"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:'+e(x.col||'#999')+'"></i>'+e(x.n)+'</div>';});}
       if($('fSTF'))$('fSTF').innerHTML=sh;
       let ph='<span class="flt-label">⚓ POL</span><div class="fchip all-chip '+(SF_POL.size===0?'on':'')+'" onclick="selPOL(&quot;ALL&quot;)">全</div>';
-      pols.forEach(p=>{ph+='<div class="fchip '+(SF_POL.has(p)?'on':'')+'" onclick="selPOL(&quot;'+p+'&quot;)">'+p+'</div>';});
+      pols.forEach(p=>{ph+='<div class="fchip '+(SF_POL.has(p)?'on':'')+'" onclick="selPOL(&quot;'+p+'&quot;,event)" title="'+e(p+MULTI)+'">'+p+'</div>';});
       $('fPOL').innerHTML=ph;
       let dh='<span class="flt-label">🏁 POD</span><div class="fchip all-chip '+(SF_POD.size===0?'on':'')+'" onclick="selPOD(&quot;ALL&quot;)">全</div>';
-      pods.forEach(p=>{dh+='<div class="fchip '+(SF_POD.has(p)?'on':'')+'" onclick="selPOD(&quot;'+encodeURI(p)+'&quot;)" title="'+p+'">'+p+'</div>';});
+      pods.forEach(p=>{dh+='<div class="fchip '+(SF_POD.has(p)?'on':'')+'" onclick="selPOD(&quot;'+encodeURI(p)+'&quot;,event)" title="'+e(p+MULTI)+'">'+p+'</div>';});
       $('fPOD').innerHTML=dh;
       const pk={};(SF_POL.size?bf.filter(b=>SF_POL.has(b._pol)):bf).forEach(b=>{const k=b._pk||'?';pk[k]=(pk[k]||0)+Math.max(b._rm||0,0);});
       const pks=Object.keys(pk).filter(k=>pk[k]>=0.5||SF_PK.has(k)).concat([...SF_PK].filter(k=>!(k in pk))).sort((a,b)=>(pk[b]||0)-(pk[a]||0));
       let kh='<span class="flt-label">🏭 Packer</span><div class="fchip all-chip '+(SF_PK.size===0?'on':'')+'" data-pk="" title="Packer を選ぶと 購買 の表は その Packer の契約だけ">全</div><input class="b6-pkq" type="search" placeholder="🔍 検索" title="Packer の 名前で 絞る (選んだ ものは そのまま)" value="'+e(window._b6pkq||'')+'">';
-      pks.forEach(k=>{kh+='<div class="fchip '+(SF_PK.has(k)?'on':'')+'" data-pk="'+e(k)+'" title="購買の残 '+Math.round(pk[k]||0)+' MT">'+e(k)+'</div>';});
+      pks.forEach(k=>{kh+='<div class="fchip '+(SF_PK.has(k)?'on':'')+'" data-pk="'+e(k)+'" title="'+e(k+' — 購買の残 '+Math.round(pk[k]||0)+' MT'+MULTI)+'">'+e(k)+'</div>';});
       if($('fPK'))$('fPK').innerHTML=kh;
       window.b6pkFilter();
       /* 縦の 列 (v3.90): 名前が 切れても 札に 全部 (title)。品目 は 見出し 「📦 品目」 + 名前 と 数字 を 分けて 数字は 右 */
