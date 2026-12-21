@@ -216,6 +216,7 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 #b6-alloc [data-ad]{display:none}
 #b6-alloc.fl [data-ad]{display:inline-block}
 /* セル書式 (右クリック) — 色は明暗どちらのテーマでも読める濃さ */
+.b6-ploc .ps-w{font-size:10px;color:var(--warn,#e8890c);border:1px solid currentColor;border-radius:3px;padding:0 3px;margin-left:4px;white-space:nowrap}
 .me-bar .fc-def{color:var(--text)!important;font-weight:700}.fc-red{color:#e5484d!important}.fc-blue{color:#3b82f6!important}.fc-green{color:#22a35a!important}.fc-orange{color:#e8890c!important}.fc-purple{color:#9b6cf6!important}.fc-navy{color:#1d3fae!important}.fc-pink{color:#e0457b!important}.fc-teal{color:#0f9b9b!important}.fc-brown{color:#8b5a2b!important}.fc-gray{color:#6b7280!important}[data-theme=dark] .fc-navy,[data-theme=focus] .fc-navy{color:#7d9bff!important}
 .b6-t td.fs-S{font-size:10.5px}.b6-t td.fs-L{font-size:14px}.b6-t td.fs-XL{font-size:17px}
 .b6-t td.fb{font-weight:800}.b6-t td.fit{font-style:italic}
@@ -1724,7 +1725,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.01', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.02', date:'2026-12-21', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -3675,18 +3676,41 @@ function packerSites(raw){
   list.forEach(r => { if(comp.has(str(r.packer_code)) && !scored.some(x => x.r===r)) scored.push({r:r, sc:1}); });
   return scored.sort((a, b) => b.sc - a.sc).map(x => x.r);
 }
-/* COMPASS の営業所 (crcf9_packer_plants) — 住所らしい列があれば読む (読み取りのみ・1 回だけ) */
+/* COMPASS の営業所 (crcf9_packer_plants) — 住所は「PLANT ADDRESS」列 (読み取りのみ・1 回だけ)
+   v4.02 (Cowork 20261221-1156-1): 営業所の 住所は COMPASS の PLANT ADDRESS が 1 番。列は 表示名「PLANT ADDRESS」か 論理名 *plant*address* で 探す
+   (見つからない 時だけ 住所らしい 列 (address・住所・所在地) を 使う)。マスター (問屋住所) の address は COMPASS に 住所が ない 時だけ */
+const plantKey = s => PARSE.nfkcSame(str(s)).replace(/[\s\u3000]+/g, '').replace(/[（［【]/g, '(').replace(/[）］】]/g, ')').toUpperCase();
+const addrKey = s => PARSE.nfkcSame(str(s)).replace(/[\s\u3000]+/g, '').replace(/[‐－―ー−]/g, '-').toUpperCase();
 async function compassPlants(){
   if(S.cPlants) return S.cPlants;
-  if(CFG.DEMO) return S.cPlants = {rows:[], addrCols:[], note:'デモでは COMPASS を読みません'};
+  const done = (rows, col, note, err) => {
+    const by = new Map(); rows.forEach(r => { const k = plantKey(r.plant); if(k && !by.has(k)) by.set(k, r); });
+    return S.cPlants = {rows:rows, by:by, addrCol:col, addrCols:col ? [col] : [], note:note, err:!!err};
+  };
+  if(CFG.DEMO) return done(demoPlants(), 'crcf9_plant_address', 'デモ: 架空の COMPASS 営業所');
   try{
     const at = await dvGet("EntityDefinitions(LogicalName='crcf9_packer_plant')/Attributes?$select=LogicalName,AttributeType,DisplayName");
-    const addrCols = (at.value||[]).filter(a => (a.AttributeType==='String' || a.AttributeType==='Memo')
-      && /address|addr|jusho|住所|所在地/i.test(a.LogicalName+' '+((a.DisplayName&&a.DisplayName.UserLocalizedLabel&&a.DisplayName.UserLocalizedLabel.Label)||''))).map(a => a.LogicalName);
-    const rows = await dvGetAll('crcf9_packer_plants?$select='+['crcf9_plant'].concat(addrCols).join(','));
-    S.cPlants = {rows:rows.map(r => ({plant:str(r.crcf9_plant), addr:addrCols.map(c => str(r[c]).trim()).filter(Boolean).join(' ')})), addrCols:addrCols, note:addrCols.length ? '' : 'COMPASS の営業所に住所の列がありません'};
-  }catch(e){ S.cPlants = {rows:[], addrCols:[], note:'COMPASS の営業所を読めません（'+String(e.status||e.message).slice(0,60)+'）'}; }
-  return S.cPlants;
+    const lbls = a => { const d = a.DisplayName || {}; return [d.UserLocalizedLabel && d.UserLocalizedLabel.Label].concat((d.LocalizedLabels || []).map(l => l.Label)).filter(Boolean); };
+    const txt = (at.value || []).filter(a => a.AttributeType==='String' || a.AttributeType==='Memo');
+    const norm = s => str(s).replace(/[\s_]+/g, '').toUpperCase();
+    const col = (txt.find(a => lbls(a).some(l => norm(l)==='PLANTADDRESS'))
+      || txt.find(a => /plant_?address/i.test(a.LogicalName))
+      || txt.find(a => /address|addr|jusho|住所|所在地/i.test(a.LogicalName+' '+lbls(a).join(' '))) || {}).LogicalName || '';
+    const rows = await dvGetAll('crcf9_packer_plants?$select='+['crcf9_plant'].concat(col ? [col] : []).join(','));
+    return done(rows.map(r => ({plant:str(r.crcf9_plant), addr:col ? str(r[col]).trim() : ''})), col, col ? '' : 'COMPASS の営業所に住所の列がありません');
+  }catch(e){ return done([], '', 'COMPASS 未読込（'+String(e.status||e.message).slice(0,60)+'）— マスターの 住所を 出して います', true); }
+}
+/* マスター (問屋住所) の 行 → 住所: COMPASS 営業所 (plant を 正規化して 一致) の PLANT ADDRESS → 無ければ マスター */
+function plantAddrOf(r, cp){
+  const name = str(r.plant || r.packer_name), mAddr = str(r.address).trim();
+  const c = cp && cp.by && cp.by.get(plantKey(r.plant || r.packer_name));
+  if(c && c.addr) return {name:name, addr:c.addr, src:'COMPASS 営業所 (PLANT ADDRESS)', mAddr:mAddr, diff:!!mAddr && addrKey(mAddr)!==addrKey(c.addr), key:plantKey(name)};
+  return {name:name, addr:mAddr, src:'マスター (問屋住所)', nocp:!!(cp && cp.err), key:plantKey(name)};
+}
+/* デモ用 (架空): 東 = マスターと 違う 住所・西 = 同じ・本社 = COMPASS に 住所なし (マスターへ) */
+function demoPlants(){
+  return [{plant:'サンプル紙業（東）', addr:'架空県デモ市東町1-10'}, {plant:'サンプル紙業 (西)', addr:'架空県デモ市西町2-2'},
+    {plant:'テスト資源 本社', addr:''}, {plant:'デモ再生(南)', addr:'架空県デモ市南町5-5'}];
 }
 function gmapDir(origin, dest){ return 'https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(origin)+'&destination='+encodeURIComponent(dest)+'&travelmode=driving'; }
 function gmapSearch(q){ return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q); }
@@ -3708,17 +3732,20 @@ async function openSiteSearch(q){
   const cp = await compassPlants();
   const n = s => PARSE.nfkcSame(str(s)).replace(/\s+/g,'').toUpperCase(), nq = n(q);
   const res = [];
-  const add = (name, addr, src) => { if(!res.some(x => x.name===name && x.addr===addr)) res.push({name:name, addr:addr, src:src}); };
-  /* マスター: Packer 表記の一致 (「テスト 東京」など) + 工場名・社名・住所の部分一致 → COMPASS 営業所 */
-  packerSites(q).slice(0, 8).forEach(r => add(str(r.plant||r.packer_name), str(r.address), 'マスター (問屋住所)'));
-  (S.masters.packerAddr||[]).forEach(r => { if(res.length<12 && (n(r.plant).includes(nq) || n(r.packer_name).includes(nq) || n(r.address).includes(nq))) add(str(r.plant||r.packer_name), str(r.address), 'マスター (問屋住所)'); });
-  cp.rows.forEach(x => { if(res.length<16 && n(x.plant).includes(nq)) add(x.plant, x.addr, 'COMPASS 営業所'); });
+  const add = y => { if(!res.some(x => x.key===y.key)) res.push(y); };
+  /* マスター: Packer 表記の一致 (「テスト 東京」など) + 工場名・社名 (会社名なら その 会社の 営業所 全部)・住所の部分一致。
+     住所は COMPASS 営業所の PLANT ADDRESS が 1 番 (v4.02)、無い 時だけ マスター */
+  packerSites(q).slice(0, 8).forEach(r => add(plantAddrOf(r, cp)));
+  (S.masters.packerAddr||[]).forEach(r => { if(res.length<12 && (n(r.plant).includes(nq) || n(r.packer_name).includes(nq) || n(r.address).includes(nq))) add(plantAddrOf(r, cp)); });
+  cp.rows.forEach(x => { if(res.length<16 && (n(x.plant).includes(nq) || (x.addr && n(x.addr).includes(nq)))) add({name:x.plant, addr:x.addr, src:'COMPASS 営業所 (PLANT ADDRESS)', key:plantKey(x.plant)}); });
   const looksAddr = /[都道府県市区町村郡]|丁目|番地|\d+-\d+/.test(q);
   const m = document.createElement('div'); m.className = 'b6-menu b6-ploc'; m.id = 'b6-menu';
   let dest = siteDest();
   const portOpts = () => Object.keys(PORT_JA).map(p => '<option value="'+p+'"'+(p===dest?' selected':'')+'>'+p+' ('+PORT_JA[p]+')</option>').join('');
-  const row = (name, addr, src) => '<div class="ps-a">'
-    + '<div class="muted" style="font-size:11px">'+esc(src)+'</div><div class="ps-ad">'+esc(name)+'</div>'
+  const row = (name, addr, src, y) => '<div class="ps-a">'
+    + '<div class="muted" style="font-size:11px">'+esc(src)
+    + (y && y.nocp ? ' <span class="ps-w" title="'+esc(cp.note)+'">COMPASS 未読込</span>' : '')
+    + (y && y.diff ? ' <span class="ps-w" title="マスター (問屋住所): '+esc(y.mAddr)+'">マスター住所と違います</span>' : '')+'</div><div class="ps-ad">'+esc(name)+'</div>'
     + (addr ? '<div style="font-size:11.5px">'+esc(addr)+'</div>' : '')
     + '<div class="ps-b">'
     + (addr ? '<a class="b6-btn sm pri" target="_blank" rel="noopener" href="'+esc(gmapDir(addr, PORT_JA[dest]))+'">🚚 経路 → '+esc(PORT_JA[dest])+'</a>'
@@ -3731,7 +3758,7 @@ async function openSiteSearch(q){
       + '<label class="muted" style="font-size:11px;display:flex;gap:4px;align-items:center;margin-bottom:6px">行き先の港 <select class="b6-sel ps-dest" style="flex:1">'+portOpts()+'</select></label>';
     x += '<div class="ps-list">';
     if(looksAddr) x += row('入力した住所', q, '住所');
-    x += res.map(y => row(y.name, y.addr, y.src)).join('');
+    x += res.map(y => row(y.name, y.addr, y.src, y)).join('');
     /* 住所らしくなくても・候補があっても 入力したまま 経路を出す (ユーザー 2026-11-24: 好きな住所から港までの距離を見たい) */
     if(!looksAddr) x += row('入力した住所', q, '住所');
     x += '</div>';
