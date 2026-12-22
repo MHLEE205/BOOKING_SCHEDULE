@@ -823,7 +823,7 @@ html[data-msgd=letter] .b6-mcl .b6-ml .mi{border-radius:6px}
 /* v3.92 読み込み中 (Cowork 2026-12-18): 本文に「読み込み中…」・道具は 押せない。読めなかった 時は 空の 案内を 出さない */
 .me-ed.me-loading:empty::before{content:'読み込み中…';color:var(--text3)}
 .me-ed[contenteditable=false]:empty:not(.me-loading)::before{content:''}
-.me-busy .me-bar button{pointer-events:none;opacity:.4}
+.me-busy .me-bar button,.me-bar.me-busy button{pointer-events:none;opacity:.4}
 #b6-memo.mp-loading .mp-tabs{pointer-events:none;opacity:.55}
 .mp-ld{font-size:11px;color:var(--text3);padding:3px 6px}
 .mp-err{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--danger);padding:2px 6px;white-space:nowrap}
@@ -1134,10 +1134,19 @@ tr.cp-miss:not(:has(.cp-pick)) td:last-child{outline:1.5px solid var(--danger);o
 .bk-mtxt .im{margin-left:3px;color:var(--text3)}
 .bk-mtxt[data-cmemo],.bk-mtxt[data-memo]{-webkit-line-clamp:3}   /* v4.12: セル メモ = メモ 1 つ 3 行まで・v4.13: ブッキング メモ も 3 行 */
 .bk-mstk .bk-mtxt+.bk-mtxt{margin-top:0;border-top:1px solid color-mix(in srgb,var(--warn) 45%,transparent)}   /* v4.11 セル メモ 複数 */
-.me-tabs{display:flex;gap:4px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
-.me-tabs .me-tab{font-size:12px;padding:2px 10px;border:1px solid var(--border);border-radius:12px;background:var(--surface2);color:var(--text2);cursor:pointer;font-family:inherit}
-.me-tabs .me-tab.on{border-color:var(--warn);color:var(--text);font-weight:700;background:color-mix(in srgb,var(--warn) 18%,transparent)}
-.me-tabs .me-tab.add{border-style:dashed}
+/* v4.14 セル メモ 窓 = ① ② ③ の 3 段 (同じ 高さ・段ごとに スクロール)・道具の 帯は 上に 1 つ */
+.me3-bars .me-bar{display:none}.me3-bars .me-bar.on{display:flex}
+.me3{display:flex;flex-direction:column;height:min(62vh,600px);border:1px solid var(--border);border-top:0}
+.me3-c{flex:1 1 0;min-height:0;position:relative;display:flex;flex-direction:column}
+.me3-c+.me3-c{border-top:1px solid var(--border)}
+.me3-c.act{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.me3-c .me-host{flex:1;min-height:0}
+.me3-c .me-ed{min-height:0;padding:6px 34px 18px 28px}
+.me3-c .me-ft{position:absolute;right:8px;bottom:1px;min-height:0;padding:0;background:none}
+.me3-no{position:absolute;left:7px;top:5px;font-size:13px;color:var(--text3);pointer-events:none;z-index:1}
+.me3-c.act .me3-no{color:var(--accent);font-weight:700}
+.me3-del{position:absolute;right:6px;top:4px;z-index:1;background:none;border:1px solid transparent;border-radius:4px;cursor:pointer;font-size:12px;padding:0 3px;opacity:.55}
+.me3-del:hover{opacity:1;border-color:#e03131}.me3-del[hidden]{display:none}
 .b6-t td.dt .bk-mtxt{max-width:140px}
 .bk-memo.add{opacity:0;font-size:11px;color:var(--text3);transition:opacity .15s}
 .b6-t td:hover .bk-memo.add{opacity:.75}.b6-mbtn{background:none;border:1px solid var(--border);color:var(--text2);border-radius:999px;padding:2px 10px;font:inherit;font-size:11.5px;cursor:pointer}
@@ -1783,7 +1792,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.13', date:'2026-12-22', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.14', date:'2026-12-22', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -5550,7 +5559,7 @@ function openFmt(ev, td, opt){
     /* メモ削除 (ユーザー 2026-12-03) */
     if(bt.dataset.memodel){ const {bb, aa} = cur(), base = cellMemoId(bb, aa, k), ns = cellMemoNos(base);
       closeMenu();
-      if(ns.length > 1){ openCellMemo(bb, aa, k, ns[0]); toast('メモが '+ns.length+' つ あります — 消す メモを 選んで 「🗑 メモ削除」', 'info'); return; }   /* v4.11 */
+      if(ns.length > 1){ openCellMemo(bb, aa, k, ns[0]); toast('メモが '+ns.length+' つ あります — 消す メモの 🗑 を 押してください', 'info'); return; }   /* v4.11 */
       if(!ns.length || !confirm('このセルのメモを削除しますか？（全員のメモから消えます）')) return;
       try{ await memoDelFile('cell/'+cellMemoFid(base, ns[0]), null); toast('メモを削除しました', 'info'); }
       catch(err){ toast('メモを削除できません: '+String(err.message || err).slice(0, 120), 'danger'); }
@@ -7897,6 +7906,8 @@ function makeMemoEditor(host, opt){
     + '<div class="me-ed" contenteditable="true" spellcheck="false"></div><div class="me-ft"><span class="me-st muted"></span></div><input type="file" accept="image/*" multiple hidden>'
     + (opt.pdf ? '<input type="file" class="me-pdfin" accept="application/pdf,.pdf" multiple hidden>' : '');
   const ed = $('.me-ed', host), st = $('.me-st', host), fileIn = $('input[type=file]', host), pdfIn = $('.me-pdfin', host);
+  const bar = $('.me-bar', host);
+  if(opt.barTo) opt.barTo.appendChild(bar);   /* v4.14: セル メモ 3 段 — 道具の 帯は 窓の 上 1 つ (今 カーソルの ある 段の 帯 だけ 見せる) */
   const E = {path:null, etag:null, dirty:false, saving:false, uploads:0, timer:null, meta:null, loadSeq:0};
   ed.setAttribute('data-ph', opt.placeholder || 'メモを入力 — 画像は Ctrl+V で貼り付け');
   const setSt = (t, cls) => { st.textContent = t; st.className = 'me-st '+(cls||'muted'); };
@@ -7968,7 +7979,7 @@ function makeMemoEditor(host, opt){
     else { E.dirty = true; save(true); }
   });
   /* v3.92 読み込み中: 本文「読み込み中…」・道具 (画像・📎・書式・💾) は 押せない・貼り付け/ドロップ も しない */
-  function busy(on){ E.loading = on; ed.classList.toggle('me-loading', on); host.classList.toggle('me-busy', on); }
+  function busy(on){ E.loading = on; ed.classList.toggle('me-loading', on); host.classList.toggle('me-busy', on); bar.classList.toggle('me-busy', on); }
   /* 次の メモを 読む 前に (メモ帳の ページ一覧を 読んで いる 間): 今の 内容を 書き終えて から 空に して 待つ */
   async function hold(){
     const idle = async () => { while(E.saving) await new Promise(r => setTimeout(r, 100)); };
@@ -8148,7 +8159,7 @@ function makeMemoEditor(host, opt){
   /* マーカー: 本体 = 最後に 使った 色 (人ごと・この PC)。最初は 黄 */
   const hlKey = 'b6_me_hl_'+str(userEmail()).toLowerCase();
   const hlLast = () => { let v = ''; try{ v = localStorage.getItem(hlKey) || ''; }catch(e){} return ME_HL.some(x => x[0]===v) ? v : ME_HL[0][0]; };
-  const hlPaint = () => { const b = $('.me-hl', host); if(b){ b.style.background = hlLast(); b.style.color = '#1f2937'; } };
+  const hlPaint = () => { const b = $('.me-hl', bar); if(b){ b.style.background = hlLast(); b.style.color = '#1f2937'; } };
   hlPaint();
   const hlApply = v => {
     if(!v){ rgBack(); if(!hasSel()){ setSt('マーカーを 消す 文字を 選んでから 押してください'); return; }
@@ -8168,7 +8179,7 @@ function makeMemoEditor(host, opt){
   const palEsc = ev => { if(ev.key==='Escape'){ ev.stopPropagation(); ev.preventDefault(); palClose(); } };
   const palOpen = btn => {
     const kind = btn.dataset.p; if(palEl){ const same = palEl.dataset.p===kind; palClose(); if(same) return; }
-    const bar = $('.me-bar', host), P = kind==='hl' ? ME_HL : ME_FC;
+    const P = kind==='hl' ? ME_HL : ME_FC;
     palEl = document.createElement('div'); palEl.className = 'me-pal'; palEl.dataset.p = kind;
     palEl.innerHTML = P.map(([v, l]) => '<button type="button" data-v="'+v+'" title="'+esc(l)+'" style="'+(kind==='hl' ? 'background:'+v+';color:#1f2937' : 'color:'+v)+'">'+(kind==='hl' ? 'ab' : 'A')+'</button>').join('')
       + (kind==='hl' ? '<button type="button" data-v="" class="none" title="マーカーを 消す">なし</button>' : '');
@@ -8180,11 +8191,11 @@ function makeMemoEditor(host, opt){
       const v = b.dataset.v; palClose(); if(kind==='hl') hlApply(v); else run('foreColor', v); });
     document.addEventListener('mousedown', palOut, true); document.addEventListener('keydown', palEsc, true);
   };
-  { const ff = $('.me-ff', host);
+  { const ff = $('.me-ff', bar);
     ff.addEventListener('mousedown', rgSave);
     ff.addEventListener('change', () => { const k = ff.value; ff.value = ''; if(k) fontApply(k); }); }
-  $('.me-bar', host).addEventListener('mousedown', ev => { if(ev.target.closest('button')) ev.preventDefault(); });
-  $('.me-bar', host).addEventListener('click', ev => {
+  bar.addEventListener('mousedown', ev => { if(ev.target.closest('button')) ev.preventDefault(); });
+  bar.addEventListener('click', ev => {
     const b = ev.target.closest('button[data-c]'); if(!b) return;   /* 状態欄のボタン (再読込など) は別処理 */
     if(b.dataset.c==='img'){ fileIn.click(); return; }
     if(b.dataset.c==='pdf'){ if(pdfIn) pdfIn.click(); return; }
@@ -8552,14 +8563,14 @@ function openCellMemo(b, a, k, n){
   const base = cellMemoId(b, a, k);
   const where = esc(bkLabel(b))+' / '+esc(COL_LABEL[k]||k)+(a ? ' <span class="muted" style="font-weight:400;font-size:12px">（Packer 行 '+(b.rows.filter(x=>!x.deleted).indexOf(a)+1)+'）</span>' : '');
   const has = x => !!(S.memoCell && S.memoCell.has(cellMemoFid(base, x)));
-  openMemoModal('📝 メモ — '+where, null, 'このセルのメモ（画像も貼れます）', (h, html, x) => {
+  openCellMemoModal('📝 メモ — '+where, {placeholder:'メモ①（画像も貼れます）', onSaved:(h, html, x) => {
     const id = cellMemoFid(base, x);
     if(!S.memoCell) S.memoCell = new Set();
     if(!S.memoTxt) S.memoTxt = new Map();
     if(h){ S.memoCell.add(id); S.memoTxt.set(id, memoPreview(html)); } else { S.memoCell.delete(id); S.memoTxt.delete(id); }
     memoLocal('cell/'+id, h);
     renderBoard();
-  }, {path:x => 'cell/'+cellMemoFid(base, x)+'.json', has:has, start:(n && CELL_MEMO_N.includes(n) ? n : 0) || CELL_MEMO_N.find(has) || 1});
+  }, path:x => 'cell/'+cellMemoFid(base, x)+'.json', start:(n && CELL_MEMO_N.includes(n) ? n : 0) || CELL_MEMO_N.find(has) || 1});
 }
 /* メモ ファイルを 消して 表示からも 消す (書式 ポップアップの 🗑 と メモ窓の メモ削除 共通 — v4.09)
    key = 'cell/<id>' か 'bk/<id>'。etag あり = 他の人が 先に 更新して いたら 412 (消さない) */
@@ -8570,51 +8581,72 @@ async function memoDelFile(key, etag){
   if(S.memoTxt) S.memoTxt.delete(id);
   memoLocal(key, false); renderBoard();
 }
-/* メモの小窓 (ブッキングメモ・セルメモ共通)。tabs = セル メモ の ①②③ (v4.11): {path(n), has(n), start} */
-function openMemoModal(title, path, placeholder, onSaved, tabs){
-  let ed = null, cur = tabs ? tabs.start : 0;
-  const pathOf = n => tabs ? tabs.path(n) : path;
-  const m = modal(title, (tabs ? '<div class="me-tabs"></div>' : '')+'<div class="me-host" id="bm-host" style="min-height:260px"></div><div class="muted" style="font-size:11.5px;margin-top:6px">自動保存・全員で共有。空にすると削除されます。</div>', [
-    {label:'🗑 メモ削除', fn:async c => {   /* v4.09 (Cowork 20261222-0827-1) — v4.11: 今の タブの メモ だけ */
+/* メモの小窓 (ブッキングメモ — 1 つ)。セル メモ は openCellMemoModal (3 段 — v4.14) */
+function openMemoModal(title, path, placeholder, onSaved){
+  let ed = null;
+  const m = modal(title, '<div class="me-host" id="bm-host" style="min-height:260px"></div><div class="muted" style="font-size:11.5px;margin-top:6px">自動保存・全員で共有。空にすると削除されます。</div>', [
+    {label:'🗑 メモ削除', fn:async c => {   /* v4.09 (Cowork 20261222-0827-1) */
       if(!confirm('このメモを削除しますか？')) return;
-      const p = pathOf(cur);
       try{
         await ed.stop();
-        await memoDelFile(p.replace(/\.json$/, ''), ed.etag || null);
-        toast('メモを削除しました', 'info');
-        const left = tabs ? CELL_MEMO_N.filter(n => n!==cur && tabs.has(n)) : [];
-        if(left.length){ go(left[0]); return; }   /* ほかの メモは 残す — 窓は 開いた まま */
-        c();
+        await memoDelFile(path.replace(/\.json$/, ''), ed.etag || null);
+        c(); toast('メモを削除しました', 'info');
       }catch(err){
-        if(err && err.status===412){ toast('他の人が先に更新しました — 削除していません（最新を読み込みます）', 'warn'); ed.load(p, true).then(upd, upd); }
+        if(err && err.status===412){ toast('他の人が先に更新しました — 削除していません（最新を読み込みます）', 'warn'); ed.load(path, true).then(upd, upd); }
         else toast('メモを削除できません: '+String((err && err.message) || err).slice(0, 120), 'danger');
       }
     }},
     {label:'閉じる', fn:c=>c()}], true, true);
   const delBt = Array.from($$('.ft .b6-btn', m.el)).find(x => x.textContent==='🗑 メモ削除');
   delBt.classList.add('me-del'); delBt.title = 'このメモを 削除（全員の メモから 消えます）';
-  const upd = () => { delBt.hidden = !ed.etag; paintTabs(); };   /* まだ 無い メモ = 隠す */
+  const upd = () => { delBt.hidden = !ed.etag; };   /* まだ 無い メモ = 隠す */
   delBt.hidden = true;
-  const tb = tabs ? $('.me-tabs', m.el) : null;
-  function paintTabs(){
-    if(!tb) return;
-    const vis = CELL_MEMO_N.filter(n => n===cur || tabs.has(n));
-    const saved = tabs.has(cur) || !!(ed && ed.etag);
-    tb.innerHTML = vis.map(n => '<button type="button" class="me-tab'+(n===cur ? ' on' : '')+'" data-n="'+n+'" title="メモ '+n+'">'+'①②③'[n-1]+'</button>').join('')
-      + (vis.length < CELL_MEMO_N.length && saved ? '<button type="button" class="me-tab add" data-add="1" title="この セルに もう 1 つ メモ（最大 3 つ）">＋ メモ追加</button>' : '');
-  }
-  function go(n){ cur = n; delBt.hidden = true; paintTabs(); ed.load(pathOf(n)).then(upd, upd); setTimeout(() => { const e = $('.me-ed', m.el); if(e) e.focus(); }, 50); }
-  if(tb) tb.addEventListener('click', ev => {
-    const x = ev.target.closest('button'); if(!x) return;
-    if(x.dataset.add){ const vis = CELL_MEMO_N.filter(n => n===cur || tabs.has(n)), nx = CELL_MEMO_N.find(n => !vis.includes(n)); if(nx) go(nx); return; }   /* 空いた 番号を 使う */
-    const n = +x.dataset.n; if(n && n!==cur) go(n);
-  });
-  ed = makeMemoEditor($('#bm-host', m.el), {deleteWhenEmpty:true, placeholder:placeholder, onSaved:(p, has, html) => {
-    const n = tabs ? CELL_MEMO_N.find(k => pathOf(k)===p) : 0; onSaved(has, html, n); upd(); }});
-  paintTabs();
-  ed.load(pathOf(cur)).then(upd, upd);
+  ed = makeMemoEditor($('#bm-host', m.el), {deleteWhenEmpty:true, placeholder:placeholder, onSaved:(p, has, html) => { onSaved(has, html); upd(); }});
+  ed.load(path).then(upd, upd);
   m.el.addEventListener('mousedown', ev => { if(!ev.target.closest('.me-del')) ed.flush(); }, true);   /* 閉じる直前に入力途中の内容を保存 */
   setTimeout(() => { const e = $('.me-ed', m.el); if(e) e.focus(); }, 200);
+}
+/* v4.14 (Cowork 20261222-1016-1): セル メモ 窓 = ① ② ③ を 最初から 上下 3 段 (間に 細い 線)。
+   段ごとに 編集欄・番号 (左上)・書いた 人 と 時刻 (右下)・🗑 (その メモ だけ — v4.09 の 削除)。空の 段は 「メモ②（空き）」 で 保存しない。
+   道具の 帯は 上に 1 つ — 今 カーソルの ある 段に 効く (その 段は うすく 色付け)。保存の 形 (cell/<id>.json・__2・__3)・自動保存・見回り・412 は そのまま */
+function openCellMemoModal(title, o){
+  const N = CELL_MEMO_N, eds = {};
+  const m = modal(title, '<div class="me3-bars"></div><div class="me3">'+N.map(n => '<div class="me3-c" data-n="'+n+'"><span class="me3-no">'+'①②③'[n-1]+'</span>'
+      + '<button type="button" class="me3-del" data-del="'+n+'" title="メモ'+'①②③'[n-1]+' を 削除（全員の メモから 消えます）" hidden>🗑</button><div class="me-host"></div></div>').join('')+'</div>'
+    + '<div class="muted" style="font-size:11.5px;margin-top:6px">1 つの セルに メモ 3 つ まで・自動保存・全員で共有。空にすると その メモは 削除されます。</div>',
+    [{label:'閉じる', fn:c=>c()}], true, true);
+  const bars = $('.me3-bars', m.el);
+  let act = 0;
+  const activate = n => { if(act===n) return; act = n;
+    $$('.me3-c', m.el).forEach(c => c.classList.toggle('act', +c.dataset.n===n));
+    $$('.me-bar', bars).forEach(b => b.classList.toggle('on', +b.dataset.n===n)); };
+  const upd = n => { const b = $('.me3-del[data-del="'+n+'"]', m.el); if(b) b.hidden = !eds[n].etag; };
+  N.forEach(n => {
+    const c = $('.me3-c[data-n="'+n+'"]', m.el);
+    eds[n] = makeMemoEditor($('.me-host', c), {deleteWhenEmpty:true, barTo:bars, placeholder:n===1 ? o.placeholder : 'メモ'+'①②③'[n-1]+'（空き）',
+      onSaved:(p, has, html) => { o.onSaved(has, html, n); upd(n); }});
+    $$('.me-bar', bars).slice(-1)[0].dataset.n = n;
+    c.addEventListener('focusin', () => activate(n));
+    c.addEventListener('mousedown', () => activate(n));
+    eds[n].load(o.path(n)).then(() => upd(n), () => upd(n));
+  });
+  activate(o.start || 1);
+  m.el.addEventListener('click', async ev => {
+    const b = ev.target.closest('.me3-del'); if(!b) return;
+    const n = +b.dataset.del, ed = eds[n], p = o.path(n);
+    if(!confirm('メモ'+'①②③'[n-1]+' を 削除しますか？')) return;
+    try{
+      await ed.stop();
+      await memoDelFile(p.replace(/\.json$/, ''), ed.etag || null);
+      toast('メモ'+'①②③'[n-1]+' を 削除しました', 'info');
+    }catch(err){
+      if(err && err.status===412) toast('他の人が先に更新しました — 削除していません（最新を読み込みます）', 'warn');
+      else { toast('メモを削除できません: '+String((err && err.message) || err).slice(0, 120), 'danger'); return; }
+    }
+    ed.load(p, true).then(() => upd(n), () => upd(n));   /* 消した 段は 空 (または 最新) に */
+  });
+  m.el.addEventListener('mousedown', ev => { if(ev.target.closest('.me3-del')) return; N.forEach(n => eds[n].flush()); }, true);   /* 閉じる・段を 移る 前に 保存 */
+  setTimeout(() => { const e = $('.me3-c[data-n="'+(o.start || 1)+'"] .me-ed', m.el); if(e) e.focus(); }, 200);
 }
 function bkMemoId(b){ return str(b.bookkey).replace(/[^\w-]/g,'_'); }
 function hasBkMemo(b){ return !!(S.memoBk && S.memoBk.has(bkMemoId(b))); }
