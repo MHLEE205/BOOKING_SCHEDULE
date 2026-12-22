@@ -1809,7 +1809,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.19', date:'2026-12-23', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.20', date:'2026-12-23', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -7343,7 +7343,18 @@ function wdgPaint(){
 /* 方式: PCウィジェット (widget/ の小さなプログラム・要インストール — Edge を たたむ) か ブラウザ ウィジェット (PiP)。PC ごとに 覚える (Cowork 2026-12-07) */
 const WDG_PG = 'https://mhlee205.github.io/BOOKING_SCHEDULE/widget/';
 const WDG2_EXE = 'https://mhlee205.github.io/BOOKING_SCHEDULE/widget2/B06Widget.exe';
-const WDG2_VER = '2.2', WDG2_SHA = 'b1d70ba0f749268b8bcbcad6f5e476189c6507bf4173831e7451aeb99ecc59b3';   /* 配布中の 版 (widget2/README.md と 同じ) — exe ウィジェット v2.x (INFO 3. から ダウンロード — Cowork 2026-12-10) */
+/* 配布中の 版・更新日・SHA-256 は widget2/version.json だけに 書く (v4.20)。毎回 新しく 読む (古い 画面・キャッシュでも 正しい 版が 出る)。?v=版 = 古い exe を キャッシュから 出さない */
+async function wdg2Info(box){
+  const b = box.querySelector('#info-wdl'), n = box.querySelector('#info-wver'); if(!b || !n) return;
+  try{
+    const r = await fetch('widget2/version.json?t='+Date.now(), {cache:'no-store'}); if(!r.ok) throw new Error(r.status);
+    const j = await r.json(); if(!j.version) throw new Error('version');
+    b.href = WDG2_EXE+'?v='+encodeURIComponent(j.version);
+    b.textContent = '⬇ ダウンロード（B06Widget.exe v'+j.version+(j.date ? ' · '+j.date+' 更新' : '')+'）';
+    n.innerHTML = '<b>最新版: v'+esc(j.version)+(j.date ? '（'+esc(j.date)+'）' : '')+'</b>'+(j.note ? ' — '+esc(j.note) : '')
+      + (j.sha256 ? '<div style="font-size:10.5px;word-break:break-all">SHA-256: '+esc(j.sha256)+'</div>' : '');
+  }catch(e){ console.info('ウィジェットの 版を 読めません', e); n.textContent = '最新版の 番号を 読めませんでした（ダウンロードは できます）'; }
+}
 /* PCウィジェット 一時停止 (Cowork 2026-12-08): EDR が「WSCRIPT LAUNCHING POWERSHELL」で 検知 → セキュリティ確認まで 使わない。
    false の間: PC の 選択肢・インストール案内・install.cmd・案内の帯 を 出さない / 保存が 'pc' でも ブラウザ ウィジェット (PiP) 扱い /
    leenai-b06: は どこからも 呼ばない。確認後 true に 戻す (ここ 1 か所) */
@@ -14189,8 +14200,8 @@ async function openInfo(){
   const ic = (x, c, l) => '<rect x="'+x+'" y="6" width="30" height="30" rx="7" fill="'+c+'"/><text x="'+(x+15)+'" y="24" font-size="7.5" font-weight="700" fill="#fff" text-anchor="middle">B-06</text><text x="'+(x+15)+'" y="50" font-size="7.5" fill="currentColor" text-anchor="middle">'+l+'</text>';
   const g4 = sv(58, ic(4, '#9ca3af', '未接続') + ic(60, '#60a5fa', '表示中') + ic(116, '#1d4ed8', 'たたむ'));
   let wg = '<div style="font-size:13px">右下に いつも出る B-06 アイコン。押すと B-06 を開く・たたむ。</div>'
-    + '<div style="margin:8px 0"><a class="b6-btn" href="'+WDG2_EXE+'" download="B06Widget.exe" style="display:inline-block;text-decoration:none;background:#16a34a;border-color:#16a34a;color:#fff;font-weight:700;border-radius:999px;padding:4px 14px">⬇ ダウンロード（B06Widget.exe v'+WDG2_VER+'）</a>'
-    + '<div class="muted" style="font-size:10.5px;margin-top:4px;word-break:break-all">v'+WDG2_VER+' SHA-256: '+WDG2_SHA+'</div></div>'
+    + '<div style="margin:8px 0"><a class="b6-btn" id="info-wdl" href="'+WDG2_EXE+'?v='+Date.now()+'" download="B06Widget.exe" style="display:inline-block;text-decoration:none;background:#16a34a;border-color:#16a34a;color:#fff;font-weight:700;border-radius:999px;padding:4px 14px">⬇ ダウンロード（B06Widget.exe）</a>'
+    + '<div class="muted" id="info-wver" style="font-size:11.5px;margin-top:4px;line-height:1.6">最新版を 確認中…</div></div>'
     + '<div style="font-size:12px;font-weight:700;margin-top:6px">インストール</div>'
     + stp('①', 'ダウンロード一覧で「ファイルを開く」<br><span class="muted" style="font-size:11.5px">（「一般的にダウンロードされていません」→「…」→「保存」→「保存」）</span>', g1)
     + stp('②', '青い画面「PC が保護されました」→「詳細情報」→「実行」<span class="muted" style="font-size:11.5px">（初回のみ）</span>', g2)
@@ -14207,6 +14218,7 @@ async function openInfo(){
   wg += '<div class="muted" style="font-size:10.5px;margin-top:8px;text-align:right">✦ Powered by LEENAI Automation System</div>';
   const md = modal('ℹ INFO', sec(1, '📦 自動バックアップ', bk) + sec(2, '📘 操作マニュアル', man) + sec(3, '🖥 B-06 ウィジェット', wg) + sec(4, '🧠 学習した 書き方（COMPASS の 一覧との 対応）', '<div id="info-learn">読込中…</div>'), null, true);
   const box = md.el;
+  wdg2Info(box);
   const iwg = box.querySelector('#info-wg'); if(iwg) iwg.addEventListener('click', ev => { ev.preventDefault(); wdgGuide(true); });
   box.querySelectorAll('input[name="info-wdg"]').forEach(r => r.addEventListener('change', () => {
     if(!r.checked) return; wdgSetMode(r.value);

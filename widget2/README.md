@@ -34,6 +34,6 @@
 ## 開発メモ
 - ビルド: `widget2\build.cmd` (Windows の csc.exe だけ) → `widget2\bin\B06Widget.exe` (bin/ は .gitignore)。配布用は `widget2\B06Widget.exe` に コピーして コミット・SHA-256 を ここに 書く
 - ★ テストで exe を 実行しない (EDR の 危険)。確認は コンパイル (警告 0) と 静的な 確認 (exe・ソースに powershell / wscript / cscript / cmd の 文字列 0) だけ。実行の 確認は 使う人が する
-- 版を 上げる時: `src\Core.cs` の `VER`・`src\AssemblyInfo.cs`・各ファイル 頭の 版・この README
+- 版を 上げる時: `src\Core.cs` の `VER`・`src\AssemblyInfo.cs`・各ファイル 頭の 版・この README・`version.json` (版・更新日・SHA-256 — B-06 の INFO 3 は ここを 読んで 表示)
 
 ✦ Powered by LEENAI Automation System
