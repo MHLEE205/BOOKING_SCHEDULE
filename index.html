@@ -1298,7 +1298,21 @@ td.stcell:hover .ck .pe{opacity:1}
 .cu-ph{color:var(--text3);opacity:.35;font-size:11px}
 td[data-f="customs"]:hover .cu-ph{opacity:.9;color:var(--accent)}
 .b6-t td.lscell{cursor:pointer}
-/* ☰ 列 (表示する列) — 1 列 = 1 行の 表 (v3.19) */
+/* ☰ 列 (表示する列) — 1 列 = 1 行の 表 (v3.19)。v4.17: 港を 選ぶ・共有 / 自分だけ */
+.cpk-port{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:12.5px}
+.cpk-sec{border:1px solid var(--border);border-radius:8px;padding:6px 8px 8px;margin:0 0 8px}
+.cpk-sh{font-weight:700;font-size:12.5px;margin:0 0 6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cpk-ok{font-weight:400;font-size:11px;color:var(--ok)}
+.cpk-lk{font-weight:400;font-size:11px;color:var(--text3)}
+.cpk-sec.ro .cpk-t{opacity:.5;filter:grayscale(.6)}
+.cpk-sec.ro .cpk-t *{cursor:not-allowed}
+.cpk-t tr.off td:not(:first-child){opacity:.45}
+.cpk-meta{font-size:11.5px;color:var(--text3);margin-top:6px;display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.cpk-hist summary{cursor:pointer}
+.cpk-hist div{font-size:11px;margin-left:10px}
+.cpk-ex{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px}
+.cpk-ex label{display:inline-flex;align-items:center;gap:4px}
+.cpk-ex label.dis{color:var(--text3)}
 .cpk-t{border-collapse:collapse;font-size:12.5px;margin:0 auto}
 .cpk-t th{position:sticky;top:-12px;background:var(--surface);font-size:11px;color:var(--text3);font-weight:600;text-align:left;padding:4px 6px;border-bottom:1px solid var(--border);z-index:1}
 .cpk-t td{padding:0 6px;height:28px;border-bottom:1px solid color-mix(in srgb,var(--border) 55%,transparent);vertical-align:middle;white-space:nowrap}
@@ -1795,7 +1809,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.16', date:'2026-12-22', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.17', date:'2026-12-22', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2393,14 +2407,12 @@ function regionOf(port){ return PORT_REGION[str(port).trim().toUpperCase()] || '
    COMPASS に入れる列 以外は 各自が 表示／非表示 を選べる (この PC のブラウザに覚える)。Excel 出力は 今までどおり 地域ごとの列 */
 const ALL_STATUS_COLS = ['customs','dray','poapply','podist','drayfax','banyu','memo'];
 const OPT_COLS = ['approval','dray','poapply','podist','drayfax','banyu','memo'];   /* 表示／非表示 を選べる列 (COMPASS に入れない列) */
-const colHidden = () => { try{ return new Set(JSON.parse(localStorage.getItem('b6_cols_hidden') || '[]')); }catch(e){ return new Set(); } };
-function colHiddenSave(set){ try{ localStorage.setItem('b6_cols_hidden', JSON.stringify(Array.from(set))); }catch(e){} }
-function boardCols(region, screen){
+function boardCols(region, screen, port){
   if(screen){
-    const hid = colHidden();
+    const P = port===undefined ? CFGP : port, vis = colVisible(P);   /* v4.17: 港の 共有 + 自分だけ 追加 */
     return boardCols(region).filter(x => !ALL_STATUS_COLS.includes(x.k) && x.k!=='delivery')
       .concat([{k:'delivery',lv:'B'}], ALL_STATUS_COLS.map(k => ({k:k, lv:'A', st:k!=='memo'})))
-      .map(x => Object.assign(x, {l:COL_LABEL[x.k]})).filter(x => !(OPT_COLS.includes(x.k) && hid.has(x.k)));
+      .map(x => Object.assign(x, {l:colLbl(x.k, P)})).filter(x => !(OPT_COLS.includes(x.k) && !vis.has(x.k)));
   }
   const c = [
     {k:'port',lv:'B'},{k:'approval',lv:'B'},{k:'bkgno',lv:'B'},{k:'invoiceno',lv:'B'},{k:'pod',lv:'B'},{k:'carrier',lv:'B'},{k:'vessel',lv:'B'},
@@ -2837,6 +2849,7 @@ function renderBoard(){
   const po = S.portOrder || [];
   tabs.forEach((t, i) => { const j = po.indexOf(t.k); t.o = j < 0 ? 1e6 + i : j; });
   tabs.sort((a, b) => a.o - b.o);
+  S._viewPorts = tabs.map(t => t.p);   /* v4.17: ☰ 列 の 最初の 港 */
   let h = F.del ? '<div class="b6-dleg"><span><span class="b6-delbdg">ブッキング削除</span>= ブッキング ごと 削除（≡ →「ブッキングを 復元」）</span><span><span class="b6-delbdg">行削除</span>= Packer 行だけ 削除（ブッキングは 有効・⋮ →「この行を 復元」）</span></div>' : '';
   tabs.forEach((t, ti) => {
     const p = t.p;
@@ -3387,6 +3400,7 @@ function cpNewSched(){
   if(min < Infinity) S._cpNewT = setTimeout(() => { $$('#b6-board tr.cpnew').forEach(tr => { if(!(cpNewMs(S.bk.get(tr.dataset.k)) > 0)) tr.classList.remove('cpnew'); }); cpNewSched(); }, min + 200);
 }
 function boardTable(region, list, F, port){
+  CFGP = colPortKey(port!==undefined ? port : (list[0] && list[0].port));   /* v4.17: この 表の 港の 列の 設定 */
   const cols = boardCols(region, true), span = spanColsOf(region);
   let h = '<table class="b6-t"><thead><tr><th class="no" title="表示順の番号（並び・フィルターで変わります）">No.</th><th title="ブッキング操作"></th><th title="行操作"></th>'+cols.map(c=>'<th class="'+(c.dt?'dt':'')+(c.st?' stc':'')+'" data-f="'+c.k+'">'+esc(c.l)+cpColMark(c.k)+(c.k==='carrier' ? poHead(port, list) : c.k==='bkgno' ? bkgHead() : '')+'<span class="crz" data-crz="'+c.k+'" title="ドラッグで 列の幅・ダブルクリックで 内容に 合わせる"></span></th>').join('')+'</tr></thead><tbody>';
   let no = 0;   /* 表示順の番号 (削除済みは数えない) */
@@ -3875,36 +3889,91 @@ function selectBooking(k){
   renderMap();
   presSelSync();
 }
-/* 選べる列の 名前を 人ごとに変える (この PC のブラウザ・ログインした人ごと — ユーザー 2026-12-03)。画面の表示だけ (データは変わらない) */
+/* ══════ v4.17 (Cowork 20261222-1144-1): 「☰ 表示する列」 = 港ごとに 共有 (会社の 全員が 同じ) ══════
+   共有 = SharePoint B-06_MEMO/cfg/cols/<PORT>.json: 表示する列・列の名前・まとめ方 (結合/行ごと)・入力 (チェック/文字/リスト と リストの 項目)。
+   変えられるのは その港の 担当 (pol_staff の 担当・補助) と 管理者 だけ (ほかの人は 灰色)。ファイルが ない 港 = コードの 既定 (全部 表示)。
+   自分だけ (この PC・人ごと) = 共有で 表示 しない 列を 「追加で 表示」 (名前・まとめ方・入力は 既定)。担当が 決めた 列は 隠せない。
+   前の 自分だけの 設定 (b6_cols_hidden・列の名前・まとめ方・入力) は 既定 (全部 表示) より 少なく 見る 設定 なので 使わない。
+   保存 = etag (If-Match / If-None-Match) で 412 なら 読み直して やり直す。変更の 記録 (最新 10 件・誰・いつ) を ファイルに。ほかの人の 変更は メモの 見回り (v3.92) で 反映 */
 let COL_LABEL_ORIG = null;
 const NAME_COLS = OPT_COLS.filter(k => k!=='approval');   /* approval: name is fixed (user 2026-12-03) */
-const colNameKey = () => 'b6_colnames_'+str(userEmail()).toLowerCase();
-const colNames = () => { try{ const v = JSON.parse(localStorage.getItem(colNameKey()) || '{}'); return v && typeof v==='object' ? v : {}; }catch(e){ return {}; } };
-function applyColNames(){
-  if(!COL_LABEL_ORIG) COL_LABEL_ORIG = Object.assign({}, COL_LABEL);
-  const N = colNames(); NAME_COLS.forEach(k => { const v = str(N[k]).trim(); COL_LABEL[k] = v ? v.slice(0, 20) : COL_LABEL_ORIG[k]; });
-}
-/* 選べる列の 表示方式: ブッキングごと (結合) / Packer 行ごと — 自分の画面だけ (この PC・人ごと — Cowork 2026-12-08)。
-   選ばない列は 既定 (ROW_SPAN_COLUMNS: 関東・関西の P/O申込 だけ 結合)。選んだら どの地域も 同じ。通関依頼は いつも 結合。
-   結合は 今までどおり 2 行目から後が 全部 空の時だけ (値があれば そのブッキングは 行ごと)。Excel 出力・INTEROFFICE は 変えない */
+function applyColNames(){ if(!COL_LABEL_ORIG) COL_LABEL_ORIG = Object.assign({}, COL_LABEL); }
 const SPAN_OPT_COLS = ['dray','poapply','podist','drayfax','banyu','memo'];
-const colSpanKey = () => 'b6_col_span_'+str(userEmail()).toLowerCase();
-const colSpanPref = () => { try{ const v = JSON.parse(localStorage.getItem(colSpanKey()) || '{}'); return v && typeof v==='object' ? v : {}; }catch(e){ return {}; } };
-function spanColsOf(region){
-  const base = ROW_SPAN_COLUMNS[region] || [], P = colSpanPref();
-  return base.filter(k => !SPAN_OPT_COLS.includes(k)).concat(SPAN_OPT_COLS.filter(k => P[k]==='span' ? true : P[k]==='row' ? false : base.includes(k)));
+const COLCFG_DIR = 'cfg/cols', COL_NO_EDIT = 'この港の 担当者だけが 変更できます';
+const colPortKey = p => str(p).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 30);
+let CFGP = '';   /* 今 描いて いる・入力して いる 表の 港 */
+const lsObj = key => { try{ const v = JSON.parse(localStorage.getItem(key) || '{}'); return v && typeof v==='object' && !Array.isArray(v) ? v : {}; }catch(e){ return {}; } };
+function colShared(p){ const x = S.colCfg && S.colCfg.get(colPortKey(p)); return x && x.doc && typeof x.doc==='object' ? x.doc : null; }
+function colSharedShow(p){ const d = colShared(p); return new Set(d && Array.isArray(d.show) ? d.show.filter(k => OPT_COLS.includes(k)) : OPT_COLS); }
+const colExtraKey = () => 'b6_cols_extra_'+str(userEmail()).toLowerCase();
+function colExtra(p){ const L = lsObj(colExtraKey())[colPortKey(p)]; return new Set(Array.isArray(L) ? L.filter(k => OPT_COLS.includes(k)) : []); }
+function colExtraSave(p, set){
+  const o = lsObj(colExtraKey()), key = colPortKey(p); if(set.size) o[key] = Array.from(set); else delete o[key];
+  try{ if(Object.keys(o).length) localStorage.setItem(colExtraKey(), JSON.stringify(o)); else localStorage.removeItem(colExtraKey()); }catch(e){}
+}
+function colVisible(p){ const s = colSharedShow(p); colExtra(p).forEach(k => s.add(k)); return s; }
+/* 共有の 値 — その 列が 共有で 表示の 時だけ (自分だけ 追加した 列は 既定) */
+function colSv(p, f, k){ const d = colShared(p); if(!d || !colSharedShow(p).has(k)) return undefined; const o = d[f]; return o && typeof o==='object' && !Array.isArray(o) ? o[k] : undefined; }
+function colLbl(k, p){ if(!NAME_COLS.includes(k)) return COL_LABEL[k]; const v = str(colSv(p===undefined ? CFGP : p, 'names', k)).trim(); return v ? v.slice(0, 20) : COL_LABEL[k]; }
+function colCanEdit(p){
+  const key = colPortKey(p); if(!key || RO.on) return false;
+  if(S.isAdmin) return true;
+  const me = myStaffCode(); return !!me && portStaff(key).includes(me);
+}
+function colCfgBlank(key){ return {v:1, port:key, show:OPT_COLS.slice(), names:{}, span:{}, input:{}, list:{}, history:[]}; }
+const colMe = () => { const c = myStaffCode(); return (c && staffName(c)) || str((LEENAI.user || {}).name).trim() || '—'; };
+async function colCfgSave(p, fn, what){
+  const key = colPortKey(p); if(!colCanEdit(key)){ toast(COL_NO_EDIT, 'warn'); return false; }
+  if(!S.colCfg) S.colCfg = new Map();
+  const path = COLCFG_DIR+'/'+key+'.json', st = memoStore();
+  for(let i = 0; i < 5; i++){
+    let cur = S.colCfg.get(key);
+    try{ if(i || !cur){ const r = await st.get(path); cur = {doc:r.doc, etag:r.etag}; } }
+    catch(e){ toast('列の 共有設定を 読めません: '+str(e.message).slice(0, 80), 'danger'); return false; }
+    const d = Object.assign(colCfgBlank(key), cur.doc && typeof cur.doc==='object' ? JSON.parse(JSON.stringify(cur.doc)) : {});
+    ['names','span','input','list'].forEach(f => { if(!d[f] || typeof d[f]!=='object' || Array.isArray(d[f])) d[f] = {}; });
+    if(!Array.isArray(d.show)) d.show = OPT_COLS.slice();
+    fn(d);
+    const at = new Date().toISOString(), by = colMe();
+    d.v = 1; d.port = key; d.at = at; d.by = by;
+    d.history = [{at:at, by:by, what:str(what).slice(0, 80)}].concat(Array.isArray(d.history) ? d.history : []).slice(0, 10);
+    try{ const et = await st.put(path, d, cur.etag || null);
+      S.colCfg.set(key, {doc:d, etag:typeof et==='string' ? et : '', mod:null});   /* mod:null = 次の 見回りで 一度 読み直す */
+      renderBoard(); return true; }
+    catch(e){ if(e.status===412){ S.colCfg.delete(key); continue; } toast('列の 共有設定を 保存できません: '+str(e.message).slice(0, 80), 'danger'); return false; }
+  }
+  toast('ほかの人と 同時に 変更が 続きました — もう一度 お試しください', 'warn'); return false;
+}
+/* ほかの人の 変更を 読む (フォルダの 一覧 + eTag → 変わった ファイルだけ 本文)。読めない 時は 今の まま */
+async function colCfgSync(){
+  if(S._colSyncBusy) return; S._colSyncBusy = true;
+  try{
+    if(!S.colCfg) S.colCfg = new Map();
+    const L = (await memoListMod(COLCFG_DIR)).filter(f => /^[A-Z0-9_-]+\.json$/.test(f.name)), seen = new Set(); let ch = false;
+    await pool(L, 3, async f => {
+      const key = f.name.slice(0, -5); seen.add(key);
+      const cur = S.colCfg.get(key); if(cur && cur.mod && cur.mod===f.mod) return;
+      try{ const r = await memoStore().get(COLCFG_DIR+'/'+f.name, {lo:true});
+        const old = cur ? JSON.stringify(cur.doc) : null; S.colCfg.set(key, {doc:r.doc, etag:r.etag, mod:f.mod});
+        if(old!==JSON.stringify(r.doc)) ch = true; }catch(e){}
+    });
+    S.colCfg.forEach((x, key) => { if(!seen.has(key) && x.mod!==null){ S.colCfg.delete(key); ch = true; } });
+    if(ch && S.ready){ renderBoard(); if(S._colPickRefresh) S._colPickRefresh(); }
+  }catch(e){ console.warn('列の 共有設定の 一覧を 読めません (今の まま)', e); }
+  finally{ S._colSyncBusy = false; }
+}
+function spanColsOf(region, p){
+  if(p===undefined) p = CFGP;
+  const base = ROW_SPAN_COLUMNS[region] || [];
+  return base.filter(k => !SPAN_OPT_COLS.includes(k)).concat(SPAN_OPT_COLS.filter(k => { const v = colSv(p, 'span', k); return v==='span' ? true : v==='row' ? false : base.includes(k); }));
 }
 const spanDefTxt = k => { const r = Object.keys(ROW_SPAN_COLUMNS).filter(g => ROW_SPAN_COLUMNS[g].includes(k)); return r.length ? '既定（'+r.map(g => ({KANTO:'関東',KANSAI:'関西'})[g] || g).join('・')+'は結合）' : '既定（Packer行ごと）'; };
-/* 選べる列の 入力方式 (自分の画面だけ・この PC・人ごと — Cowork 2026-12-08)。データは 今までどおり 文字 (見る・入れる しかただけ)
-   チェック = □ を押すと 空 → ✔ → 不要 → 空・✎ で メモ (状態の列の 既定) / 文字だけ = 文字を 打つ (検査番号/備考 の 既定) / リスト = 自分で作った 項目から 選ぶ
-   いつも Packer 行ごと (✂ で分けた行も 別々)。通関依頼は 今の方式 固定。Excel 出力・INTEROFFICE・COMPASS 比較は 変えない */
-const colInKey = () => 'b6_col_input_'+str(userEmail()).toLowerCase();
-const colListKey = () => 'b6_col_list_'+str(userEmail()).toLowerCase();
-const lsObj = key => { try{ const v = JSON.parse(localStorage.getItem(key) || '{}'); return v && typeof v==='object' && !Array.isArray(v) ? v : {}; }catch(e){ return {}; } };
+/* 入力方式: チェック = □ を押すと 空 → ✔ → 不要 → 空・✎ で メモ (状態の列の 既定) / 文字だけ (検査番号/備考 の 既定) / リスト = 共有の 項目から 選ぶ。
+   データは 今までどおり 文字。Excel 出力・INTEROFFICE・COMPASS 比較は 変えない */
 const inModeDef = k => k==='memo' ? 'text' : 'check';
-function inModeOf(k){ if(!SPAN_OPT_COLS.includes(k)) return ''; const m = lsObj(colInKey())[k]; return m==='check' || m==='text' || m==='list' ? m : inModeDef(k); }
-const ckCol = k => inModeOf(k)==='check';
-function colListOf(k){ const L = lsObj(colListKey())[k]; return Array.isArray(L) ? L.map(x => str(x).trim().slice(0, 30)).filter(Boolean).slice(0, 30) : []; }
+function inModeOf(k, p){ if(!SPAN_OPT_COLS.includes(k)) return ''; const m = colSv(p===undefined ? CFGP : p, 'input', k); return m==='check' || m==='text' || m==='list' ? m : inModeDef(k); }
+const ckCol = (k, p) => inModeOf(k, p)==='check';
+function colListOf(k, p){ const L = colSv(p===undefined ? CFGP : p, 'list', k); return Array.isArray(L) ? L.map(x => str(x).trim().slice(0, 30)).filter(Boolean).slice(0, 30) : []; }
 /* 文字だけ・リスト で 見る時の 文字: ✔ → 「✔」・- → 「不要」 (後ろの 文字は そのまま) */
 function stDisp(v){ const o = statusOf(v), m = o.memo.trim(); return o.st==='done' ? '✔'+(m ? ' '+m : '') : o.st==='na' ? '不要'+(m ? ' '+m : '') : str(v); }
 /* 表の セルの class: チェック = stcell (押すと 切替)・リスト = lscell (押すと 一覧) */
@@ -3914,7 +3983,8 @@ function inCls(k, a){
   return m==='check' ? ' stcell s-'+statusOf(a[k]).st : m==='list' ? ' lscell' : '';
 }
 /* リストの 候補 (セルの 入力欄の 下)。↑↓ Enter・クリックで 選ぶ / 最後の「自由入力…」で そのまま 打つ */
-function listHelpOpen(el, td, k, pick){
+function listHelpOpen(el, td, k, pick, P){
+  if(P===undefined) P = CFGP;
   const box = document.createElement('div'); box.className = 'inv-help pod-help'; document.body.appendChild(box);
   let cands = [], hi = -1, free = false, first = true;
   const place = () => { const r = td.getBoundingClientRect(), h = el.getBoundingClientRect();
@@ -3924,12 +3994,12 @@ function listHelpOpen(el, td, k, pick){
     if(!box.isConnected) return;
     if(free){ box.style.display = 'none'; return; }
     box.style.display = '';
-    const L = colListOf(k), q = el.value.trim(), qn = cpNorm(q);
-    if(!L.length){ cands = []; box.innerHTML = '<div class="t">'+esc(COL_LABEL[k])+' のリスト</div><div class="muted" style="font-size:11.5px;margin:2px 0 4px">リストが まだ ありません</div><div class="pod-o" data-lsmk="1">✎ リストを作る…</div><div class="pod-o muted" data-lsfree="1">自由入力…</div>'; place(); return; }
+    const L = colListOf(k, P), q = el.value.trim(), qn = cpNorm(q);
+    if(!L.length){ cands = []; box.innerHTML = '<div class="t">'+esc(colLbl(k, P))+' のリスト</div><div class="muted" style="font-size:11.5px;margin:2px 0 4px">リストが まだ ありません</div>'+(colCanEdit(P) ? '<div class="pod-o" data-lsmk="1">✎ リストを作る…</div>' : '<div class="muted" style="font-size:11px;margin:0 0 4px">（'+COL_NO_EDIT+'）</div>')+'<div class="pod-o muted" data-lsfree="1">自由入力…</div>'; place(); return; }
     cands = qn && !L.includes(q) ? L.filter(n => cpNorm(n).includes(qn)) : L.slice();
     if(first){ first = false; hi = cands.indexOf(q); if(hi < 0) hi = cands.length ? 0 : -1; }
     if(hi > cands.length) hi = cands.length;
-    box.innerHTML = '<div class="t">'+esc(COL_LABEL[k])+' <span class="muted" style="font-weight:400">↑↓ Enter で選ぶ・Packer 行ごと</span></div>'
+    box.innerHTML = '<div class="t">'+esc(colLbl(k, P))+' <span class="muted" style="font-weight:400">↑↓ Enter で選ぶ・Packer 行ごと</span></div>'
       + cands.map((n, i) => '<div class="pod-o'+(i===hi ? ' on' : '')+'" data-ls="'+esc(n)+'">'+esc(n)+'</div>').join('')
       + '<div class="pod-o muted'+(hi===cands.length ? ' on' : '')+'" data-lsfree="1">自由入力…</div>';
     place();
@@ -3947,24 +4017,25 @@ function listHelpOpen(el, td, k, pick){
   box.addEventListener('mousedown', ev => { ev.preventDefault();
     const g = ev.target.closest('[data-ls]'); if(g){ pick(g.dataset.ls); return; }
     if(ev.target.closest('[data-lsfree]')){ free = true; draw(); el.focus(); return; }
-    if(ev.target.closest('[data-lsmk]')){ box.remove(); el.blur(); openColListEdit(k); } });
+    if(ev.target.closest('[data-lsmk]')){ box.remove(); el.blur(); openColListEdit(k, undefined, P); } });
   const bw = $('#b6-board'); bw.addEventListener('scroll', place);
   el._closeHelp = () => { box.remove(); bw.removeEventListener('scroll', place); };
 }
-/* リストを 作る・直す (追加・削除・▲▼。最大 30 個・1 つ 30 文字) */
-function openColListEdit(k, after){
-  let L = colListOf(k);
+/* リストを 作る・直す (追加・削除・▲▼。最大 30 個・1 つ 30 文字) — v4.17: 港の 共有 (担当・管理者だけ) */
+function openColListEdit(k, after, p){
+  if(p===undefined) p = CFGP;
+  if(!colCanEdit(p)){ toast(COL_NO_EDIT, 'warn'); return null; }
+  let L = colListOf(k, p); if(!L.length){ const d = colShared(p); if(d && d.list && Array.isArray(d.list[k])) L = d.list[k].slice(0, 30); }
+  const nm = colLbl(k, p);
   const rowH = (v, i) => '<div style="display:flex;gap:4px;align-items:center;margin:2px 0"><input class="b6-in lsv" maxlength="30" value="'+esc(v)+'" placeholder="項目" style="flex:1;padding:2px 6px;font-size:12.5px">'
     + '<button class="b6-btn sm" data-up="'+i+'" title="上へ"'+(i ? '' : ' disabled')+'>▲</button><button class="b6-btn sm" data-dn="'+i+'" title="下へ"'+(i < L.length - 1 ? '' : ' disabled')+'>▼</button><button class="b6-btn sm" data-del="'+i+'" title="削除">✕</button></div>';
-  const body = () => '<div class="muted" style="font-size:12px;margin-bottom:6px">「'+esc(COL_LABEL[k])+'」で 選ぶ 項目です（<b>自分の画面だけ</b>・最大 30 個・1 つ 30 文字まで）。セルには 選んだ 文字が そのまま 入ります。</div>'
+  const body = () => '<div class="muted" style="font-size:12px;margin-bottom:6px">「'+esc(nm)+'」で 選ぶ 項目です（<b>'+esc(colPortKey(p))+' の 全員で 共有</b>・最大 30 個・1 つ 30 文字まで）。セルには 選んだ 文字が そのまま 入ります。</div>'
     + '<div class="lsl">'+(L.length ? L.map(rowH).join('') : '<div class="muted" style="font-size:12px">まだ ありません — 「＋ 追加」</div>')+'</div>'
     + '<button class="b6-btn sm" data-add="1" style="margin-top:4px"'+(L.length >= 30 ? ' disabled' : '')+'>＋ 追加</button>';
-  const save = () => { read(); const out = [];
+  const save = async () => { read(); const out = [];
     L.forEach(v => { v = str(v).trim().slice(0, 30); if(v && !out.includes(v)) out.push(v); });
-    const o = lsObj(colListKey()); if(out.length) o[k] = out.slice(0, 30); else delete o[k];
-    try{ localStorage.setItem(colListKey(), JSON.stringify(o)); }catch(e){}
-    renderBoard(); };
-  const m = modal('✎ リスト — '+esc(COL_LABEL[k]), body(), [{label:'保存', pri:true, fn:c => { save(); c(); if(after) after(); }}, {label:'閉じる', fn:c => c()}]);
+    return colCfgSave(p, d => { if(out.length) d.list[k] = out.slice(0, 30); else delete d.list[k]; }, 'リスト: '+nm+'（'+out.length+' 個）'); };
+  const m = modal('✎ リスト — '+esc(nm)+' <span class="muted" style="font-size:12px;font-weight:400">'+esc(colPortKey(p))+'</span>', body(), [{label:'保存', pri:true, fn:async c => { if(await save()){ c(); if(after) after(); } }}, {label:'閉じる', fn:c => c()}]);
   const bd = m.el.querySelector('.bd');
   const read = () => { L = $$('.lsv', bd).map(x => x.value); };
   const redraw = f => { bd.innerHTML = body(); if(f!=null){ const x = $$('.lsv', bd)[f]; if(x) x.focus(); } };
@@ -3978,64 +4049,96 @@ function openColListEdit(k, after){
   if(!L.length){ L.push(''); redraw(0); }
   return m;
 }
-/* 列の 表示／非表示 (この PC のブラウザに覚える)。COMPASS に入れる列は 固定 */
+/* ☰ 表示する列 — v4.17: 上 = 港を 選ぶ (見て いる 港が 最初・全港 なら 選ぶ)。
+   「この港の 共有設定」 (担当・管理者だけ 変更) と 「自分だけ 追加で表示」 に 分ける。他の人の選択・吹き出し は 自分だけ (前の まま) */
 function openColPick(){
-  /* 1 列 = 1 行の 表 (表示・名前・まとめ方・入力) — Cowork 2026-12-08 v3.19。機能は v3.18 と同じ */
   applyColNames();
-  const hid = colHidden();
   const order = ['port','approval','bkgno','invoiceno','pod','carrier','vessel','grade','packer','qty_raw','cyopen','cycut','etd','eta','delivery'].concat(ALL_STATUS_COLS);
   const optKs = order.filter(k => OPT_COLS.includes(k)), fixKs = order.filter(k => !OPT_COLS.includes(k));
-  const spanSeg = k => { const P = colSpanPref(), cur = P[k] || '', anyDef = Object.keys(ROW_SPAN_COLUMNS).some(g => ROW_SPAN_COLUMNS[g].includes(k));
-    const dt = '既定: '+spanDefTxt(k).replace(/^既定（|）$/g, '');
-    const b = (v, t, tip) => '<button type="button" class="'+(cur===v ? 'on' : !cur && (v==='span')===anyDef ? 'soft' : '')+((v==='span')===anyDef ? ' def' : '')+'" data-sp="'+v+'" title="'+tip+(((v==='span')===anyDef) ? '（'+dt+'）' : '')+' — もう一度 押すと 既定に">'+t+'</button>';
-    return '<span class="seg" data-k="'+k+'" title="'+esc(cur ? '' : dt)+'">'+b('span', '結合', 'ブッキングごと 1 つのセル（2 行目から後が 空の時だけ）')+b('row', '行ごと', 'Packer 行ごと')+'</span>'; };
-  const inSeg = k => { const m = inModeOf(k), d = inModeDef(k);
-    const b = (v, t, tip) => '<button type="button" class="'+(m===v ? 'on' : '')+(v===d ? ' def' : '')+'" data-in="'+v+'" title="'+tip+(v===d ? '（既定）' : '')+' — Packer 行ごと">'+t+'</button>';
-    return '<span class="seg" data-k="'+k+'">'+b('check', '✔', 'チェック（□ 空 → ✔ → 不要）')+b('text', 'Aa', '文字だけ')+b('list', '≡', 'リスト（自分で作った 項目から 選ぶ）')+'</span>'
-      + '<button type="button" class="cpk-ed" data-k="'+k+'" title="リストの 項目を 作る・直す"'+(m==='list' ? '' : ' style="visibility:hidden"')+'>✎</button>'; };
-  const row = k => { const sp = SPAN_OPT_COLS.includes(k);
-    return '<tr data-k="'+k+'"><td class="c"><input type="checkbox" class="colpk" data-k="'+k+'"'+(hid.has(k) ? '' : ' checked')+'></td>'
-      + '<td>'+(NAME_COLS.includes(k) ? '<input class="b6-in colnm" data-k="'+k+'" value="'+esc(COL_LABEL[k])+'" placeholder="'+esc(COL_LABEL_ORIG[k])+'" maxlength="20" title="名前を変える（空にすると 元の「'+esc(COL_LABEL_ORIG[k])+'」）">' : '<span class="fx" title="名前は固定">'+esc(COL_LABEL[k])+'</span>')+'</td>'
-      + '<td class="c">'+(sp ? spanSeg(k) : '<span class="muted">—</span>')+'</td>'
-      + '<td>'+(sp ? inSeg(k) : '<span class="muted">—</span>')+'</td></tr>'; };
-  const h = '<div class="muted" style="font-size:12px;margin-bottom:6px">自分の画面だけに 反映されます</div>'
-    + '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;margin-bottom:8px" title="ほかの 人が No. で 選んだ ブッキングに その人の 色の 枠と 名前を 出す（自分の 画面だけ）"><input type="checkbox" id="cpk-psel"'+(presSelOn() ? ' checked' : '')+'>他の人の 選択を 表示</label>'
-    + '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;margin:0 0 8px 14px" title="セルの 💬 吹き出し (三角・常に表示の 吹き出し) を 出す（自分の 画面だけ）"><input type="checkbox" id="cpk-cmt"'+(cmtOn() ? ' checked' : '')+'>吹き出しを 表示</label>'
-    + '<button type="button" class="b6-btn sm" id="cpk-cmtl" style="margin:0 0 8px 10px" title="解決して いない 吹き出しの 一覧 — 押すと その セルへ">💬 吹き出し 一覧</button>'
-    + '<table class="cpk-t"><thead><tr><th class="c">表示</th><th>列の名前</th><th class="c">まとめ方</th><th>入力</th></tr></thead><tbody>'+optKs.map(row).join('')+'</tbody></table>'
-    + '<details class="cpk-fx"><summary>COMPASS 列（いつも表示）</summary><div class="l">'
-    + fixKs.map(k => '<span>'+esc(COL_LABEL[k])+(k==='customs' ? ' <span title="1 ブッキング 1 業者 — 結合・入力方式 固定">（結合 固定）</span>' : '')+'</span>').join('')+'</div></details>';
-  const m = modal('☰ 表示する列', h, [
-    {label:'全部表示', fn:c => { colHiddenSave(new Set()); c(); renderBoard(); }},
+  const ports = []; (S._viewPorts || []).forEach(x => { if(x && !ports.includes(x)) ports.push(x); });
+  REGIONS.forEach(r => (r.ports || []).forEach(x => { if(!ports.includes(x)) ports.push(x); }));
+  const vp = (S._viewPorts || []).filter(Boolean);
+  let P = S.region!=='ALL' && vp.length ? (vp.includes(S._colPickPort) ? S._colPickPort : vp[0]) : vp.length===1 ? vp[0] : (S._colPickPort && ports.includes(S._colPickPort) ? S._colPickPort : '');   /* 全港 (複数の 港) は 選ぶ */
+  const dt = s => { const d = new Date(s); return isNaN(d) ? '' : (d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2, '0')+':'+String(d.getMinutes()).padStart(2, '0'); };
+  const body = () => {
+    const can = colCanEdit(P), dis = can ? '' : ' disabled', sh = colSharedShow(P), ex = colExtra(P), d = colShared(P);
+    const raw = (f, k) => d && d[f] && typeof d[f]==='object' ? d[f][k] : undefined;
+    let h = '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;margin-bottom:8px" title="ほかの 人が No. で 選んだ ブッキングに その人の 色の 枠と 名前を 出す（自分の 画面だけ）"><input type="checkbox" id="cpk-psel"'+(presSelOn() ? ' checked' : '')+'>他の人の 選択を 表示</label>'
+      + '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;margin:0 0 8px 14px" title="セルの 💬 吹き出し (三角・常に表示の 吹き出し) を 出す（自分の 画面だけ）"><input type="checkbox" id="cpk-cmt"'+(cmtOn() ? ' checked' : '')+'>吹き出しを 表示</label>'
+      + '<button type="button" class="b6-btn sm" id="cpk-cmtl" style="margin:0 0 8px 10px" title="解決して いない 吹き出しの 一覧 — 押すと その セルへ">💬 吹き出し 一覧</button>'
+      + '<div class="cpk-port"><b>港</b> <select class="b6-sel" id="cpk-port">'+(P ? '' : '<option value="" selected>— 港を 選んでください —</option>')
+      + ports.map(x => '<option value="'+esc(x)+'"'+(x===P ? ' selected' : '')+'>'+esc(x)+(vp.includes(x) ? '' : '（表に なし）')+'</option>').join('')+'</select>'
+      + '<span class="muted" style="font-size:11.5px">港ごとに 全員で 同じ 列です</span></div>';
+    if(!P) return h + '<div class="muted" style="padding:10px 2px">港を 選ぶと その港の 列の 設定が 出ます。</div>';
+    const staff = portStaff(P).map(staffName).filter(Boolean).join('・') || '未設定';
+    const spanSeg = k => { const cur = raw('span', k) || '', anyDef = Object.keys(ROW_SPAN_COLUMNS).some(g => ROW_SPAN_COLUMNS[g].includes(k)), off = dis || (sh.has(k) ? '' : ' disabled');
+      const dtx = '既定: '+spanDefTxt(k).replace(/^既定（|）$/g, '');
+      const b = (v, t, tip) => '<button type="button" class="'+(cur===v ? 'on' : !cur && (v==='span')===anyDef ? 'soft' : '')+((v==='span')===anyDef ? ' def' : '')+'" data-sp="'+v+'" title="'+tip+(((v==='span')===anyDef) ? '（'+dtx+'）' : '')+' — もう一度 押すと 既定に"'+off+'>'+t+'</button>';
+      return '<span class="seg" data-k="'+k+'">'+b('span', '結合', 'ブッキングごと 1 つのセル（2 行目から後が 空の時だけ）')+b('row', '行ごと', 'Packer 行ごと')+'</span>'; };
+    const inSeg = k => { const r = raw('input', k), m = r==='check' || r==='text' || r==='list' ? r : inModeDef(k), df = inModeDef(k), off = dis || (sh.has(k) ? '' : ' disabled');
+      const b = (v, t, tip) => '<button type="button" class="'+(m===v ? 'on' : '')+(v===df ? ' def' : '')+'" data-in="'+v+'" title="'+tip+(v===df ? '（既定）' : '')+' — Packer 行ごと"'+off+'>'+t+'</button>';
+      return '<span class="seg" data-k="'+k+'">'+b('check', '✔', 'チェック（□ 空 → ✔ → 不要）')+b('text', 'Aa', '文字だけ')+b('list', '≡', 'リスト（この港の 共有の 項目から 選ぶ）')+'</span>'
+        + '<button type="button" class="cpk-ed" data-k="'+k+'" title="リストの 項目を 作る・直す"'+(m==='list' && can && sh.has(k) ? '' : ' style="visibility:hidden"')+'>✎</button>'; };
+    const row = k => { const sp = SPAN_OPT_COLS.includes(k), on = sh.has(k), nmv = str(raw('names', k)).trim();
+      return '<tr data-k="'+k+'" class="'+(on ? '' : 'off')+'"><td class="c"><input type="checkbox" class="colpk" data-k="'+k+'"'+(on ? ' checked' : '')+dis+'></td>'
+        + '<td>'+(NAME_COLS.includes(k) ? '<input class="b6-in colnm" data-k="'+k+'" value="'+esc(nmv || COL_LABEL[k])+'" placeholder="'+esc(COL_LABEL_ORIG[k])+'" maxlength="20" title="名前を変える（空にすると 元の「'+esc(COL_LABEL_ORIG[k])+'」）"'+(dis || (on ? '' : ' disabled'))+'>' : '<span class="fx" title="名前は固定">'+esc(COL_LABEL[k])+'</span>')+'</td>'
+        + '<td class="c">'+(sp ? spanSeg(k) : '<span class="muted">—</span>')+'</td>'
+        + '<td>'+(sp ? inSeg(k) : '<span class="muted">—</span>')+'</td></tr>'; };
+    const hist = d && Array.isArray(d.history) ? d.history.slice(0, 10) : [];
+    h += '<div class="cpk-sec'+(can ? '' : ' ro')+'"'+(can ? '' : ' title="'+COL_NO_EDIT+'"')+'><div class="cpk-sh">🔗 この港の 共有設定（担当: '+esc(staff)+'）'
+      + (can ? '<span class="cpk-ok">変更できます</span>' : '<span class="cpk-lk">🔒 '+COL_NO_EDIT+'</span>')+'</div>'
+      + '<table class="cpk-t"><thead><tr><th class="c">表示</th><th>列の名前</th><th class="c">まとめ方</th><th>入力</th></tr></thead><tbody>'+optKs.map(row).join('')+'</tbody></table>'
+      + '<div class="cpk-meta">'+(d && d.at ? '最後の 変更: '+esc(str(d.by))+' '+esc(dt(d.at)) : 'まだ 共有設定は ありません（既定 = 全部 表示）')
+      + (hist.length ? ' <details class="cpk-hist"><summary>変更の 記録（'+hist.length+'）</summary>'+hist.map(x => '<div>'+esc(dt(x.at))+' '+esc(str(x.by))+' — '+esc(str(x.what))+'</div>').join('')+'</details>' : '')
+      + (can && d ? ' <button type="button" class="b6-btn sm" id="cpk-sreset" title="この港の 共有設定を 既定 (全部 表示・名前/まとめ方/入力 既定) に 戻す">共有設定を 既定に戻す</button>' : '')+'</div></div>';
+    h += '<div class="cpk-sec"><div class="cpk-sh">👤 自分だけ 追加で表示 <span class="muted" style="font-weight:400;font-size:11.5px">（この PC・自分の 画面だけ。名前・まとめ方・入力は 既定）</span></div><div class="cpk-ex">'
+      + optKs.map(k => sh.has(k)
+        ? '<label class="dis" title="共有で 表示 — 隠せません"><input type="checkbox" checked disabled>'+esc(colLbl(k, P))+'</label>'
+        : '<label><input type="checkbox" class="colex" data-k="'+k+'"'+(ex.has(k) ? ' checked' : '')+'>'+esc(COL_LABEL[k])+'</label>').join('')
+      + '</div>'+(ex.size ? '<button type="button" class="b6-btn sm" id="cpk-xreset" style="margin-top:4px">自分の 追加を 消す</button>' : '')+'</div>';
+    h += '<details class="cpk-fx"><summary>COMPASS 列（いつも表示）</summary><div class="l">'
+      + fixKs.map(k => '<span>'+esc(COL_LABEL[k])+(k==='customs' ? ' <span title="1 ブッキング 1 業者 — 結合・入力方式 固定">（結合 固定）</span>' : '')+'</span>').join('')+'</div></details>';
+    return h;
+  };
+  const m = modal('☰ 表示する列', body(), [
     {label:'列の幅を 元に戻す', fn:c => { c(); colWReset(''); toast('列の幅を 元に 戻しました（自動）', 'info'); }},
-    {label:'既定に戻す', fn:c => { try{ localStorage.removeItem(colSpanKey()); localStorage.removeItem(colInKey()); }catch(e){} c(); renderBoard(); toast('まとめ方・入力を 既定に 戻しました', 'info'); }},
     {label:'閉じる', pri:true, fn:c => c()}]);
   const box = m.el.querySelector('.b6-modal'); if(box) box.style.width = 'auto';
-  const cmc = m.el.querySelector('#cpk-cmt'); if(cmc) cmc.addEventListener('change', () => { try{ if(cmc.checked) localStorage.removeItem(cmtOffKey()); else localStorage.setItem(cmtOffKey(), '1'); }catch(e){} renderBoard(); });
-  const cml = m.el.querySelector('#cpk-cmtl'); if(cml) cml.addEventListener('click', () => { m.close(); openCmtList(); });
-  const ps = m.el.querySelector('#cpk-psel'); if(ps) ps.addEventListener('change', () => { try{ if(ps.checked) localStorage.removeItem(pSelKey()); else localStorage.setItem(pSelKey(), '1'); }catch(e){} presSelPaint(); });
-  const saveObj = (key, o) => { try{ if(Object.keys(o).length) localStorage.setItem(key, JSON.stringify(o)); else localStorage.removeItem(key); }catch(e){} };
-  m.el.addEventListener('click', ev => {
-    const ed = ev.target.closest('.cpk-ed'); if(ed){ openColListEdit(ed.dataset.k); return; }
-    const bt = ev.target.closest('.seg button'); if(!bt) return;
-    const seg = bt.closest('.seg'), k = seg.dataset.k;
-    if(bt.dataset.sp!=null){ const P = colSpanPref(); if(P[k]===bt.dataset.sp) delete P[k]; else P[k] = bt.dataset.sp; saveObj(colSpanKey(), P);
-      $$('button', seg).forEach(x => { x.classList.toggle('on', P[k]===x.dataset.sp); x.classList.toggle('soft', !P[k] && x.classList.contains('def')); }); renderBoard(); return; }
-    if(bt.dataset.in!=null){ const o = lsObj(colInKey()), v = bt.dataset.in; if(v===inModeDef(k)) delete o[k]; else o[k] = v; saveObj(colInKey(), o);
-      $$('button', seg).forEach(x => x.classList.toggle('on', x.dataset.in===v));
-      const e2 = m.el.querySelector('.cpk-ed[data-k="'+k+'"]'); if(e2) e2.style.visibility = v==='list' ? '' : 'hidden';
-      renderBoard(); if(v==='list' && !colListOf(k).length) openColListEdit(k); }
+  const bd = m.el.querySelector('.bd');
+  const redraw = () => { if(!bd.isConnected) return; const st = bd.scrollTop; bd.innerHTML = body(); bd.scrollTop = st; };
+  S._colPickRefresh = () => { if(!bd.isConnected){ S._colPickRefresh = null; return; } const a = document.activeElement; if(a && bd.contains(a) && a.classList.contains('colnm')) return; redraw(); };
+  const save = (fn, what) => colCfgSave(P, fn, what).then(redraw, redraw);
+  const guard = () => { if(colCanEdit(P)) return true; toast(COL_NO_EDIT, 'warn'); redraw(); return false; };
+  bd.addEventListener('click', ev => {
+    if(ev.target.closest('#cpk-cmtl')){ m.close(); openCmtList(); return; }
+    if(ev.target.closest('#cpk-xreset')){ colExtraSave(P, new Set()); renderBoard(); redraw(); return; }
+    if(ev.target.closest('#cpk-sreset')){ if(!guard() || !confirm(P+' の 共有設定を 既定 (全部 表示) に 戻します。全員の 画面が 変わります。よろしいですか？')) return;
+      save(d => { d.show = OPT_COLS.slice(); d.names = {}; d.span = {}; d.input = {}; d.list = {}; }, '既定に 戻す'); return; }
+    const ed = ev.target.closest('.cpk-ed'); if(ed){ if(guard()) openColListEdit(ed.dataset.k, redraw, P); return; }
+    const bt = ev.target.closest('.seg button'); if(!bt || bt.disabled) return;
+    if(!guard()) return;
+    const k = bt.closest('.seg').dataset.k, nm = colLbl(k, P);
+    if(bt.dataset.sp!=null){ const v = bt.dataset.sp; save(d => { if(d.span[k]===v) delete d.span[k]; else d.span[k] = v; }, 'まとめ方: '+nm+' → '+(v==='span' ? '結合' : '行ごと')); return; }
+    if(bt.dataset.in!=null){ const v = bt.dataset.in;
+      colCfgSave(P, d => { if(v===inModeDef(k)) delete d.input[k]; else d.input[k] = v; }, '入力: '+nm+' → '+({check:'チェック', text:'文字', list:'リスト'})[v])
+        .then(ok => { redraw(); if(ok && v==='list' && !colListOf(k, P).length) openColListEdit(k, redraw, P); }, redraw); }
   });
-  m.el.addEventListener('change', ev => { const t = ev.target.closest('.colpk'); if(!t || t.disabled) return;
-    const s2 = colHidden(); if(t.checked) s2.delete(t.dataset.k); else s2.add(t.dataset.k); colHiddenSave(s2); renderBoard(); });
+  bd.addEventListener('change', ev => {
+    const t = ev.target;
+    if(t.id==='cpk-port'){ P = t.value; S._colPickPort = P; redraw(); return; }
+    if(t.id==='cpk-cmt'){ try{ if(t.checked) localStorage.removeItem(cmtOffKey()); else localStorage.setItem(cmtOffKey(), '1'); }catch(e){} renderBoard(); return; }
+    if(t.id==='cpk-psel'){ try{ if(t.checked) localStorage.removeItem(pSelKey()); else localStorage.setItem(pSelKey(), '1'); }catch(e){} presSelPaint(); return; }
+    if(t.classList.contains('colex')){ const s2 = colExtra(P); if(t.checked) s2.add(t.dataset.k); else s2.delete(t.dataset.k); colExtraSave(P, s2); renderBoard(); return; }
+    if(t.classList.contains('colpk')){ if(!guard()) return; const k = t.dataset.k, on = t.checked;
+      save(d => { const s = new Set(d.show); if(on) s.add(k); else s.delete(k); d.show = OPT_COLS.filter(x => s.has(x)); }, (on ? '表示: ' : '非表示: ')+COL_LABEL[k]); }
+  });
   let nt = 0;
-  m.el.addEventListener('input', ev => { const t = ev.target.closest('.colnm'); if(!t) return;
-    clearTimeout(nt); nt = setTimeout(() => { const N = colNames(), v = t.value.trim();
-      if(v && v!==COL_LABEL_ORIG[t.dataset.k]) N[t.dataset.k] = v; else delete N[t.dataset.k];
-      try{ localStorage.setItem(colNameKey(), JSON.stringify(N)); }catch(e){}
-      applyColNames(); renderBoard(); }, 300); });
+  bd.addEventListener('input', ev => { const t = ev.target.closest('.colnm'); if(!t) return;
+    clearTimeout(nt); nt = setTimeout(() => { if(!guard()) return; const k = t.dataset.k, v = t.value.trim().slice(0, 20);
+      colCfgSave(P, d => { if(v && v!==COL_LABEL_ORIG[k]) d.names[k] = v; else delete d.names[k]; }, '名前: '+COL_LABEL_ORIG[k]+' → '+(v || COL_LABEL_ORIG[k])); }, 600); });
   return m;
-}/* 選んだブッキングを Excel に貼れる形 (タブ区切り) でコピー */
+}
+/* 選んだブッキングを Excel に貼れる形 (タブ区切り) でコピー */
 function copyBooking(b){
   const cols = boardCols(b.region), rows = b.rows.filter(a => !a.deleted);
   const v = x => str(x).replace(/\t/g,' ').replace(/\r?\n/g,' / ');
@@ -4886,6 +4989,7 @@ function startEdit(td, opt){
   if(RO.on){ roNo(); return; }   /* v4.00 読み取り専用 */
   if(S.cellCut) cutCancel();   /* ほかの セルを 入力し始めたら 切り取りは やめる (エクセルと 同じ) */
   const tr = td.closest('tr'), b = S.bk.get(tr.dataset.k); if(!b) return;
+  CFGP = colPortKey(b.port); const CP = CFGP;   /* v4.17: 入力方式・リストは この ブッキングの 港の 共有設定 */
   const k = td.dataset.f, lv = td.dataset.lv;
   if(b.deleted) { toast('削除済みのブッキングです。復元してから編集してください', 'warn'); return; }
   let a = null;
@@ -4926,10 +5030,10 @@ function startEdit(td, opt){
     el.value = str(cur);
   }
   /* チェックのセルは 文字 (メモ) だけを入力 — ✔ / 不要 はそのまま残す */
-  const isCk = lv==='A' && k!=='customs' && SPAN_OPT_COLS.includes(k) && ckCol(k);
+  const isCk = lv==='A' && k!=='customs' && SPAN_OPT_COLS.includes(k) && ckCol(k, CP);
   if(isCk){ el.value = statusOf(cur).memo.replace(/^\s+/, ''); el.placeholder = 'メモ'; }
   /* 文字だけ・リスト: 見えている 文字 (✔・不要) で 入力。変えなければ 保存しない (元の ✔ / - のまま) */
-  const isTx = lv==='A' && SPAN_OPT_COLS.includes(k) && !ckCol(k);
+  const isTx = lv==='A' && SPAN_OPT_COLS.includes(k) && !ckCol(k, CP);
   if(isTx) el.value = stDisp(cur);
   S.cellSel = cellKeyOf(td);
   if(opt && opt.text!=null && el.tagName!=='SELECT') el.value = opt.text;
@@ -5042,7 +5146,7 @@ function startEdit(td, opt){
   if(k==='invoiceno' && lv==='B') invHelpOpen(el, td, b, v => { el.value = v; finish(true); });
   if(k==='pod' && lv==='B') podHelpOpen(el, td, b, 'pod');
   if(k==='grade' && lv==='A') podHelpOpen(el, td, b, 'grade');
-  if(isTx && inModeOf(k)==='list') listHelpOpen(el, td, k, v => { el.value = v; finish(true); });
+  if(isTx && inModeOf(k, CP)==='list') listHelpOpen(el, td, k, v => { el.value = v; finish(true); }, CP);
   el.addEventListener('change', () => { if(el.tagName==='SELECT') finish(true); });
   el.addEventListener('keydown', ev => {
     if(ev.key==='Escape'){ ev.preventDefault(); finish(false); }
@@ -8662,6 +8766,7 @@ function memoLocal(key, has){ (S.memoLocal = S.memoLocal || new Map()).set(key, 
 async function loadMemoIndex(){ S.memoMod = null; S.memoBodyMod = new Map(); if(!S.memoTxt) S.memoTxt = new Map(); return memoSync(); }
 async function memoSync(){
   if(S._memoSyncBusy) return; S._memoSyncBusy = true; S._memoSyncAt = Date.now();
+  colCfgSync();   /* v4.17: 列の 港ごと 共有設定も 同じ 間隔で */
   try{
     const [bk, cell] = await Promise.all([memoListMod('bk'), memoListMod('cell')]);
     const cur = new Map();
@@ -12897,7 +13002,7 @@ async function ioSetup(ok){
 const ioDeny = () => { if(S.ioOk) return false; console.warn('取込・出力 は 管理者 だけ'); return true; };
 async function cpAdminBtn(){
   const ok = await cpIsAdmin(), cur = document.getElementById('b6-set');
-  diagBtn(ok); ioSetup(ok);
+  S.isAdmin = ok; diagBtn(ok); ioSetup(ok);
   if(!ok){ if(cur) cur.remove(); return; }
   if(cur) return;
   const go = document.getElementById('b6-cpgo'); if(!go) return;
