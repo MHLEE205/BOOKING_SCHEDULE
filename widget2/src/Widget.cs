@@ -1,8 +1,9 @@
 ﻿// =====================================================================
-//  B-06 PCウィジェット  v2.1  (2026-12-10) — 常駐の アイコン (WPF)
+//  B-06 PCウィジェット  v2.2  (2026-12-23) — 常駐の アイコン (WPF)
 //  ✦ Powered by LEENAI Automation System
 //  60×60・いつも 一番上・タスクバーに 出ない・3 段階の 色 (2 秒ごと)・ドラッグで 移動 (位置を 覚える)・
-//  仮想デスクトップに ついて行く (0.5 秒ごと)・右クリック「開く / たたむ」「バージョン v2.1」「アンインストール」「終了」。自動 更新は なし
+//  新しく 開いた時だけ ウィジェットの ある モニターに 最大化 (v2.2。たたむ→戻すは 使う人の 大きさ・位置の まま)・
+//  仮想デスクトップに ついて行く (0.5 秒ごと)・右クリック「開く / たたむ」「バージョン v2.2」「アンインストール」「終了」。自動 更新は なし
 // =====================================================================
 using System;
 using System.Collections.Generic;
@@ -30,6 +31,7 @@ namespace Leenai.B06Widget
         DispatcherTimer tm, vd, wt;
         List<IntPtr> pre = new List<IntPtr>();
         int wn = 0, vdErr = 0;
+        IntPtr fresh = IntPtr.Zero;   // 今 開いて 最大化した 窓 (0.5 秒後に 1 回だけ 確かめる)
 
         static Brush BrushOf(string hex) { return (Brush)new BrushConverter().ConvertFromString(hex); }
 
@@ -185,7 +187,7 @@ namespace Leenai.B06Widget
         void Act()
         {
             var h = Core.Target();
-            if (h == IntPtr.Zero) { pre = Core.B06Wins(); wn = 0; Core.OpenApp(); wt.Start(); }
+            if (h == IntPtr.Zero) { pre = Core.B06Wins(); wn = 0; fresh = IntPtr.Zero; Core.OpenApp(); wt.Start(); }
             else if (Native.IsIconic(h)) Native.Front(h);
             else { Native.ShowWindow(h, Native.SW_MINIMIZE); Core.Remember(h); }
             Paint();
@@ -196,8 +198,23 @@ namespace Leenai.B06Widget
             try
             {
                 wn++;
+                var me = new WindowInteropHelper(win).Handle;
+                if (fresh != IntPtr.Zero)
+                {   // ブラウザが 開いた 直後に 自分で 位置を 戻すことが ある → 1 回だけ 確かめる (もう たたんでいれば 触らない)
+                    wt.Stop();
+                    if (Native.IsWindow(fresh) && !Native.IsIconic(fresh) && !Native.IsMaxAt(fresh, me))
+                        Core.Log("maximize (2 回目): " + (Native.MaximizeAt(fresh, me) ? "OK" : "できません"));
+                    return;
+                }
                 foreach (var h in Core.B06Wins())
-                    if (!pre.Contains(h)) { Core.Remember(h); wt.Stop(); Paint(); return; }
+                    if (!pre.Contains(h))
+                    {
+                        Core.Remember(h);
+                        fresh = h;
+                        Core.Log("maximize: 0x" + h.ToInt64().ToString("X") + " " + (Native.MaximizeAt(h, me) ? "OK" : "できません"));
+                        Paint();
+                        return;
+                    }
                 if (wn >= 40) wt.Stop();
             }
             catch { wt.Stop(); }

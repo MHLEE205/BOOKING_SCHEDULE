@@ -1,5 +1,5 @@
 ﻿// =====================================================================
-//  B-06 PCウィジェット  v2.1  (2026-12-10) — Windows の 窓を 探す・たたむ・戻す・仮想デスクトップ
+//  B-06 PCウィジェット  v2.2  (2026-12-23) — Windows の 窓を 探す・たたむ・戻す・仮想デスクトップ
 //  ✦ Powered by LEENAI Automation System
 //  v1.9 (widget/b06widget.ps1) の C# 部分と 同じ 動き
 // =====================================================================
@@ -27,7 +27,43 @@ namespace Leenai.B06Widget
         [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
         [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
 
+        [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO i);
+
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+        [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
+
+        public const int SW_MAXIMIZE = 3;
         public const int SW_MINIMIZE = 6;
+        const int SW_RESTORE = 9;
+
+        // h が at と 同じ モニターで 最大化されているか
+        public static bool IsMaxAt(IntPtr h, IntPtr at)
+        {
+            return IsZoomed(h) && MonitorFromWindow(h, 2) == MonitorFromWindow(at, 2);   // 2 = MONITOR_DEFAULTTONEAREST
+        }
+
+        // h を at (ウィジェット) の ある モニターの 作業領域に 移して 最大化 (v2.2)
+        public static bool MaximizeAt(IntPtr h, IntPtr at)
+        {
+            var mi = new MONITORINFO();
+            mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+            if (!GetMonitorInfo(MonitorFromWindow(at, 2), ref mi)) return false;
+            if (!IsMaxAt(h, at))
+            {
+                if (IsZoomed(h) || IsIconic(h)) ShowWindow(h, SW_RESTORE);   // 最大化の ままでは ほかの モニターに 移せない
+                RECT r;
+                int ww = mi.rcWork.R - mi.rcWork.L, wh = mi.rcWork.B - mi.rcWork.T, w = ww, t = wh;
+                if (GetWindowRect(h, out r)) { w = Math.Min(r.R - r.L, ww); t = Math.Min(r.B - r.T, wh); }   // 元の 大きさは 残す (最大化を 解いた時の 大きさ)
+                // 0x0014 = SWP_NOZORDER | SWP_NOACTIVATE
+                if (!SetWindowPos(h, IntPtr.Zero, mi.rcWork.L + (ww - w) / 2, mi.rcWork.T + (wh - t) / 2, w, t, 0x0014)) return false;
+                ShowWindow(h, SW_MAXIMIZE);
+            }
+            return IsMaxAt(h, at);
+        }
 
         public static string Title(IntPtr h)
         {
