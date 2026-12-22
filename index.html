@@ -48,7 +48,7 @@ if(!window.LEENAI){document.addEventListener('DOMContentLoaded',function(){docum
 <style>
 #app{display:flex;flex-direction:column;min-height:100vh;background:var(--frame)}
 .b6-main{flex:1;display:flex;flex-direction:column;padding:10px 14px 0;min-height:0}
-.b6-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.b6-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);flex-wrap:wrap;position:sticky;top:var(--b6-hdr-h,0px);z-index:49;background:var(--bg)}   /* v4.16: 「⟳ 更新」の 行は ページを スクロールしても 見える (LEENAI の 見出し z50 の すぐ 下) */
 .b6-info-btn{margin-left:6px;align-self:center;padding:4px 14px;border-radius:999px;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-weight:700;font-size:13px;cursor:pointer}
 .b6-reload-btn{margin-left:auto;align-self:center;padding:4px 14px;border-radius:999px;border:1px solid #16a34a;background:#16a34a;color:#fff;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 1px 4px color-mix(in srgb,#16a34a 40%,transparent)}
 .b6-reload-btn:hover{background:#15803d;border-color:#15803d}
@@ -1445,7 +1445,7 @@ html.b6-emb .b6-sum{font-size:11px;gap:8px}
     <div class="b6-tabs" id="b6-tabs">
       <button class="b6-tab on" data-tab="board"><span class="ic">📋</span>スケジュール表</button>
       <button class="b6-tab" data-tab="b05"><span class="ic">⇄</span>B-05連携確認</button>
-      <button class="b6-tab" data-tab="io"><span class="ic">📥</span>取込 / <span class="ic">📤</span>出力</button>
+      <template id="tpl-io-tab"><button class="b6-tab" data-tab="io"><span class="ic">📥</span>取込 / <span class="ic">📤</span>出力</button></template>   <!-- v4.16: 管理者 だけ (ioSetup) -->
       <!-- 右上の ボタン (Cowork 2026-12-07): 更新 = アイコン＋文字の 小さな丸い ボタン → INFO = アイコンだけの 丸。ウィジェットは 右下の 半透明アイコン (#b6-fab) -->
       <button class="b6-reload-btn b6-rb b6-rp" id="f-reload" title="更新（今すぐ 最新のデータを読み直す）">⟳ 更新</button>
       <button class="b6-info-btn b6-rb" id="b6-info" title="INFO（自動バックアップ・操作マニュアル）">ℹ</button>
@@ -1500,7 +1500,8 @@ html.b6-emb .b6-sum{font-size:11px;gap:8px}
       <div class="b6-wrap" id="b5-body"></div>
     </section>
 
-    <!-- ④ 取込 / 出力 -->
+    <!-- ④ 取込 / 出力 — v4.16: 管理者 だけ 作る (ioSetup) -->
+    <template id="tpl-io-pane">
     <section class="b6-pane" id="pane-io" style="overflow:auto">
       <div class="b6-grid2">
         <div>
@@ -1535,6 +1536,7 @@ html.b6-emb .b6-sum{font-size:11px;gap:8px}
         <div class="b6-card" id="io-report"><h4>検証リポート</h4><div class="muted">ファイルを選ぶとここに表示されます。</div></div>
       </div>
     </section>
+    </template>
   </div>
 </div>
 <script>
@@ -1793,7 +1795,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.15', date:'2026-12-22', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.16', date:'2026-12-22', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -12876,9 +12878,26 @@ async function cpIsAdmin(){
   try{ const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(m));
     return CP_ADMIN_H.includes(Array.from(new Uint8Array(d)).map(x => x.toString(16).padStart(2, '0')).join('')); }catch(e){ return false; }
 }
+/* v4.16 (Cowork 20261222-1101-1): 「📥 取込 / 📤 出力」 は 管理者 (⚙設定 と 同じ 判定) だけ。ほかの 人は タブも 中身も 作らない・関数も 動かない。読み取り専用 (v4.00) は 作らない */
+async function ioSetup(ok){
+  if(S.ioOk || RO.on || !ok) return;
+  const tt = document.getElementById('tpl-io-tab'), tp = document.getElementById('tpl-io-pane'); if(!tt || !tp) return;
+  S.ioOk = true;
+  const bt = tt.content.firstElementChild.cloneNode(true); tt.replaceWith(bt);
+  const pn = tp.content.firstElementChild.cloneNode(true); tp.replaceWith(pn);
+  $('#io-file').addEventListener('change', onImportFiles);
+  $('#io-dry').addEventListener('click', onDryRun);
+  $('#io-run').addEventListener('click', onRunImport);
+  $('#io-sync').addEventListener('click', onSyncCheck);
+  $('#io-batches').addEventListener('click', loadBatches);
+  $('#io-batch-list').addEventListener('click', ev => { const b = ev.target.closest('[data-bt]'); if(b) batchSet(b.dataset.b, b.dataset.bt==='cancel'); });
+  $('#io-export').addEventListener('click', exportExcel);
+  try{ if(await IDB.get('tab')==='io') bt.click(); }catch(e){}   /* 前に 開いて いた タブ */
+}
+const ioDeny = () => { if(S.ioOk) return false; console.warn('取込・出力 は 管理者 だけ'); return true; };
 async function cpAdminBtn(){
   const ok = await cpIsAdmin(), cur = document.getElementById('b6-set');
-  diagBtn(ok);
+  diagBtn(ok); ioSetup(ok);
   if(!ok){ if(cur) cur.remove(); return; }
   if(cur) return;
   const go = document.getElementById('b6-cpgo'); if(!go) return;
@@ -13597,6 +13616,7 @@ function renderReport(R){
   $('#io-report').innerHTML = h;
 }
 async function onImportFiles(){
+  if(ioDeny()) return;   /* v4.16 */
   const files = Array.from($('#io-file').files); if(!files.length) return;
   $('#io-status').textContent = '解析中…'; $('#io-dry').disabled = $('#io-run').disabled = true;
   try{
@@ -13608,6 +13628,7 @@ async function onImportFiles(){
 }
 function warnSet(R){ const s = new Set(); Object.keys(R.issues).filter(c=>c[0]==='W').forEach(c => R.issues[c].forEach(x => s.add(x.sheet+'|'+x.row))); return s; }
 async function onDryRun(){
+  if(ioDeny()) return;   /* v4.16 */
   const R = S.report; if(!R) return;
   $('#io-status').textContent = '既存データを確認中…';
   try{
@@ -13640,6 +13661,7 @@ async function imCreate(x, batch, em){
   return sb;
 }
 async function onRunImport(){
+  if(ioDeny()) return;   /* v4.16 */
   const R = S.report; if(!R) return;
   const todo = R.bookings.filter(x => !x.skip);
   if(!todo.length) return;
@@ -13754,6 +13776,7 @@ function syncHtml(P){
       {cb:(o, i) => cb('gone', i, o, o.cp), td:o => [lb(o.b), where(o.b), esc(o.why)]}, true);
 }
 async function onSyncCheck(){
+  if(ioDeny()) return;   /* v4.16 */
   const R = S.report; if(!R) return;
   let P;
   LEENAI.loading.show('B-06 の全ブッキングを読んで エクセルと比べています…');
@@ -13826,6 +13849,7 @@ async function syncRun(P, close){
   await loadBoard();
 }
 async function loadBatches(){
+  if(ioDeny()) return;   /* v4.16 */
   const el = $('#io-batch-list'); el.innerHTML = '<span class="muted">読込中…</span>';
   try{
     const L = await S.store.batches();
@@ -13837,6 +13861,7 @@ async function loadBatches(){
   }catch(e){ el.innerHTML = '<span class="ng">'+esc(e.message.slice(0,160))+'</span>'; }
 }
 async function batchSet(batch, flag){
+  if(ioDeny()) return;   /* v4.16 */
   if(!confirm(flag ? 'バッチ '+batch+' のレコードすべてに削除フラグを立てます（Packer 行 → ブッキングの順）。よろしいですか？' : 'バッチ '+batch+' の削除フラグを外して復元します。よろしいですか？')) return;
   LEENAI.loading.show(flag ? '取込取消中…' : '復元中…');
   try{
@@ -13855,6 +13880,7 @@ async function batchSet(batch, flag){
 /* ══════════ EXPORT (④ 出力 — 元のシート構成・列・結合) ══════════ */
 function dateSerial(s){ return (Date.parse(s+'T00:00:00Z') - Date.UTC(1899,11,30)) / 86400000; }
 async function exportExcel(){
+  if(ioDeny()) return;   /* v4.16 */
   LEENAI.loading.show('全件を読込中…');
   try{
     const X = await buildExportWb();
@@ -14361,6 +14387,13 @@ function buildDemoStore(){
 
 /* ══════════ UI ══════════ */
 function initUI(){
+  { const h = document.querySelector('.ln-header'), tb = document.getElementById('b6-tabs');
+    /* 表の 側は CSS の zoom (表示 倍率) が かかる ので、見出しの 実際の 高さ ÷ その 倍率 */
+    const zm = el => { let z = 1; for(let e = el; e; e = e.parentElement){ const v = parseFloat(getComputedStyle(e).zoom); if(v > 0) z *= v; } return z; };
+    const set = () => document.documentElement.style.setProperty('--b6-hdr-h', (h && getComputedStyle(h).position==='sticky' ? h.getBoundingClientRect().height / zm(tb) : 0)+'px');
+    set(); if(h && window.ResizeObserver) new ResizeObserver(set).observe(h);
+    addEventListener('resize', set);   /* 窓の 幅で 倍率 (--b6ui) が 変わる */
+  }   /* v4.16: 更新 の 行を 見出しの すぐ 下に (拡大・縮小で 見出しの 高さが 変わる) */
   if(S.uiReady) return; S.uiReady = true;
   const dl = document.createElement('div'); dl.innerHTML = '<datalist id="dl-packer"></datalist><datalist id="dl-cy"></datalist><datalist id="dl-forwarder"></datalist><datalist id="dl-port"></datalist><datalist id="dl-site"></datalist>';
   document.body.appendChild(dl);
@@ -14745,14 +14778,7 @@ function initUI(){
   $('#b5-map').addEventListener('click', b05MapReport);
   $('#b5-sim').addEventListener('click', openB05Sim);
   $('#b5-body').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-i]'); if(tr) b05Preview(+tr.dataset.i); });
-  /* 取込・出力 */
-  $('#io-file').addEventListener('change', onImportFiles);
-  $('#io-dry').addEventListener('click', onDryRun);
-  $('#io-run').addEventListener('click', onRunImport);
-  $('#io-sync').addEventListener('click', onSyncCheck);
-  $('#io-batches').addEventListener('click', loadBatches);
-  $('#io-batch-list').addEventListener('click', ev => { const b = ev.target.closest('[data-bt]'); if(b) batchSet(b.dataset.b, b.dataset.bt==='cancel'); });
-  $('#io-export').addEventListener('click', exportExcel);
+  /* 取込・出力 — v4.16: 管理者 だけ (ioSetup で 作って から つなぐ) */
   /* 自動更新 */
   setInterval(refreshTick, CFG.REFRESH_MS);
   setInterval(memoPollTick, 5e3);   /* メモ (bk/・cell/) の 自動 反映 — 見て いる 時 10 秒・見て いない 時 60 秒 (v3.92) */
