@@ -3,6 +3,7 @@
    ② 쓰기: dvPost / dvPatch / dvDelete → SIM 저장소 (SharePoint B-06_MEMO/sim/b05/<YYYY-MM>.json · exc.json — 전원 공유, etag 충돌 처리).
       읽기 (dvGet) 는 원본 Dataverse 를 읽고, 그 위에 SIM 의 생성·변경·삭제를 덮어 보인다.
    ③ 一括登録·全件削除 = 숨김·막음. 確定メール = 원본 그대로 (stub).
+   2차 (B-06 v4.10): 트럭 창의 부킹 후보 선택·未手配 패널·COMPASS 미리보기 = sim-plan.js (여기는 연결 저장 고리만).
    ⑤ B-06 연결: 수배 카드마다 B-06 부킹 (Booking no.·本船·CY Cut·搬入先). 1순위 Booking no. / 2순위 Packer略称+날짜+POL+本数 (B05CHECK 와 같은 규칙).
       B-06 에만 있는 건 = 그 날짜에 점선 카드 「未手配」. */
 (function(){
@@ -140,17 +141,20 @@
     const E = ENT[entity]; if(!E) throw refuse('POST', entity);
     const id = 'sim-' + uuid();
     const rec = Object.assign(clone(body), {[E.pk]:id});
-    await mutate(fileFor(E.kind, id, body), doc => { doc[E.kind].add[id] = rec; }, {op:'新規', kind:E.kind, id:id, s:sumRec(body)});
+    const PL = E.kind === 'sched' ? takeLink() : null;
+    await mutate(fileFor(E.kind, id, body), doc => { doc[E.kind].add[id] = rec; applyLink(doc, id, PL); }, {op:'新規', kind:E.kind, id:id, s:sumRec(body) + linkNote(PL)});
     if(body.leenai_scheddate) SIM.dateOf[id] = str(body.leenai_scheddate).slice(0, 10);
     afterWrite(); return okResp(entity, id);
   };
   dvPatch = async function(entity, id, body){
     const E = ENT[entity]; if(!E) throw refuse('PATCH', entity);
+    const PL = E.kind === 'sched' ? takeLink() : null;
     await mutate(fileFor(E.kind, id, body), doc => {
       const K = doc[E.kind];
       if(K.add[id]) Object.assign(K.add[id], clone(body));
       else { const p = K.mod[id] || {set:{}, orig:clone(SIM.orig[id] || null)}; Object.assign(p.set, clone(body)); K.mod[id] = p; }
-    }, {op:'変更', kind:E.kind, id:id, s:sumRec(Object.assign({}, SIM.orig[id] || {}, body))});
+      applyLink(doc, id, PL);
+    }, {op:'変更', kind:E.kind, id:id, s:sumRec(Object.assign({}, SIM.orig[id] || {}, body)) + linkNote(PL)});
     afterWrite(); return okResp(entity, id);
   };
   dvDelete = async function(entity, id){
@@ -162,6 +166,15 @@
     }, {op:'削除', kind:E.kind, id:id, s:sumRec(SIM.orig[id] || {})});
     afterWrite();
   };
+  /* 2次: トラック 窓で 選んだ ブッキング (sim-plan.js が saveSchedule の 直前に SIM.pendingLink に 置く) を 同じ 保存で links へ。
+     自動では 付けない — 人が 候補を 押した 時 だけ */
+  function takeLink(){ const L = SIM.pendingLink; SIM.pendingLink = null; return L || null; }
+  function applyLink(doc, id, L){
+    if(!L) return;
+    if(L.op === 'set' && L.slot) doc.links[id] = {key:L.slot.key, bookkey:L.slot.bookkey, bkg:L.slot.bkgRaw, at:nowIso(), by:who()};
+    else if(L.op === 'clear') delete doc.links[id];
+  }
+  const linkNote = L => !L ? '' : L.op === 'set' && L.slot ? ' 🔗 ' + (L.slot.bkgRaw || L.slot.bookkey) : L.op === 'clear' ? ' 🔗 解除' : '';
   let awT = 0;
   function afterWrite(){ clearTimeout(awT); awT = setTimeout(() => { try{ render(); }catch(e){} }, 50); }   /* SIM の 印 を 付け直す */
 
@@ -181,8 +194,8 @@
   async function loadB6(ym){
     let api = null; try{ api = SIM.opener && !SIM.opener.closed ? SIM.opener.B6SIM : null; }catch(e){}
     if(!api){ SIM.b6 = {ym:ym, slots:[], err:'B-06 の タブが 閉じているため B-06 の ブッキングを 読めません', loading:false}; return; }
-    const rg = monthRange(ym);
-    const raw = await api.slots(rg[0], rg[1]);
+    const rg = monthRange(ym), sh = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+    const raw = await api.slots(sh(rg[0], -7), sh(rg[1], 7));   /* 2次: 月の 前後 7 日 も (±2 日の 候補・月を またぐ ブッキング) */
     SIM.b6 = {ym:ym, slots:clone(raw) || [], err:null, loading:false};
   }
   const recId = s => s._dvId || s.id;
@@ -193,7 +206,9 @@
     const recs = (S.schedules || []).filter(s => str(s.date).startsWith(ym));
     const f = SIM.F[ym + '.json']; const links = f ? f.doc.links : {};
     const res = new Map(), used = new Set();
-    recs.forEach(r => { const L = links[recId(r)]; const sl = L && slots.find(x => x.key === L.key); if(sl){ res.set(recId(r), {slot:sl, how:'選択'}); used.add(sl.key); } });
+    const near = (bk, d) => slots.filter(x => x.bookkey === bk).sort((a, b) => Math.abs(Date.parse(a.d) - Date.parse(d)) - Math.abs(Date.parse(b.d) - Date.parse(d)))[0];
+    recs.forEach(r => { const L = links[recId(r)]; const sl = L && (slots.find(x => x.key === L.key) || (L.bookkey && near(L.bookkey, r.date)));   /* B-06 で 日付が 変わっても ブッキングで 追う */
+      if(sl){ res.set(recId(r), {slot:sl, how:'選択'}); used.add(sl.key); } });
     recs.forEach(r => { if(res.has(recId(r))) return; const b = normBkg(r.leenai_bkgno || r.bkgno); if(!b) return;
       const sl = slots.find(x => x.bkg && x.bkg === b && inR(r.date, x)); if(sl){ res.set(recId(r), {slot:sl, how:'BKG'}); used.add(sl.key); } });
     recs.forEach(r => { if(res.has(recId(r))) return;
@@ -205,7 +220,8 @@
       else if(c.length > 1) res.set(recId(r), {cands:c});
     });
     const pend = new Set(); res.forEach(v => { if(v.cands) v.cands.forEach(x => pend.add(x.key)); });
-    const unarr = slots.filter(x => !used.has(x.key) && !pend.has(x.key));
+    const [m0, m1] = monthRange(ym);
+    const unarr = slots.filter(x => !used.has(x.key) && !pend.has(x.key) && (x.d2 || x.d) >= m0 && x.d <= m1);
     SIM.match = {ym:ym, res:res, unarr:unarr, slots:slots};
     return SIM.match;
   }
@@ -322,7 +338,9 @@
     const ft = document.getElementById('fTime'); if(ft && x.t && Array.from(ft.options).some(o => o.value === x.t)) ft.value = x.t;
     set('fComment', ['B-06', x.vessel ? '本船 ' + firstLine(x.vessel) : '', x.delivery ? '搬入先 ' + firstLine(x.delivery) : ''].filter(Boolean).join(' / '));
     document.querySelectorAll('#schedModalBody .form-section-label').forEach(el => { if(el.textContent === '新規登録') el.textContent = '新規登録（B-06 未手配 から）'; });
+    if(SIM.planSelect) SIM.planSelect(x);   /* 2次: その ブッキングを 選んだ 状態 (保存は 担当者が 押す) */
   }
+  SIM.openUnarr = openUnarr;
 
   /* ══ ツールバー: SIM 変更一覧・初期化・状態 ══ */
   function toolbar(){

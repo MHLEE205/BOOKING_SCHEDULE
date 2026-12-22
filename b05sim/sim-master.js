@@ -58,7 +58,7 @@
   const DEMO_DRAY = [['デモ運送A', '#4f8ef7'], ['デモ運送B', '#22c55e'], ['デモ運送C', '#a78bfa'], ['デモ運送D', '#f59e0b']];
   const _dm = SIM.demoMaster;
   SIM.demoMaster = async function(name){
-    if(name === 'dray') return DEMO_DRAY.map(([s, c], i) => ({id:String(i + 1), short:s, name:s, guid:'', b05_short:s, b05_color:c}));
+    if(name === 'dray') return DEMO_DRAY.map(([s, c], i) => ({id:String(i + 1), short:s, name:s, guid:'00000000-0000-4000-8000-' + String(i + 1).padStart(12, '0'), b05_short:s, b05_color:c}));
     if(name === 'dray_packer') return _dm ? _dm(name) : [];
     return [];
   };

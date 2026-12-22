@@ -34,6 +34,16 @@
     document.body.appendChild(d);
   }
 
+  /* 2次: 「← B-06」 — 開いた B-06 の 窓を 前へ。無ければ 名前 (LEENAI_B06) の 窓、それも 無ければ 新しい タブで B-06 */
+  function backToB06(){
+    try{ if(SIM.opener && !SIM.opener.closed){ SIM.opener.focus(); return; } }catch(e){}
+    var url = '../' + (SIM.demo ? '?demo=1' : '');
+    var w = null; try{ w = window.open('', 'LEENAI_B06'); }catch(e){}
+    if(!w){ window.open(url, '_blank'); return; }
+    try{ if(w.location.href === 'about:blank') w.location.href = new URL(url, location.href).href; }catch(e){}
+    try{ w.focus(); }catch(e){}
+  }
+  SIM.backToB06 = backToB06;
   /* B-05 本体の LEENAI.init を 受け取って おく */
   var initOpts = null;
   LEENAI.init = function(o){
@@ -100,7 +110,7 @@
     h.innerHTML = '<div class="ln-logo">LEEN<span>AI</span></div><span class="ln-sys">' + esc(SIM.sys) + '</span><div class="ln-hdr-sep"></div>'
       + '<span class="ln-hdr-name">' + esc(SIM.name) + '</span><span class="ln-hdr-ver">v' + esc(initOpts.version) + ' · ' + esc(initOpts.date) + ' (元 B-05 ' + esc(SIM.src.commit) + ')</span>'
       + '<div class="ln-hdr-right"><span class="ln-user"><span class="ln-avatar">' + esc(u2.initials || '??') + '</span><span>' + esc(u2.name || u2.email) + '</span></span>'
-      + '<button class="ln-btn-ghost" id="sim-theme">テーマ</button></div>';
+      + '<button class="ln-btn-ghost" id="sim-back" title="B-06 の 窓を 前に 出す（閉じていれば 開く）">← B-06</button><button class="ln-btn-ghost" id="sim-theme">テーマ</button></div>';
     var band = document.createElement('div'); band.id = 'sim-band';
     band.style.cssText = 'background:repeating-linear-gradient(45deg,#e8590c,#e8590c 12px,#d9480f 12px,#d9480f 24px);color:#fff;font-weight:700;text-align:center;padding:5px 10px;font-size:13px;letter-spacing:.5px';
     band.innerHTML = '🧪 シミュレーション(TEST) — 実データ（B-05）は変更されません' + (SIM.demo ? '　<span style="font-weight:400">[デモ — 合成データ・保存は この画面の メモリ だけ]</span>' : '')
@@ -109,6 +119,7 @@
     app.insertBefore(h, app.firstChild);
     var f = document.createElement('div'); f.className = 'ln-footer'; f.textContent = '✦ Powered by LEENAI Automation System — B-05 SIM(TEST)'; app.appendChild(f);
     document.getElementById('sim-theme').addEventListener('click', function(){ try{ LEENAI._toggleTheme(); }catch(e){} });
+    document.getElementById('sim-back').addEventListener('click', backToB06);
     app.style.display = '';
     if(typeof SIM.beforeReady === 'function'){ try{ await SIM.beforeReady(); }catch(e){ console.error(e); } }
     if(typeof initOpts.onReady === 'function') initOpts.onReady();

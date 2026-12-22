@@ -1777,7 +1777,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.09', date:'2026-12-22', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.10', date:'2026-12-22', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -9107,14 +9107,39 @@ async function b05Slots(from, to){
 window.B6SIM = {
   demo: CFG.DEMO,
   async slots(from, to){
-    return (await b05Slots(from, to)).map(s => ({key:s.a.bookkey+'|'+(s.a.id||s.a.seq)+'|'+s.i+'|'+s.d, bookkey:s.a.bookkey, d:s.d, d2:s.d2, n:s.n, t:s.t, bkg:s.bkg, bkgRaw:s.bkgRaw,
-      packer:s.packer, short:s.short, port:s.port, vessel:firstLine(s.b.vessel), cycut:s.b.cycut||'', delivery:str(s.b.delivery), invoiceno:firstLine(s.b.invoiceno)}));
+    /* v4.10 (B-05 SIM 2次): 行の 本数 (hon)・行 id・渡し条件 (COMPASS 購買契約 — 分からない 時 null)・COMPASS 入力済み か も 渡す */
+    return (await b05Slots(from, to)).map(s => { let inc = null; try{ const co = cpContracts(s.b), pc = co && co.purch.get(s.a.id); inc = pc && pc.inc && pc.inc.length ? pc.inc.slice() : null; }catch(e){}
+      return {key:s.a.bookkey+'|'+(s.a.id||s.a.seq)+'|'+s.i+'|'+s.d, bookkey:s.a.bookkey, d:s.d, d2:s.d2, n:s.n, t:s.t, bkg:s.bkg, bkgRaw:s.bkgRaw,
+        packer:s.packer, short:s.short, port:s.port, vessel:firstLine(s.b.vessel), cycut:s.b.cycut||'', delivery:str(s.b.delivery), invoiceno:firstLine(s.b.invoiceno),
+        rowId:String(s.a.id||s.a.seq), hon:honOf(s.a), inc:inc, cp:!!s.b.compass_id}; });
+  },
+  /* v4.10: その ブッキングの COMPASS 作業・ドレー の 行 (コンテナ情報) — 読み取り だけ。made = B-06 が 作った 行 (cfg/ciauto の 記録)。
+     デモ = 合成 (ブッキングに よって 行なし・本数 不足 も 出す) */
+  async ci(bookkey){
+    const b = S.bk.get(bookkey); if(!b) return {err:'ブッキングが ありません', rows:[]};
+    if(CFG.DEMO){
+      const need = b.rows.filter(a => !a.deleted).reduce((t, a) => t + (honOf(a) || 0), 0), h = pfHash(bookkey).split('.')[1], k = parseInt(h, 36) % 3;
+      if(k===0) return {cp:false, rows:[]};
+      const n = k===1 ? need : Math.max(0, need - 1);
+      return {cp:true, demo:true, rows:Array.from({length:n}, (_, i) => ({id:'demo-ci-'+h+'-'+(i+1), made:true, det:'明細 '+(i < 2 ? 1 : 2), work_date:'', dray:'', dray_name:'', dray_sched:'', plant:''}))};
+    }
+    if(!b.compass_id) return {cp:false, rows:[]};
+    const id = String(b.compass_id).toLowerCase(), FVs = '@OData.Community.Display.V1.FormattedValue';
+    const [rows, log] = await Promise.all([
+      dvGetAll('crcf9_container_informations?$filter='+encodeURIComponent('_crcf9_booking_id_value eq '+id+' and statecode eq 0')
+        +'&$select=crcf9_container_informationid,crcf9_work_date,_crcf9_dray_id_value,_crcf9_dray_schedule_id_value,_crcf9_parker_plant_id_value,_crcf9_booking_detail_id_value,crcf9_incoterms'),
+      ciLogGet(id)]);
+    const made = new Set((log.made || []).map(m => String(m.id).toLowerCase()));
+    return {cp:true, rows:rows.map(r => ({id:String(r.crcf9_container_informationid).toLowerCase(), made:made.has(String(r.crcf9_container_informationid).toLowerCase()),
+      det:str(r['_crcf9_booking_detail_id_value'+FVs]), work_date:str(r.crcf9_work_date).slice(0, 10), dray:str(r._crcf9_dray_id_value).toUpperCase(), dray_name:str(r['_crcf9_dray_id_value'+FVs]),
+      dray_sched:str(r._crcf9_dray_schedule_id_value), plant:str(r['_crcf9_parker_plant_id_value'+FVs]), inc:str(r.crcf9_incoterms)}))};
   },
   async b05rows(from, to){ return CFG.DEMO ? S.store.b05(from, to) : []; },   /* デモ の 合成 B-05 (実データ の 時は SIM が 自分で Dataverse を 読む) */
 };
 let b05SimWin = null;
 function openB05Sim(){
   if(b05SimWin && !b05SimWin.closed){ try{ b05SimWin.focus(); }catch(e){} return; }
+  if(!window.name) window.name = 'LEENAI_B06';   /* v4.10: SIM の 「← B-06」 が この 窓を 前に 出す 名前 */
   const w = window.open('b05sim/'+(CFG.DEMO ? '?demo=1' : ''), 'LEENAI_B05SIM');   /* noopener に しない (SIM が この タブの ログインを 借りる) */
   if(!w){ toast('ポップアップが 止められました — このサイトの ポップアップを 許可してください', 'warn'); return; }
   b05SimWin = w; try{ w.focus(); }catch(e){}
