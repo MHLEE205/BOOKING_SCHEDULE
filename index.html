@@ -1136,16 +1136,17 @@ tr.cp-miss:not(:has(.cp-pick)) td:last-child{outline:1.5px solid var(--danger);o
 .bk-mstk .bk-mtxt+.bk-mtxt{margin-top:0;border-top:1px solid color-mix(in srgb,var(--warn) 45%,transparent)}   /* v4.11 セル メモ 複数 */
 /* v4.14 セル メモ 窓 = ① ② ③ の 3 段 (同じ 高さ・段ごとに スクロール)・道具の 帯は 上に 1 つ */
 .me3-bars .me-bar{display:none}.me3-bars .me-bar.on{display:flex}
-.me3{display:flex;flex-direction:column;height:min(62vh,600px);border:1px solid var(--border);border-top:0}
+.me3{display:flex;flex-direction:column;height:260px;border:1px solid var(--border);border-top:0}   /* v4.15: 窓の 外の 大きさ = v4.13 まで の メモ窓 と 同じ (3 段で 分ける) */
 .me3-c{flex:1 1 0;min-height:0;position:relative;display:flex;flex-direction:column}
 .me3-c+.me3-c{border-top:1px solid var(--border)}
 .me3-c.act{background:color-mix(in srgb,var(--accent) 5%,transparent)}
 .me3-c .me-host{flex:1;min-height:0}
-.me3-c .me-ed{min-height:0;padding:6px 34px 18px 28px}
-.me3-c .me-ft{position:absolute;right:8px;bottom:1px;min-height:0;padding:0;background:none}
-.me3-no{position:absolute;left:7px;top:5px;font-size:13px;color:var(--text3);pointer-events:none;z-index:1}
+.me3-c .me-ed{min-height:0;padding:3px 30px 13px 26px;line-height:1.45}
+.me3-c .me-ft{position:absolute;right:8px;bottom:0;min-height:0;padding:0;background:none;line-height:1.2}
+.me3-c .me-st{font-size:10px}
+.me3-no{position:absolute;left:7px;top:3px;font-size:13px;color:var(--text3);pointer-events:none;z-index:1}
 .me3-c.act .me3-no{color:var(--accent);font-weight:700}
-.me3-del{position:absolute;right:6px;top:4px;z-index:1;background:none;border:1px solid transparent;border-radius:4px;cursor:pointer;font-size:12px;padding:0 3px;opacity:.55}
+.me3-del{position:absolute;right:6px;top:2px;z-index:1;background:none;border:1px solid transparent;border-radius:4px;cursor:pointer;font-size:12px;padding:0 3px;opacity:.55}
 .me3-del:hover{opacity:1;border-color:#e03131}.me3-del[hidden]{display:none}
 .b6-t td.dt .bk-mtxt{max-width:140px}
 .bk-memo.add{opacity:0;font-size:11px;color:var(--text3);transition:opacity .15s}
@@ -1792,7 +1793,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.14', date:'2026-12-22', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.15', date:'2026-12-22', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
