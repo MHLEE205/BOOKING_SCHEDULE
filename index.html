@@ -1809,7 +1809,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.18', date:'2026-12-23', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.19', date:'2026-12-23', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -3004,6 +3004,14 @@ function allocBoot(zoomOnly, w0){
       + ' #b6fc .itab .b6-it{flex:1 1 auto;min-width:1.6em;overflow:hidden;text-overflow:ellipsis} #b6fc .itab>span[style]{margin-left:auto!important;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:clip}'
       + ' #b6fc .b6-pkq{grid-column:1/-1;position:sticky;top:22px;z-index:2;height:19px;box-sizing:border-box;width:100%;min-width:0;margin:0;padding:0 6px;font-size:10px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);outline:none;box-shadow:0 -2px 0 var(--bg)}'
       + ' #b6fc .b6-pkq:focus{border-color:var(--accent)}'
+      /* v4.19 (Cowork 2026-12-23): 購買・販売の 表の「CO.」見出し = 契約番号の 絞り込み (その場だけ) */
+      + ' th[data-b6co]{cursor:pointer;white-space:nowrap;user-select:none} th[data-b6co]:hover,th[data-b6co].on{color:#f76b15!important} th[data-b6co] i{font-style:normal;font-size:12px}'
+      + ' .b6-cof{font-size:9px;font-weight:700;color:#f76b15;white-space:nowrap}'
+      + ' #b6-cop{position:fixed;z-index:200;width:210px;box-sizing:border-box;padding:6px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-size:11px}'
+      + ' #b6-cop input[type=search]{width:100%;box-sizing:border-box;height:22px;padding:0 6px;font-size:11px;border:1px solid var(--border);border-radius:4px;background:var(--bg);color:var(--text);outline:none} #b6-cop input[type=search]:focus{border-color:var(--accent)}'
+      + ' #b6-cop .bt{display:flex;gap:4px;margin:5px 0} #b6-cop .bt button{flex:1;height:20px;font-size:10px;border:1px solid var(--border);border-radius:4px;background:var(--surface2);color:var(--text);cursor:pointer}'
+      + ' #b6-cop .ls{max-height:220px;overflow-y:auto} #b6-cop label{display:flex;align-items:center;gap:6px;padding:2px 3px;cursor:pointer;border-radius:3px} #b6-cop label:hover{background:var(--surface2)}'
+      + ' #b6-cop label input{margin:0} #b6-cop label span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} #b6-cop label em{font-style:normal;color:var(--text3)} #b6-cop .no{padding:4px;color:var(--text3)}'
       /* 別ウィンドウの 更新 行 (上に 固定・右寄せ) */
       + ' #b6-refbar{position:sticky;top:0;z-index:60;display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:3px 10px;background:var(--surface2);border-bottom:1px solid var(--border)}'
       + ' #b6-art{color:var(--text3);font-size:11px;white-space:nowrap}'
@@ -3086,7 +3094,70 @@ function allocFilterMemo(w){
     /* 品目 は 1 つ だけ (元から)。選んで いる 品目を もう 一度 = 全 (ALL) */
     window.sel=function(i){SI=(i!=='ALL'&&SI===i)?'ALL':i;render();};
     const rT0=window.rT;
-    window.rT=function(){if(!SF_PK.size)return rT0();const k=BD;BD=BD.filter(b=>SF_PK.has(b._pk));try{rT0();}finally{BD=k;}};
+    /* v4.19 (Cowork 20261223-0809-1): 表ごとの 契約番号 (CO.) の 絞り込み。b = 購買・s = 販売。覚えない (この 画面の 変数だけ — 閉じる・読み直すと 消える)。
+       行を 減らしてから 元の rT に 描かせる → POL・POD の 小計も 見えている 行だけの 合計。上の 絞り込みで 一覧から 消えた 番号は 外す */
+    const CO={b:{sel:new Set(),all:false,list:new Map()},s:{sel:new Set(),all:false,list:new Map()}};
+    const coList=(k,rows)=>{
+      const c=CO[k],m=new Map();rows.forEach(r=>{const n=r._co||'';m.set(n,(m.get(n)||0)+1);});
+      const l=new Map([...m].sort((x,y)=>x[0].localeCompare(y[0],'ja',{numeric:true})));
+      if(c.all&&(l.size!==c.list.size||[...l.keys()].some(n=>!c.list.has(n)))){c.sel.clear();c.all=false;}
+      [...c.sel].forEach(n=>{if(!l.has(n))c.sel.delete(n);});
+      c.list=l;
+    };
+    const coOn=k=>CO[k].sel.size>0&&!CO[k].all;
+    const coHead=(k,id)=>{
+      const t=$(id),h=t&&t.querySelectorAll('thead th')[3];if(!h)return;const on=coOn(k);
+      h.dataset.b6co=k;h.classList.toggle('on',on);h.title='契約番号で 絞り込み（この 画面だけ・保存しません）';
+      h.innerHTML='CO. <i>▾</i>'+(on?'('+CO[k].sel.size+')':'');
+      if(on)t.querySelectorAll('tr.pol-row').forEach(r=>{if(r.children[5])r.children[5].innerHTML='<span class="b6-cof">絞り込み中</span>';});
+    };
+    window.rT=function(){
+      const kb=BD,ks=SD;
+      try{
+        if(SF_PK.size)BD=BD.filter(b=>SF_PK.has(b._pk));
+        coList('b',BD.filter(b=>(SI==='ALL'||b._it===SI)&&(!SF_POL.size||SF_POL.has(b._pol))));
+        coList('s',SD.filter(s=>(SI==='ALL'||s._it===SI)&&(!SF_POD.size||SF_POD.has(s._pd))));
+        if(coOn('b'))BD=BD.filter(b=>CO.b.sel.has(b._co||''));
+        if(coOn('s'))SD=SD.filter(s=>CO.s.sel.has(s._co||''));
+        rT0();
+      }finally{BD=kb;SD=ks;}
+      coHead('b','bT');coHead('s','sT');coPlace();
+    };
+    /* 一覧の 小窓 */
+    let coP=null,coK='';
+    const coClose=()=>{if(coP)coP.remove();coP=null;coK='';};
+    function coPlace(){
+      if(!coP)return;const h=document.querySelector('th[data-b6co="'+coK+'"]');if(!h){coClose();return;}
+      const r=h.getBoundingClientRect(),z=r.width/(h.offsetWidth||1)||1;   /* 画面の 拡大・縮小 (zoom) の 分 */
+      coP.style.left=Math.max(4,Math.min(r.left/z,window.innerWidth/z-coP.offsetWidth-8))+'px';
+      coP.style.top=Math.max(4,Math.min(r.bottom/z+2,window.innerHeight/z-coP.offsetHeight-8))+'px';
+    }
+    const coFind=()=>{const q=coP.querySelector('input[type=search]').value.trim().toLowerCase();let n=0;
+      coP.querySelectorAll('label').forEach(l=>{const ok=!q||l.dataset.n.toLowerCase().includes(q);l.style.display=ok?'':'none';if(ok)n++;});
+      coP.querySelector('.no').style.display=n?'none':'';return q;};
+    const coMark=()=>coP.querySelectorAll('label').forEach(l=>{l.firstChild.checked=CO[coK].sel.has(l.dataset.n);});
+    const coOpen=k=>{
+      coClose();coK=k;const c=CO[k];
+      coP=document.createElement('div');coP.id='b6-cop';
+      coP.innerHTML='<input type="search" autocomplete="off" placeholder="🔍 契約番号"><div class="bt"><button data-a="1">全部</button><button data-a="0">クリア</button></div><div class="ls">'
+        +[...c.list].map(([n,x])=>'<label data-n="'+e(n)+'" title="'+e(n)+'"><input type="checkbox"><span>'+(n?e(n):'（番号なし）')+'</span><em>'+x+'件</em></label>').join('')+'<div class="no">該当なし</div></div>';
+      document.body.appendChild(coP);coMark();coFind();coPlace();
+      coP.querySelector('input[type=search]').addEventListener('input',coFind);
+      coP.addEventListener('change',ev=>{const l=ev.target.closest('label');if(!l)return;c.all=false;
+        ev.target.checked?c.sel.add(l.dataset.n):c.sel.delete(l.dataset.n);rT();});
+      coP.addEventListener('click',ev=>{const b=ev.target.closest('button[data-a]');if(!b)return;
+        if(b.dataset.a==='0'){c.sel.clear();c.all=false;}
+        else{const q=coFind();coP.querySelectorAll('label').forEach(l=>{if(l.style.display!=='none')c.sel.add(l.dataset.n);});c.all=!q||c.sel.size===c.list.size;}   /* 検索中 = 見えている 番号だけ 足す */
+        coMark();rT();});
+      coP.querySelector('input[type=search]').focus({preventScroll:true});
+    };
+    document.addEventListener('click',ev=>{const h=ev.target.closest&&ev.target.closest('th[data-b6co]');
+      if(h){const k=h.dataset.b6co;if(coK===k)coClose();else coOpen(k);return;}
+      if(coP&&!coP.contains(ev.target))coClose();});
+    document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&coP)coClose();});
+    window.addEventListener('scroll',ev=>{if(coP&&!coP.contains(ev.target))coPlace();},true);
+    window.addEventListener('resize',coPlace);
+    window.b6coReset=function(){coClose();const on=CO.b.sel.size||CO.s.sel.size;['b','s'].forEach(k=>{CO[k].sel.clear();CO[k].all=false;});if(on)rT();};
     window.buildFilterChips=function(){
       const bf=itBD();
       const sf=SI==='ALL'?SD:SD.filter(s=>s._it===SI);
@@ -3320,7 +3391,9 @@ function allocOpen(){
   }
   p.classList.add('on'); if(p.classList.contains('min')) allocMin(false); allocRefEnsure(); allocLayout(); allocZoom(0); allocLinkPlace();
 }
-function allocClose(){ const p = $('#b6-alloc'); if(p) p.classList.remove('on'); allocLinkPlace(); }
+function allocClose(){ const p = $('#b6-alloc'); if(p) p.classList.remove('on');
+  try{ const w = p && p.querySelector('iframe').contentWindow; if(w && w.b6coReset) w.b6coReset(); }catch(e){}   /* v4.19: 契約番号の 絞り込みは 閉じたら 消す */
+  allocLinkPlace(); }
 /* 割り当てを 別ウィンドウで (もう 1 つの画面へ — ユーザー 2026-12-03)。
    中身は 右のパネルと同じ (ログインを渡す・POL/POD・残本)。位置・大きさは 人ごとに記憶。B-06 を閉じる・読み直すと 一緒に閉じる。
    初めての時は Edge が「画面の配置 (ウィンドウ管理)」の許可を聞く → 許可すると 別の画面へ自動で移す */
