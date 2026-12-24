@@ -1,4 +1,5 @@
-/* SIM v1.3 (B-06 v4.30 · 2026-12-24): 渡し条件は B-06 の 例外ルールの 後の 扱い (B6SIM の inc・einc)・港渡し の 行は 対象外
+/* SIM v1.4 (B-06 v4.31 · 2026-12-24): 作業・ドレー の 渡し条件が ルールと 違う 時は ⚠ 要確認 (chk)
+   v1.3 (v4.30): 渡し条件は B-06 の 例外ルールの 後の 扱い (B6SIM の inc・einc)・港渡し の 行は 対象外
    v1.2 (v4.27): 未手配 = CY Cut が 過ぎた 分は ふだん 隠す */
 /* B-05 SIM(TEST) 2次 (B-06 v4.10) — sim-plan.js. sim-layer.js・sim-master.js の 後に 読む。
    ① トラック 登録・編集 窓に 「この トラックの ブッキング」 候補 (同じ 営業所・日付 ±2 日・店頭・残 本数 > 0 — 点数順 3 件 + 他を探す)。
@@ -46,6 +47,7 @@
       let need = 0; B.rows.forEach(r => { need += r.hon > 0 ? r.hon : r.n; });
       B.need = need; B.arranged = arr.get(B.bookkey) || 0; B.remain = need - B.arranged;
       B.tento = Array.from(B.inc).some(v => /店頭/.test(v)) ? true : (B.known && !B.unknown ? false : null);
+      const cx = B.slots.find(x => x.chk); B.chk = cx ? cx.chk : '';
       B.slots.sort((a, b) => a.d.localeCompare(b.d));
     });
     return M;
@@ -69,7 +71,7 @@
   function cands(ds, P, hon, bkgTyped, edit){
     const out = [];
     books().forEach(B => {
-      if(B.tento === false) return;
+      if(B.tento === false && !B.chk) return;   /* 港渡し。⚠ は 要確認 として 出す */
       const hits = B.slots.filter(x => pkHit(P, x)).map(x => ({x:x, dd:dd(ds, x)})).filter(h => h.dd <= 2).sort((a, b) => a.dd - b.dd);
       if(!hits.length) return;
       const mine = edit && edit.bookkey === B.bookkey;
@@ -96,7 +98,7 @@
     return '<b>' + esc(B.bkgRaw || '(BKG 未定)') + '</b>' + (B.vessel ? ' · ' + esc(firstLine(B.vessel)) : '') + (B.cycut ? ' · CY ' + esc(md(B.cycut)) : '')
       + ' · <span class="sim-rem' + (rem > 0 ? '' : ' z') + '">残 ' + esc(rem) + '本 / 必要 ' + esc(B.need) + '本</span>'
       + ' · QTY ' + esc(md(x.d)) + (x.d2 ? '〜' + esc(md(x.d2)) : '') + (x.n != null ? '(' + esc(x.n) + ')' : '')
-      + ' <span class="muted">' + esc(x.short || x.packer) + (B.tento === null ? ' · 渡し?' : '') + (x.incx ? ' · <span title="' + esc(x.incx) + '">' + esc((x.inc || []).join('・')) + '※</span>' : '') + '</span>';
+      + ' <span class="muted">' + esc(x.short || x.packer) + (B.tento === null ? ' · 渡し?' : '') + (x.chk ? ' · <span class="sim-warn" title="' + esc(x.chk) + '">⚠ 要確認</span>' : '') + '</span>';
   }
   function paintCands(){
     const box = document.getElementById('sim-bkc'), F = SIM.form; if(!box || !F) return;
@@ -197,7 +199,7 @@
     }
     const ym = curYm(), [m0, m1] = monthRange(ym);
     const inM = x => (x.d2 || x.d) >= m0 && x.d <= m1;
-    const all = SIM.b6.ym === ym ? Array.from(books().values()).filter(B => B.tento !== false && B.remain > 0 && B.slots.some(inM))
+    const all = SIM.b6.ym === ym ? Array.from(books().values()).filter(B => (B.tento !== false || B.chk) && B.remain > 0 && B.slots.some(inM))
       .sort((a, b) => (a.cycut || '9999').localeCompare(b.cycut || '9999') || str(a.bkgRaw).localeCompare(str(b.bkgRaw))) : [];
     const past = all.filter(B => SIM.isPast(B.cycut)).length, list = SIM.showPast ? all : all.filter(B => !SIM.isPast(B.cycut));
     SIM.unp = list.map(B => B.bookkey);
@@ -213,7 +215,7 @@
         const q = B.slots.filter(inM).map(x => md(x.d) + (x.n != null ? '(' + x.n + ')' : '')).join(' ');
         const cyN = B.cycut ? days(B.cycut, SIM.today()) : null;
         return '<div class="sim-unp-r' + (cyN != null && cyN <= 3 ? ' hot' : '') + '" data-bk="' + esc(B.bookkey) + '" title="押すと その 日付に トラックを 追加（保存は ご自分で）">'
-          + '<div><b>' + esc(B.bkgRaw || '(BKG 未定)') + '</b>' + (B.cycut ? ' <span class="sim-cy">CY ' + esc(md(B.cycut)) + '</span>' : '') + (B.tento === null ? ' <span class="muted">渡し?</span>' : '') + (B.slots.find(x => x.incx) ? ' <span class="muted" title="' + esc(B.slots.find(x => x.incx).incx) + '">' + (B.tento === false ? '港' : '店頭') + '※</span>' : '') + '</div>'
+          + '<div><b>' + esc(B.bkgRaw || '(BKG 未定)') + '</b>' + (B.cycut ? ' <span class="sim-cy">CY ' + esc(md(B.cycut)) + '</span>' : '') + (B.tento === null ? ' <span class="muted">渡し?</span>' : '') + (B.chk ? ' <span class="sim-warn" title="' + esc(B.chk) + '">⚠ 要確認</span>' : '') + '</div>'
           + '<div class="muted">' + esc(firstLine(B.vessel)) + (B.vessel ? ' · ' : '') + esc(pk) + '</div>'
           + '<div>必要 <b>' + esc(B.need) + '本</b> / 手配 <b>' + esc(B.arranged) + '本</b> <span class="muted">· QTY ' + esc(q) + '</span></div></div>';
       }).join('') + '</div>';
@@ -256,14 +258,14 @@
     if(!items.length) h = '<div class="muted">この 月に B-06 と 連結・照合 した 予定は ありません（トラック 窓で ブッキングを 選んでください）</div>';
     for(const [bk, list] of byBk){
       let ci; try{ ci = clone(await SIM.net.cap(A.ci(bk), 60e3, 'B-06 の 応答が ありません')) || {rows:[]}; }catch(e){ ci = {err:String(e && e.message || e), rows:[]}; }
-      const sl = list[0].m.slot, made = (ci.rows || []).filter(r => r.made), rows = made.filter(r => !/港/.test(r.einc || '')), nPort = made.length - rows.length, other = (ci.rows || []).length - made.length, used = new Set();
+      const sl = list[0].m.slot, made = (ci.rows || []).filter(r => r.made), ngInc = r => !!(r.einc && r.inc && !(r.inc.includes('店頭') ? /店頭/ : /港/).test(r.einc)), rows = made.filter(r => !/港/.test(r.einc || '') || ngInc(r)), nPort = made.length - rows.length, other = (ci.rows || []).length - made.length, used = new Set();
       h += '<div class="sim-pv-bk"><div class="sim-pv-bh">' + esc(sl.bkgRaw || '(BKG 未定)') + (sl.vessel ? ' · ' + esc(firstLine(sl.vessel)) : '') + (sl.cycut ? ' · CY ' + esc(md(sl.cycut)) : '')
         + ' <span class="muted">— 作業・ドレー ' + (ci.rows || []).length + ' 行（B-06 が 作った 行 ' + made.length + (nPort ? '・うち 港渡し ' + nPort + ' = 対象外' : '') + (other ? '・ほか ' + other : '') + '）</span></div>';
       if(ci.err) h += '<div class="sim-warn">⚠ 作業・ドレー を 読めません: ' + esc(ci.err) + '</div>';
       else if(!ci.cp) h += '<div class="sim-warn">⚠ COMPASS 未入力の ブッキング です — 作業・ドレー の 行は まだ ありません（B-06 で COMPASS 入力 → 🚚 作業・ドレー を 先に）</div>';
       else if(!rows.length && nPort) h += '<div class="sim-warn">⚠ この ブッキングの 行は 港渡し です — ドレーは 使いません</div>';
       else if(!rows.length) h += '<div class="sim-warn">⚠ 作業・ドレー の 行が ありません — B-06 の 🚚 作業・ドレー を 先に</div>';
-      if(rows.some(r => /港/.test(r.inc || ''))) h += '<div class="sim-warn">※ 例外ルールで 店頭扱い — COMPASS の 行の 渡し条件は 港 の まま なので、実 B-05 には 出ません</div>';
+      if(rows.some(ngInc)) h += '<div class="sim-warn">⚠ 要確認 — 作業・ドレー の 渡し条件が ルールと 違う 行が あります' + (rows.some(r => ngInc(r) && /港/.test(r.inc)) ? '（港 の まま だと 実 B-05 には 出ません）' : '') + '</div>';
       list.forEach(o => {
         const r = o.r, n = honOfRec(r), g = drayGuidOf(r.truck), id = recId(r);
         const take = [];
@@ -275,7 +277,7 @@
         if(!g) h += '<div class="sim-warn">' + (str(r.truck).trim() === '未定' || !str(r.truck).trim() ? '⚠ ドレー 未定 — ドレー会社を 決めてから' : '⚠ ドレー会社「' + esc(r.truck) + '」の GUID が マスターに ありません') + '</div>';
         if(rows.length && take.length < n) h += '<div class="sim-warn">⚠ 作業・ドレー の 空き 行が 足りません（必要 ' + n + ' / 空き ' + take.length + '）— 本数を 確認</div>';
         if(take.length) h += '<table class="sc-table sim-pv-t"><thead><tr><th>行</th><th>明細</th><th>今</th><th>→ ドレー会社</th><th>→ 作業日</th><th>→ dray_schedule</th></tr></thead><tbody>'
-          + take.map(t => '<tr><td title="' + esc(t.c.id) + '">…' + esc(t.c.id.slice(-6)) + '</td><td>' + esc(t.c.det || '—') + '</td><td>' + (t.c.dray ? esc(t.c.dray_name || t.c.dray.slice(0, 8)) + ' ' + esc(md(t.c.work_date)) : '<span class="muted">空き</span>') + '</td>'
+          + take.map(t => '<tr><td title="' + esc(t.c.id) + '">…' + esc(t.c.id.slice(-6)) + '</td><td>' + esc(t.c.det || '—') + (ngInc(t.c) ? ' <span class="sim-warn" title="作業・ドレー: ' + esc(t.c.inc) + ' / ルール: ' + esc(t.c.einc) + '">⚠ 要確認</span>' : '') + '</td><td>' + (t.c.dray ? esc(t.c.dray_name || t.c.dray.slice(0, 8)) + ' ' + esc(md(t.c.work_date)) : '<span class="muted">空き</span>') + '</td>'
             + '<td>' + (g ? esc(g.name) + ' <span class="muted">' + esc(g.guid.slice(0, 8)) + '…</span>' : '—') + '</td><td>' + esc(r.date) + '</td><td>' + ds + '</td></tr>'
             + (t.same ? '' : '')).join('') + '</tbody></table>' + (take.some(t => t.same) ? '<div class="muted" style="font-size:11px">同じ ドレー・作業日 が 入って いる 行は そのまま（入力済み）</div>' : '');
         h += '</div>';
