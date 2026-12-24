@@ -538,7 +538,8 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 :root{--mc:#339af0}
 .b6-msgb{position:relative;margin-right:8px;background:none;border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:15px;line-height:1;padding:4px 8px;cursor:pointer}
 .b6-msgb .n,.b6-ml .mtabs .n{display:inline-block;min-width:16px;padding:0 4px;margin-left:3px;border-radius:8px;background:var(--danger);color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center}
-.b6-msgb .n{position:absolute;top:-7px;right:-8px}
+.b6-msgb .n{position:absolute;top:-7px;right:-8px;box-shadow:0 0 0 1.5px var(--surface)}
+.b6-msgb .n,.b6-mbx .mfb .n{background:#dc2626!important;color:#fff!important}   /* 未読の 数 (v4.25): 黒い 画面の --danger は 薄い 赤で 白い 字が 読みにくい → どの テーマでも 同じ 赤 */
 #b6-msgs{position:fixed;inset:0;z-index:9800;background:rgba(0,0,0,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;overflow:auto;padding:20px}
 #b6-mnotes{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:9850;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
 .b6-mnote{pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:12px;min-width:260px;max-width:min(440px,90vw);padding:14px 20px;border-radius:18px;background:var(--surface);color:var(--text);border:2px solid color-mix(in srgb,var(--mc) 55%,transparent);box-shadow:0 12px 36px rgba(0,0,0,.25);font-size:14px;animation:b6pop .2s ease-out;transition:opacity .25s,transform .25s}
@@ -1806,7 +1807,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.24', date:'2026-12-24', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.25', date:'2026-12-24', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -7175,6 +7176,7 @@ async function msgPoll(){
         try{ await SpMemo.put(p, doc); }catch(e){}
         msgRcptSend(doc, 'dlv');
       }
+      const o = M.box.get(doc.id); if(o) ['open', 'read'].forEach(k => { if(o[k] && !doc[k]) doc[k] = o[k]; });   /* 今 開いた 記録を 保存する 前の 内容で 戻さない (v4.25) */
       M.box.set(doc.id, doc);
       if(!doc.read) msgCard(doc);
     }
@@ -7866,8 +7868,21 @@ function msgBadge(){
   if(!bt){ bt = document.createElement('button'); bt.id = 'b6-msgb'; bt.className = 'b6-msgb'; bt.title = 'メッセージ（受信・送信済み・未確認・⭐ — 30 日）';
     const pr = document.getElementById('b6-pres'); host.insertBefore(bt, pr ? pr.nextSibling : host.firstChild);
     bt.addEventListener('click', () => msgList()); }
-  const n = Array.from(msgS().box.values()).filter(d => !d.read).length;
-  bt.innerHTML = '✉'+(n ? '<span class="n">'+n+'</span>' : '');
+  const n = msgUnN(), h = '✉'+(n ? '<span class="n" title="未読 '+n+' 件">'+msgN99(n)+'</span>' : '');
+  if(bt._h!==h){ bt._h = h; bt.innerHTML = h; }
+  msgTitle(n);
+}
+/* 未読 (v4.25 Cowork 2026-12-24): 自分に 来た メッセージの うち まだ 本文を 開いて いない もの = 既読 (v3.77: open か 受信確認 read) の 記録が ない もの。
+   記録は SharePoint の 自分の <id>.json — 読み込み直し・別の PC・次の 日も 同じ。msgPoll が もう 読んだ 箱 (M.box) から 数えるだけ (追加の 通信 なし) */
+const msgIsUn = d => !msgSeenAt(d);
+const msgUnN = () => Array.from(msgS().box.values()).filter(msgIsUn).length;
+const msgN99 = n => n > 99 ? '99+' : String(n);
+/* タブの title の 最後に 「 (3)」。前には 付けない — PCウィジェットは「LEENAI B-06」で 始まる 窓を 探す (widget2/src/Core.cs B06Wins)。
+   たたむ 途中 (#トークン が 付いて いる 間) と 別の 窓に 移った 元の タブは さわらない */
+function msgTitle(n){
+  if(WDG.t0 || S.lender || !/^LEENAI B-06/.test(document.title)) return;
+  const t = document.title.replace(/ \(\d+\+?\)$/, '')+(n ? ' ('+msgN99(n)+')' : '');
+  if(t!==document.title) document.title = t;
 }
 /* ✉ の 窓 (v3.47 Cowork 2026-12-11 — アウトルック 風): 左 フォルダ / 中 案件 (スレッド) 一覧 / 右 やりとり + 返信。
    案件 = th (返信は 前の th を 引き継ぐ)。th の ない 古い メッセージは 1 通 = 1 案件。並びは 最後の メッセージの 新しい順 */
@@ -7905,7 +7920,8 @@ function msgThreads(){
     g.ppl = ppl; g.last = last; g.at = last.at;
     g.title = line(first) || (first.bk ? '📦 '+(first.bk.bkg || first.bk.l) : (first.imgs || []).length ? '（画像）' : '（本文なし）');
     g.snip = (last.mine ? '自分: ' : '')+(line(last) || (last.bk ? '📦 '+(last.bk.bkg || last.bk.l) : '（画像）'));
-    g.un = g.items.filter(x => !x.mine && !x.read).length;
+    g.un = g.items.filter(x => !x.mine && msgIsUn(x)).length;     /* 未読 = 本文を まだ 開いて いない (v4.25 — ✉ の 数と 同じ) */
+    g.uc = g.items.filter(x => !x.mine && !x.read).length;        /* 受信確認 を まだ 押して いない */
     g.inN = g.items.filter(x => !x.mine).length; g.outN = g.items.filter(x => x.mine).length;
     g.pend = g.items.some(x => x.mine && (x.to || []).some(t => t.st==='wait' || t.st==='dlv'));
     g.star = star.has(g.th);
@@ -8010,7 +8026,7 @@ function msgListPaint(){
   const cnt = {in:all.reduce((t, g) => t + g.un, 0), out:all.filter(g => g.outN).length, pend:all.filter(g => g.pend).length, star:all.filter(g => g.star).length};
   el.querySelector('.mfo').innerHTML = '<button class="b6-btn pri mnew" data-new="1" title="新しい 案件（今 B-06 を 開いている 人に）">＋ <span class="lb">新規</span></button>'
     + MSG_FOLD.map(([k, ic, l]) => '<button data-tab="'+k+'" class="mfb'+(tab===k ? ' on' : '')+'" title="'+esc(l)+'"><span class="ic">'+ic+'</span><span class="lb">'+esc(l)+'</span>'
-      + (cnt[k] ? '<span class="'+(k==='in' ? 'n' : 'c')+'">'+cnt[k]+'</span>' : '')+'</button>').join('');
+      + (cnt[k] ? '<span class="'+(k==='in' ? 'n' : 'c')+'">'+(k==='in' ? msgN99(cnt[k]) : cnt[k])+'</span>' : '')+'</button>').join('');
   el.classList.toggle('find', tab==='find'); el.classList.toggle('setm', tab==='set');
   if(tab==='set'){
     const cc = msgColor(), dd = msgDesign();
@@ -8037,7 +8053,7 @@ function msgListPaint(){
   if(!g){ ch.innerHTML = ''; cm.innerHTML = '<div class="muted" style="padding:20px;text-align:center">案件を 選んでください</div>'; cr.innerHTML = ''; cr._th = null; return; }
   ch.innerHTML = '<div class="ct"><b>'+esc(g.title)+'</b><button class="mst2'+(g.star ? ' on' : '')+'" data-star="'+esc(g.th)+'" title="重要">'+(g.star ? '★' : '☆')+'</button></div>'
     + '<div class="cp">'+Array.from(g.ppl.entries()).map(([e, n]) => '<span class="pv" style="--pc:'+presColor(e)+'">'+esc(presInit(n))+'</span>'+esc(n)).join(' ')
-    + (g.un > 1 ? ' <button class="b6-btn sm pri" data-okall="'+esc(g.th)+'">✔ まとめて 受信確認（'+g.un+'）</button>' : '')+'</div>';
+    + (g.uc > 1 ? ' <button class="b6-btn sm pri" data-okall="'+esc(g.th)+'">✔ まとめて 受信確認（'+g.uc+'）</button>' : '')+'</div>';
   const n0 = cm._n, th0 = cm._th;
   const pre = g.items[0] && g.items[0].hist && g.items[0].hist.length ? '<div class="mpre"><div class="muted" style="font-size:11px;margin-bottom:4px">それより前の やりとり</div>'+msgHistHtml(g.items[0])+'</div>' : '';
   cm.innerHTML = pre + g.items.map(x => {
@@ -8049,10 +8065,12 @@ function msgListPaint(){
       + (x.bk ? msgBkHtml(x.bk)+'<div class="mia"><button class="b6-btn sm" data-go="'+esc(x.bk.k)+'">📦 '+esc(x.bk.l)+' へ</button></div>' : '')+'</div>';
   }).join('');
   msgImgLoad(cm);
+  const un0 = msgUnN();
   if(!document.hidden) g.items.forEach(x => { if(!x.mine) msgOpened(msgS().box.get(x.id)); });   /* 開いて 見た = 既読 (送った 人に 知らせる) */
   if(th0!==g.th || n0!==g.items.length){ cm.scrollTop = cm.scrollHeight; }
   cm._th = g.th; cm._n = g.items.length;
   if(cr._th!==g.th && !cr._sending){ cr._th = g.th; msgReplyBox(cr, g); }
+  if(msgUnN()!==un0){ msgBadge(); msgListPaint(); }   /* 開いた 分を すぐ 数から 引く (2 回目は 変わらないので 止まる) */
 }
 /* デモ: 架空の 人と やりとり (案件・未読・⭐・未確認・古い 案件 — 画面の 確認用。送受信は しない) */
 function msgDemoSeed(){
