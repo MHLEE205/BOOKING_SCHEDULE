@@ -250,7 +250,7 @@
     let h = '';
     if(!items.length) h = '<div class="muted">この 月に B-06 と 連結・照合 した 予定は ありません（トラック 窓で ブッキングを 選んでください）</div>';
     for(const [bk, list] of byBk){
-      let ci; try{ ci = clone(await A.ci(bk)) || {rows:[]}; }catch(e){ ci = {err:String(e && e.message || e), rows:[]}; }
+      let ci; try{ ci = clone(await SIM.net.cap(A.ci(bk), 60e3, 'B-06 の 応答が ありません')) || {rows:[]}; }catch(e){ ci = {err:String(e && e.message || e), rows:[]}; }
       const sl = list[0].m.slot, rows = (ci.rows || []).filter(r => r.made), other = (ci.rows || []).length - rows.length, used = new Set();
       h += '<div class="sim-pv-bk"><div class="sim-pv-bh">' + esc(sl.bkgRaw || '(BKG 未定)') + (sl.vessel ? ' · ' + esc(firstLine(sl.vessel)) : '') + (sl.cycut ? ' · CY ' + esc(md(sl.cycut)) : '')
         + ' <span class="muted">— 作業・ドレー ' + (ci.rows || []).length + ' 行（B-06 が 作った 行 ' + rows.length + (other ? '・ほか ' + other : '') + '）</span></div>';

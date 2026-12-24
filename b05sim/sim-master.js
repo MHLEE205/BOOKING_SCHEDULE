@@ -1,3 +1,4 @@
+/* SIM v1.1 (B-06 v4.26 · 2026-12-24): 要求は SIM.net (sim-boot.js) を 通す・保存は 返事が 無ければ 読んで 確かめる */
 /* B-05 SIM(TEST) — 共通マスター (sim-master.js). sim-layer.js の 後に 読む。
    写し (index.html) からは 実名・社内 ID の 定数を 消してある。中身は 共通マスター (SharePoint MASTER/) から 埋める:
      社員 → master_staff (code・name_ja・email) / ドレー 会社 → master_dray (guid・id・short・name + 足す 欄 b05_short・b05_color)
@@ -25,7 +26,7 @@
   /* ══ 元 B-05 の ページ (1 回 だけ 読む — 古さの 確認 と 補充 に 使う。メモリ だけ) ══ */
   SIM.origText = null;
   SIM.loadOrigText = function(){
-    if(!SIM._origP) SIM._origP = fetch('https://mhlee205.github.io/DRAY_SCHEDULE/index.html', {cache:'no-store'})
+    if(!SIM._origP) SIM._origP = SIM.net.req('web', 'https://mhlee205.github.io/DRAY_SCHEDULE/index.html', {cache:'no-store'}, {ms:10e3, tries:1})
       .then(r => r.ok ? r.text() : null).catch(() => null).then(t => (SIM.origText = t));
     return SIM._origP;
   };
@@ -120,6 +121,8 @@
     paintBand();
   }
   SIM.applyMasters = apply;
+  /* つながった 後に マスターを 読み直す (失敗した 時 だけ) */
+  SIM.healMaster = async function(){ await readMasters(true); if(!SIM.orig0){ SIM._origP = null; SIM.orig0 = parseOrig(await SIM.loadOrigText()); } apply(); await loadPackerMaster(); render(); };
   SIM.paintBand = () => paintBand();
 
   /* 帯: マスター未整備 */
@@ -252,20 +255,13 @@
   const enc = p => String(p).split('/').map(encodeURIComponent).join('/');
   const item = p => GR + LEENAI.SP.DRIVE_ID + '/root:/' + enc(p);
   async function mGet(p){
-    const tok = await LEENAI.auth.token('graph');
-    const r = await fetch(item(p), {headers:{Authorization:'Bearer ' + tok}, cache:'no-store'});
-    if(r.status === 404) return null;
-    if(!r.ok) throw new Error('マスターを 読めません (' + r.status + ')');
-    const meta = await r.json();
-    const c = await fetch(item(p) + ':/content', {headers:{Authorization:'Bearer ' + tok}, cache:'no-store'});
-    if(!c.ok) throw new Error('マスターの 本文を 読めません (' + c.status + ')');
-    const text = await c.text();
-    return {text:text, doc:JSON.parse(text), etag:meta.eTag};
+    const v = await SIM.net.peek(item(p), 'マスター');
+    return v && {text:v.text, doc:JSON.parse(v.text), etag:v.etag};
   }
-  async function mPut(p, body, h){
+  /* etag = その 版の 時だけ・null = 無い 時だけ。返事が 無い 時は SIM.net.put が 読んで 確かめる。412 = 他の 人が 先 */
+  async function mPut(p, body, etag){
     if(!MKEY) throw new Error('書き込みの 鍵が ありません');
-    const hd = Object.assign({'Content-Type':'application/json', Authorization:'Bearer ' + (await LEENAI.auth.token('graph'))}, h || {});
-    return window.__simMasterFetch(MKEY, item(p) + ':/content', {method:'PUT', headers:hd, body:body});
+    return SIM.net.put(item(p), body, etag, 'マスター', (url, init) => window.__simMasterFetch(MKEY, url, init));
   }
   function portalAdmin(){ const em = str(LEENAI.user && LEENAI.user.email).toLowerCase(); return (SIM.M.staff || []).some(r => str(r.email).toLowerCase() === em && r.portal_admin === true); }
   const OKMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -330,17 +326,15 @@
       if(cur.text){   /* 書く 前の 写し */
         const ts = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '_') + '_' + Math.random().toString(36).slice(2, 6);
         const bp = MASTER_PATH() + '/_backup/master_' + name + '_' + ts + '.json';
-        const br = await mPut(bp, cur.text, {'If-None-Match':'*'});
-        if(!br.ok) throw new Error('写し (_backup) を 作れません (' + br.status + ') — 中止');
+        try{ await mPut(bp, cur.text, null); }catch(e){ throw new Error('写し (_backup) を 作れません (' + (e && e.message || e) + ') — 中止'); }
       }
       doc.updated_at = jst(); doc.updated_by = who();
       if(!Array.isArray(doc.history)) doc.history = [];
       doc.history.unshift({at:doc.updated_at, by:doc.updated_by, summary:'B-05 SIM マスター登録: 追加 ' + res.added + '件・空欄補充 ' + res.filled + '件 (' + res.names.slice(0, 8).join(' / ') + (res.names.length > 8 ? ' …' : '') + ')'});
       if(doc.history.length > 50) doc.history = doc.history.slice(0, 50);
-      const h = cur.etag ? {'If-Match':cur.etag} : {'If-None-Match':'*'};
-      const r = await mPut(p, JSON.stringify(doc, null, 2), h);
-      if(r.status === 412 || (!cur.etag && r.status === 409)) continue;   /* 他の 人が 先に 保存 → 読み直して もう 一度 */
-      if(!r.ok) throw new Error('保存に 失敗 (' + r.status + ')');
+      try{ await mPut(p, JSON.stringify(doc, null, 2), cur.etag || null); }
+      catch(e){ if(e.status === 412) continue;   /* 他の 人が 先に 保存 → 読み直して もう 一度 */
+        throw e.amb ? new Error('保存できたか 確認できません — 少し 待って この 窓を 開き直し、まだ 残って いれば もう 一度（二重には 入りません）') : e; }
       try{ localStorage.setItem('leenai_master_' + name, JSON.stringify(doc)); }catch(e){}
       return res;
     }

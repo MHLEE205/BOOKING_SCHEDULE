@@ -1,3 +1,4 @@
+/* SIM v1.1 (B-06 v4.26 · 2026-12-24): 요청은 SIM.net (sim-boot.js) 으로, 저장 확인·자동 회복 */
 /* B-05 SIM(TEST) — 저장층 + B-06 연결 (sim-layer.js). B-05 본체 스크립트 뒤 (</body> 직전) 에서 읽는다.
    원본 B-05 코드는 거의 그대로 두고, 여기서 전역 함수를 바꿔 끼운다 (원본 갱신 때 이 파일만 다시 맞추면 됨).
    ② 쓰기: dvPost / dvPatch / dvDelete → SIM 저장소 (SharePoint B-06_MEMO/sim/b05/<YYYY-MM>.json · exc.json — 전원 공유, etag 충돌 처리).
@@ -34,15 +35,9 @@
     mem: new Map(), ver: 1,   /* デモ: この 画面の メモリ だけ */
     async get(name){
       if(SIM.demo){ const m = this.mem.get(name); return m ? {doc:clone(m.doc), etag:m.etag} : {doc:null, etag:null}; }
-      const tok = await LEENAI.auth.token('graph');
-      const r = await fetch(spItem(name), {headers:{Authorization:'Bearer ' + tok}, cache:'no-store'});
-      if(r.status === 404) return {doc:null, etag:null};
-      if(!r.ok) throw new Error('SIM の 読み込みに 失敗 (' + r.status + ')');
-      const meta = await r.json();
-      const d = await fetch(spItem(name) + ':/content', {headers:{Authorization:'Bearer ' + tok}, cache:'no-store'});
-      if(!d.ok) throw new Error('SIM の 本文を 読めません (' + d.status + ')');
-      let doc; try{ doc = JSON.parse(await d.text()); }catch(e){ throw new Error('SIM ファイルの 形式が 正しくありません'); }
-      return {doc:doc, etag:meta.eTag};
+      const v = await SIM.net.peek(spItem(name), 'SIM ファイル'); if(!v) return {doc:null, etag:null};
+      let doc; try{ doc = JSON.parse(v.text); }catch(e){ throw new Error('SIM ファイルの 形式が 正しくありません'); }
+      return {doc:doc, etag:v.etag};
     },
     /* etag: 文字 = その版の 時だけ (If-Match)・null = 新しく 作る 時だけ (If-None-Match: * — B-06 v3.92 と 同じ) */
     async put(name, doc, etag){
@@ -51,12 +46,7 @@
         if(etag ? (!m || m.etag !== etag) : (etag === null && m)) throw e412();
         const et = '"demo-' + (this.ver++) + '"'; this.mem.set(name, {doc:clone(doc), etag:et}); return et;
       }
-      const h = {'Content-Type':'application/json', Authorization:'Bearer ' + (await LEENAI.auth.token('graph'))};
-      if(etag) h['If-Match'] = etag; else if(etag === null) h['If-None-Match'] = '*';
-      const r = await fetch(spItem(name) + ':/content', {method:'PUT', headers:h, body:JSON.stringify(doc)});
-      if(r.status === 412 || (etag === null && r.status === 409)) throw e412();
-      if(!r.ok) throw new Error('SIM の 保存に 失敗 (' + r.status + ')');
-      return (await r.json()).eTag;
+      return SIM.net.put(spItem(name), JSON.stringify(doc), etag || null, 'SIM ');
     },
   };
   SIM.Store = Store;
@@ -72,7 +62,9 @@
   async function loadFile(name){ const r = await Store.get(name); return (SIM.F[name] = {doc:norm(r.doc, name), etag:r.doc ? r.etag : null}); }
   const queue = {};
   /* 1 つの ファイルへの 書き込みは 順番に (同時 → 412 を 減らす)。412 = 読み直して もう一度 (最大 4 回) */
+  let wseq = 0;   /* 保存の 回数 — 読み直しの 途中に 保存が あれば もう 一度 読む */
   function mutate(name, fn, logRec){
+    wseq++;
     const run = async () => {
       let clash = false;
       for(let i = 0; i < 4; i++){
@@ -85,11 +77,37 @@
       }
       throw new Error('SIM の 保存が 他の人と 何度も 重なりました。もう一度 試してください');
     };
-    const p = (queue[name] || Promise.resolve()).then(run, run);
+    const p = (queue[name] || Promise.resolve()).then(run, run).finally(() => { wseq++; });
     queue[name] = p.catch(() => {});
     return p;
   }
   SIM.mutate = mutate; SIM.loadFile = loadFile;
+  const loadNow = async name => { await (queue[name] || 0); return loadFile(name); };   /* 保存 中の ものが 終わって から */
+
+  /* ── 保存できなかった 変更 (応答なし・混雑・ログイン確認の 応答なし だけ): 覚えて おき、つながったら ファイルを 読んで 確かめて から 保存する。
+     base = 押した 時の その 予定の 状態・want = 保存した 後の 状態。読んだ 状態が want = もう 届いて いた / base = 保存する / どちらでも ない = 他の 人が 変えた → 上書き しない ── */
+  const pend = new Map();
+  SIM.unsaved = () => pend.size;
+  const snap = (doc, kind, id) => { const K = doc[kind], l = doc.links[id]; return JSON.stringify([K.add[id] || null, K.mod[id] ? K.mod[id].set : null, K.del[id] ? 1 : 0, l ? l.key : '']); };
+  async function save(kind, name, id, fn, log, lk){
+    const key = name + '|' + kind + '|' + id, P = pend.get(key), all = doc => { if(P) P.fns.forEach(f => f(doc)); fn(doc); };
+    const F = SIM.F[name], d0 = F ? clone(F.doc) : blank(name), base = P ? P.base : snap(d0, kind, id);
+    try{ await mutate(name, all, log); pend.delete(key); }
+    catch(e){
+      if(e.sp){ all(d0); pend.set(key, {name:name, kind:kind, id:id, lk:lk || (P && P.lk) || '', fns:(P ? P.fns : []).concat(fn), base:base, want:snap(d0, kind, id), log:log, any:!!(P && P.any)}); SIM.net.need.save = 1; }
+      throw e;
+    }
+  }
+  async function flush(){
+    for(const [key, p] of Array.from(pend)){
+      const f = await loadNow(p.name), now = snap(f.doc, p.kind, p.id);
+      if(pend.get(key) !== p) continue;
+      if(now === p.want){ pend.delete(key); if(!p.any) toast('前の 変更は 保存 されて いました（SIM）', 'ok'); continue; }
+      if(now !== p.base && !p.any){ pend.delete(key); toast('⚠ 保存できなかった 変更は 他の人が 先に 変えたため 保存しません — 最新を 表示します: ' + (p.log.s || ''), 'err'); continue; }
+      await mutate(p.name, doc => p.fns.forEach(x => x(doc)), p.log);
+      if(pend.get(key) === p){ pend.delete(key); toast('保存できて いなかった 変更を 保存しました（SIM）: ' + (p.log.s || ''), 'ok'); }
+    }
+  }
 
   /* ══ 読み取り: 元の Dataverse + SIM ══ */
   function parseRange(path){
@@ -113,20 +131,28 @@
     const pk = ENT[ent].pk;
     j.value.forEach(r => { const id = r[pk]; if(id){ SIM.orig[id] = clone(r); if(r.leenai_scheddate) SIM.dateOf[id] = str(r.leenai_scheddate).slice(0, 10); } });
     if(ent === 'leenai_b05_ruleexceptions'){
-      const f = await loadFile('exc.json');
+      const f = await loadNow('exc.json');
       return Object.assign({}, j, {value:overlay(j.value, f.doc.exc, pk)});
     }
     const rg = parseRange(path); if(!rg) return j;
     let out = j.value;
     for(const ym of monthsIn(rg[0], rg[1])){
-      const f = await loadFile(ym + '.json');
+      const f = await loadNow(ym + '.json');
       out = overlay(out, f.doc.sched, pk, a => { const d = str(a.leenai_scheddate).slice(0, 10); return d >= rg[0] && d <= rg[1]; });
       Object.values(f.doc.sched.add).forEach(a => { SIM.dateOf[a[pk]] = str(a.leenai_scheddate).slice(0, 10); });
     }
     return Object.assign({}, j, {value:out});
   }
-  const _dvGet = dvGet;
-  dvGet = async function(path){ return simOverlay(path, SIM.demo ? await demoGet(path) : await _dvGet(path)); };
+  /* 元の dvGet と 同じ 形 (エラー文も 同じ) — 時間切れ・やり直し だけ 足す */
+  async function realGet(path){
+    const r = await SIM.net.req('dataverse', CFG.DV_URL + '/api/data/v9.2/' + path, {headers:{'OData-MaxVersion':'4.0', 'Accept':'application/json'}});
+    if(!r.ok){ const e = new Error(r.status + ': ' + await r.text()); if(r.status === 429 || r.status === 503) e.sp = true; throw e; }
+    return r.json();
+  }
+  dvGet = async function(path){
+    try{ return await simOverlay(path, SIM.demo ? await demoGet(path) : await realGet(path)); }
+    catch(e){ if(e && e.sp) SIM.net.need[/^leenai_b05_drayschedules/.test(path) ? 'sched' : /^leenai_b05_/.test(path) ? 'rules' : 'compass'] = 1; throw e; }
+  };
 
   /* ══ 書き込み: SIM へ (Dataverse には 送らない) ══ */
   function fileFor(kind, id, body){
@@ -139,17 +165,20 @@
   const sumRec = b => [str(b.leenai_scheddate).slice(0, 10), b.leenai_truck, b.leenai_packer, b.leenai_scheduletime, b.leenai_hon != null ? b.leenai_hon + '本' : '', b.leenai_bkgno, b.leenai_type].filter(Boolean).join(' ');
   dvPost = async function(entity, body){
     const E = ENT[entity]; if(!E) throw refuse('POST', entity);
-    const id = 'sim-' + uuid();
+    /* 同じ 予定 (画面の 中の id sc_…) を もう 一度 保存 = 同じ SIM id (返事が 無かった 保存と 二重に しない) */
+    const lk = (str(body.leenai_name).match(/sc_\d+$/) || [E.kind === 'exc' ? 'exc:' + str(body.leenai_name) : ''])[0];
+    const old = lk && Array.from(pend.values()).find(p => p.lk === lk);
+    const id = old ? old.id : 'sim-' + uuid();
     const rec = Object.assign(clone(body), {[E.pk]:id});
     const PL = E.kind === 'sched' ? takeLink() : null;
-    await mutate(fileFor(E.kind, id, body), doc => { doc[E.kind].add[id] = rec; applyLink(doc, id, PL); }, {op:'新規', kind:E.kind, id:id, s:sumRec(body) + linkNote(PL)});
+    await save(E.kind, old ? old.name : fileFor(E.kind, id, body), id, doc => { doc[E.kind].add[id] = clone(rec); applyLink(doc, id, PL); }, {op:'新規', kind:E.kind, id:id, s:sumRec(body) + linkNote(PL)}, lk);
     if(body.leenai_scheddate) SIM.dateOf[id] = str(body.leenai_scheddate).slice(0, 10);
     afterWrite(); return okResp(entity, id);
   };
   dvPatch = async function(entity, id, body){
     const E = ENT[entity]; if(!E) throw refuse('PATCH', entity);
     const PL = E.kind === 'sched' ? takeLink() : null;
-    await mutate(fileFor(E.kind, id, body), doc => {
+    await save(E.kind, fileFor(E.kind, id, body), id, doc => {
       const K = doc[E.kind];
       if(K.add[id]) Object.assign(K.add[id], clone(body));
       else { const p = K.mod[id] || {set:{}, orig:clone(SIM.orig[id] || null)}; Object.assign(p.set, clone(body)); K.mod[id] = p; }
@@ -159,10 +188,10 @@
   };
   dvDelete = async function(entity, id){
     const E = ENT[entity]; if(!E) throw refuse('DELETE', entity);
-    await mutate(fileFor(E.kind, id), doc => {
+    await save(E.kind, fileFor(E.kind, id), id, doc => {
       const K = doc[E.kind];
       if(K.add[id]) delete K.add[id];
-      else { K.del[id] = {orig:clone((K.mod[id] && K.mod[id].orig) || SIM.orig[id] || null), at:nowIso(), by:who()}; delete K.mod[id]; }
+      else if(!/^sim-/.test(id)){ K.del[id] = {orig:clone((K.mod[id] && K.mod[id].orig) || SIM.orig[id] || null), at:nowIso(), by:who()}; delete K.mod[id]; }
     }, {op:'削除', kind:E.kind, id:id, s:sumRec(SIM.orig[id] || {})});
     afterWrite();
   };
@@ -175,6 +204,14 @@
     else if(L.op === 'clear') delete doc.links[id];
   }
   const linkNote = L => !L ? '' : L.op === 'set' && L.slot ? ' 🔗 ' + (L.slot.bkgRaw || L.slot.bookkey) : L.op === 'clear' ? ' 🔗 解除' : '';
+  /* まだ 保存できて いない 新規を 画面で 消した → 届いて いた 時も 残さない */
+  const _del = deleteSchedule;
+  deleteSchedule = async function(id){
+    const r = await _del.apply(this, arguments);
+    if(!(S.schedules || []).some(s => s.id === id)) Array.from(pend).forEach(([k, p]) => { if(p.lk !== id) return;
+      p.fns = [doc => { delete doc[p.kind].add[p.id]; delete doc.links[p.id]; }]; p.any = true; p.want = JSON.stringify([null, null, 0, '']); p.log = Object.assign({}, p.log, {op:'取消'}); });
+    return r;
+  };
   let awT = 0;
   function afterWrite(){ clearTimeout(awT); awT = setTimeout(() => { try{ render(); }catch(e){} }, 50); }   /* SIM の 印 を 付け直す */
 
@@ -195,7 +232,7 @@
     let api = null; try{ api = SIM.opener && !SIM.opener.closed ? SIM.opener.B6SIM : null; }catch(e){}
     if(!api){ SIM.b6 = {ym:ym, slots:[], err:'B-06 の タブが 閉じているため B-06 の ブッキングを 読めません', loading:false}; return; }
     const rg = monthRange(ym), sh = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-    const raw = await api.slots(sh(rg[0], -7), sh(rg[1], 7));   /* 2次: 月の 前後 7 日 も (±2 日の 候補・月を またぐ ブッキング) */
+    let raw; try{ raw = await SIM.net.cap(api.slots(sh(rg[0], -7), sh(rg[1], 7)), 60e3, 'B-06 の 応答が ありません'); }catch(e){ SIM.net.need.b6 = 1; throw e; }   /* 2次: 月の 前後 7 日 も (±2 日の 候補・月を またぐ ブッキング) */
     SIM.b6 = {ym:ym, slots:clone(raw) || [], err:null, loading:false};
   }
   const recId = s => s._dvId || s.id;
@@ -273,6 +310,65 @@
         .catch(e => { SIM.b6 = {ym:ym, slots:[], err:'B-06 の ブッキングを 読めません: ' + (e && e.message || e), loading:false}; })
         .then(() => { if(curYm() === ym) render(); });
     }
+  };
+
+  /* ══ 自動 回復 (B-06 v4.26): 失敗した 読み込み・スリープ復帰・online の 後に 読み直す。窓 (予定の 編集 など) を 開いて いる 間は 待つ ══ */
+  let quiet = false;
+  const _toast = toast, _sl = showLoading;
+  toast = function(m){ if(quiet && /^データ読込/.test(str(m))) return; return _toast.apply(this, arguments); };
+  showLoading = function(){ if(!quiet) return _sl.apply(this, arguments); };
+  /* 全部の 読み込みに 失敗 → 元の コードは この PC の 前の 写しに 戻す。もう 読めて いた 時は 今の 表示を 残す */
+  let loadedYm = '';
+  const _lfd = loadFromDataverse;
+  loadFromDataverse = async function(){
+    const ym = curYm(), keep = [S.kariRules, S.kariExceptions, S.schedules], N = SIM.net.need;
+    for(let i = 0; i < 3; i++){
+      const w = wseq, y = curYm(); delete N.rules; delete N.sched;
+      await _lfd.apply(this, arguments);
+      if(N.rules || N.sched){ N.rules = 1; if(loadedYm === ym && curYm() === ym){ S.kariRules = keep[0]; S.kariExceptions = keep[1]; S.schedules = keep[2]; } return; }
+      loadedYm = curYm();
+      if(w === wseq && y === loadedYm) return;
+    }
+  };
+  async function reloadMonth(){
+    for(let i = 0; i < 3; i++){
+      const w = wseq, cy = new Map((S.schedules || []).map(s => [s.id, s.cycut]));
+      delete SIM.net.need.sched;
+      await loadSchedulesForMonth(S.currentYear, S.currentMonth);   /* 失敗 = 今の 表示の まま */
+      S.schedules.forEach(s => { if(!s.cycut && cy.get(s.id)) s.cycut = cy.get(s.id); });
+      if(w === wseq) return;
+    }
+  }
+  const winOpen = () => !!document.querySelector('.modal-overlay.open, #sim-pick');
+  async function heal(){
+    const N = SIM.net.need, again = !!N.again; delete N.again; delete N.save;
+    quiet = true;
+    try{
+      if(pend.size){ try{ await flush(); }catch(e){ N.save = 1; if(again) N.again = 1; if(!e.sp) console.error(e); return; } finally{ if(pend.size) N.save = 1; } if(!N.save) N.sched = 1; }
+      if(winOpen()){ N.sched = 1; return; }
+      if(N.master && SIM.healMaster){ delete N.master; await SIM.healMaster(); }
+      if(N.rules){ await loadFromDataverse(); render(); }
+      else if(N.sched || again) await reloadMonth();
+      if(N.b6 || again){
+        const ym = curYm(), old = SIM.b6; delete N.b6;
+        try{ await loadB6(ym); }catch(e){ SIM.b6 = {ym:ym, slots:old.ym === ym ? old.slots : [], err:'B-06 の ブッキングを 読めません: ' + (e && e.message || e), loading:false}; }
+        if(SIM.b6.err && old.ym === ym && !SIM.b6.slots.length) SIM.b6.slots = old.slots;
+        if(curYm() === SIM.b6.ym) render();
+      }
+    }finally{ quiet = false; }
+    if(N.compass && !winOpen()){ delete N.compass; await refreshCompass(); }   /* 読み込み中の 幕を 出す (途中の 保存と 重ならない ように) */
+  }
+  let healing = false;
+  SIM.healTick = function(){
+    const N = SIM.net, n = Date.now();
+    if(healing || !Object.keys(N.need).length || n < N.nextHeal || document.hidden || navigator.onLine === false || !loadedYm && !N.need.rules && !N.need.sched && !N.need.master) return;
+    if(N.S.graph.out || N.S.dataverse.out) return;   /* まだ 読んで いる 途中 */
+    if(!SIM.openerAlive() && !Object.values(SIM.tok).some(t => n - t.at < 45*60e3)) return;
+    if(winOpen() && !pend.size) return;
+    healing = true;
+    heal().catch(e => console.error(e)).then(() => { healing = false;
+      if(Object.keys(N.need).length){ N.healN++; N.nextHeal = Date.now() + Math.min(120e3, 15e3 * Math.pow(2, N.healN - 1)); }
+      else { N.healN = 0; N.nextHeal = 0; Object.values(N.S).forEach(V => { V.fails = 0; }); } });
   };
 
   /* 予定の 窓: 登録済み一覧に SIM の 印 */
