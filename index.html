@@ -1196,6 +1196,7 @@ table.b6-t{font-family:"BIZ UDPGothic","BIZ UDゴシック","Meiryo UI","Yu Goth
 .b6-t td.cp-sent{background:color-mix(in srgb,#22a35a 17%,transparent)}
 /* Excel のようなセル選択 (クリック = 選択、もう一度・ダブルクリック・F2・文字を打つ = 入力・Enter = 右へ) */
 .b6-t td.ed{cursor:cell}
+.b6-t td.qdh{outline:2px solid #f59e0b;outline-offset:-2px}   /* 検索した 日付の セル (v4.28) — 検索を 消すと 消える */
 .b6-t td.csel{outline:2px solid var(--accent);outline-offset:-2px}
 /* 日付の入力欄を大きく (小さくて押しにくかった — ユーザー 2026-11-16) */
 .b6-t td input[type=date]{min-width:138px;font-size:13px;padding:4px 6px}
@@ -1477,7 +1478,7 @@ html.b6-emb .b6-sum{font-size:11px;gap:8px}
         </select></span>
         <span hidden><input id="f-packer"><input type="checkbox" id="f-nopk"><input type="checkbox" id="f-del"></span>
         <span class="fg"><span class="fl">並び</span><select class="b6-sel" id="f-sort"><option value="cut" selected>Cut 昇順</option><option value="etd">ETD 昇順</option><option value="seq">入力順（エクセル行順）</option></select></span>
-        <input class="b6-in fq" id="f-q" placeholder="🔍 検索" title="検索: Booking no.・Invoice no.・船社・POD・本船名・Grade（英名・日本語名）・Packer（日本語・COMPASS の英名 どちらでも）・通関依頼・検査番号/備考">
+        <input class="b6-in fq" id="f-q" placeholder="🔍 検索" title="検索: Booking no.・Invoice no.・船社・POD・本船名・Grade（英名・日本語名）・Packer（日本語・COMPASS の英名 どちらでも）・通関依頼・検査番号/備考&#10;日付も: 12/13・2026/12/13・12-13・12月13日 → OPEN・Cut・ETD・ETA・QTY の 日付（年が なければ どの 年でも）。ほかの 言葉と 一緒は 空白で 区切る（例: 12/13 ONE）">
         <span class="b6-fact"><button class="b6-btn b6-allocb" id="b-alloc" data-alloc="1" title="割り当て表 (販売・購買の残) を右に表示 / 閉じる">📊 割り当て</button>
         <button class="b6-btn b6-add" id="b-add">＋ ブッキング追加</button></span>
       </div>
@@ -1807,7 +1808,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.27', date:'2026-12-24', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.28', date:'2026-12-24', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2153,6 +2154,18 @@ const DvStore = {
     const keys = Array.from(new Set(A.map(r => r.leenai_bookkey).filter(k => k && !have.has(k)))).slice(0, 300);
     return keys.length ? out.concat(await this.bookingsByKeys(keys)) : out;
   },
+  /* 日付で 探す (v4.28)。年なし = 今年の 前後 (−3〜+1 年)。QTY は 日付の 範囲 と 文字 (読めない 書き方) — 正確な 判定は 画面側 (qdBk) */
+  async searchByDate(D){
+    const Y = +todayStr().slice(0, 4), ys = D.y ? [+D.y] : [Y-3, Y-2, Y-1, Y, Y+1];
+    const days = ys.map(y => y+'-'+D.md).filter(x => addDays(x, 0)===x); if(!days.length) return [];
+    const tx = Array.from(new Set([D.m+'/'+D.d, pad2(D.m)+'/'+pad2(D.d), D.m+'/'+pad2(D.d), D.m+'月'+D.d+'日'])), or = a => '('+a.join(' or ')+')';
+    const [B, A] = await Promise.all([
+      dvGetAll(CFG.ES_BOOK+'?$select='+selOf('B')+'&$filter='+encodeURIComponent(notDel+' and '+or([].concat.apply([], QD_COLS.map(k => days.map(x => 'leenai_'+k+' eq '+x)))))),
+      dvGetAll(CFG.ES_ASG+'?$select=leenai_bookkey&$filter='+encodeURIComponent(notDel+' and '+or(days.map(x => '(leenai_datefrom le '+x+' and leenai_dateto ge '+x+')').concat([].concat.apply([], ['qty_raw', 'memo'].map(k => tx.map(t => 'contains(leenai_'+k+','+qk(t)+')')))))))]);
+    const out = B.map(r => fromDv('B', r)), have = new Set(out.map(b => b.bookkey));
+    const keys = Array.from(new Set(A.map(r => r.leenai_bookkey).filter(k => k && !have.has(k))));
+    return keys.length ? out.concat(await this.bookingsByKeys(keys)) : out;
+  },
   async asgByDate(from, to){
     const f = 'leenai_datefrom le '+to+' and leenai_dateto ge '+from+' and '+notDel;
     return (await dvGetAll(CFG.ES_ASG+'?$select='+selOf('A')+'&$filter='+encodeURIComponent(f))).map(r=>fromDv('A',r));
@@ -2233,6 +2246,7 @@ function makeMemStore(){
     async searchBookings(q){ q = q.toLowerCase(); const has = v => str(v).toLowerCase().includes(q);
       const ks = new Set(all('A').filter(a => !a.deleted && (has(a.packer) || has(a.memo) || has(a.grade) || has(a.customs))).map(a => a.bookkey));
       return all('B').filter(b => !b.deleted && (has(b.bkgno) || has(b.invoiceno) || has(b.pod) || has(b.vessel) || has(b.carrier) || ks.has(b.bookkey))).map(clone); },
+    async searchByDate(D){ return all('B').filter(b => !b.deleted).map(clone).filter(b => { b.rows = all('A').filter(a => a.bookkey===b.bookkey && !a.deleted); const ok = qdBk(b, D); delete b.rows; return ok; }); },
     async allAssignments(){ return all('A').filter(a=>!a.deleted).map(clone); },
     async asgByDate(from, to){ return all('A').filter(a => !a.deleted && a.datefrom && a.datefrom<=to && a.dateto>=from).map(clone); },
     async changes(since){ return {B:all('B').filter(b=>b.modifiedon>since).map(clone), A:all('A').filter(a=>a.modifiedon>since).map(clone)}; },
@@ -2455,6 +2469,47 @@ async function moveBkTo(b, target, after){
   renderBoard();
 }
 function noPacker(b){ return b.rows.filter(a=>!a.deleted).every(a => blank(a.packer)); }
+/* ══ 検索の 日付 (Cowork 2026-12-24 v4.28): 空白で 区切った 言葉の うち 日付の 形の もの だけ 日付と して 探す — 12/13・１２／１３・2026/12/13・2026-12-13・12-13・12月13日。
+   数字 だけ (1213) は 日付に しない (Booking no. と まぎれる)。年が なければ 月・日 だけ 比べる。残りの 言葉は 今までの 検索 (続けて 1 つの 文字と して 含む) と 両方 合う もの */
+const QD_COLS = ['cyopen', 'cycut', 'etd', 'eta'];
+function qDateOf(w){
+  const t = str(w).normalize('NFKC').replace(/[\u2010-\u2015\u2212]/g, '-');
+  const m = /^(?:(\d{4})([\/-]))?(\d{1,2})([\/-])(\d{1,2})$/.exec(t), j = m ? null : /^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日?$/.exec(t);
+  if(!m && !j) return null;
+  if(m && m[2] && m[2]!==m[4]) return null;
+  const y = m ? m[1] : j[1], mo = +(m ? m[3] : j[2]), d = +(m ? m[5] : j[3]);
+  if(mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(y ? +y : 2024, mo, 0)).getUTCDate()) return null;
+  return {y:y || '', md:pad2(mo)+'-'+pad2(d), m:mo, d:d, raw:str(w).toLowerCase(), hy:!!m && m[4]==='-'};
+}
+function qParse(q){
+  const ds = [], rest = [];
+  str(q).trim().split(/\s+/).forEach(w => { const d = qDateOf(w); if(d) ds.push(d); else if(w) rest.push(w); });
+  return {dates:ds, rest:rest.join(' ').toLowerCase()};
+}
+function qdEq(v, D){ v = str(v).slice(0, 10); return v.length===10 && v.slice(5)===D.md && (!D.y || v.slice(0, 4)===D.y); }
+/* 文字の 中の 日付 (QTY の 読めない 書き方・備考): 前後に 数字が 続かない M/D・M月D日。年の 指定が ある 時は その ブッキングの OPEN / ETD に 近い 年と みなす */
+function qdText(v, D, b){
+  const t = str(v).normalize('NFKC'), re = /(?:(?<!\d)(\d{4})[\/年-])?(?<![\d\/])(\d{1,2})[\/月](\d{1,2})(?![\d\/])/g; let m;
+  while((m = re.exec(t))){ if(+m[2]!==D.m || +m[3]!==D.d) continue; if(!D.y) return true;
+    const y = m[1] || str(PARSE.resolveYear(D.m, D.d, b.cyopen || b.etd || todayStr())).slice(0, 4); if(y===D.y) return true; }
+  return false;
+}
+function qdQty(a, D, b){
+  const sl = (a.slots || []).filter(x => x && x.d);
+  if(sl.some(x => { if(qdEq(x.d, D) || qdEq(x.d2, D)) return true;
+    if(!x.d2 || x.d2 <= x.d) return false;   /* 12/15-12/18 の ような 期間は 間の 日も */
+    for(let d = addDays(x.d, 1), n = 0; d < x.d2 && n < 62; d = addDays(d, 1), n++) if(qdEq(d, D)) return true; return false; })) return true;
+  return !sl.length && qdText(a.qty_raw, D, b);
+}
+/* この セルが 検索した 日付か (k = 列・a = Packer 行) */
+function qdHit(b, k, a, D){
+  if(QD_COLS.includes(k)) return qdEq(b[k], D);
+  if(k==='qty_raw') return !!a && !a.deleted && qdQty(a, D, b);
+  if(k==='memo') return !!a && !a.deleted && qdText(a.memo, D, b);
+  return false;
+}
+function qdBk(b, D){ return QD_COLS.some(k => qdHit(b, k, null, D)) || b.rows.some(a => qdHit(b, 'qty_raw', a, D) || qdHit(b, 'memo', a, D)); }
+function qdCls(b, k, a){ const Q = S._qd; return Q && Q.length && (QD_COLS.includes(k) || k==='qty_raw' || k==='memo') && Q.some(D => qdHit(b, k, a, D)) ? ' qdh' : ''; }
 function visibleBookings(){
   const F = filt();
   /* 削除済み: チェックした時は 削除したブッキング・削除した Packer 行のあるブッキング だけ (2026-11-12 ユーザー指定) */
@@ -2472,9 +2527,12 @@ function visibleBookings(){
   const pkWords = a => { const c = cpkOf(a), o = c && S.cpkName && S.cpkName.get(c.id); return [a.packer, c && c.name, o && o.name].concat(o && o.alt || []); };
   /* 船社 (B-06・COMPASS の今の名前)・Grade (英名 日本語名)・通関依頼 (業者名) も (Cowork 2026-12-08) */
   const cpCar = b => { const g = S.cpCmp && S.cpCmp[b.bookkey]; return ((g && g.rows) || []).filter(r => r.k==='carrier').map(r => r.cp); };
+  const Q = qParse(F.q); S._qd = Q.dates;
   if(F.q) list = list.filter(b => { const rs = b.rows.filter(a => !a.deleted);
-    return [b.bkgno,b.invoiceno,b.pod,b.vessel,b.carrier].concat(cpCar(b), bkHistOf(b).map(e => e.from), rs.flatMap(pkWords), rs.map(a => a.memo), rs.map(a => a.grade), rs.map(a => statusOf(a.customs).memo))
-      .some(v => str(v).toLowerCase().includes(F.q)); });
+    const T = [b.bkgno,b.invoiceno,b.pod,b.vessel,b.carrier].concat(cpCar(b), bkHistOf(b).map(e => e.from), rs.flatMap(pkWords), rs.map(a => a.memo), rs.map(a => a.grade), rs.map(a => statusOf(a.customs).memo)).map(v => str(v).toLowerCase());
+    if(!Q.dates.length) return T.some(v => v.includes(F.q));
+    /* 12-13 の 形は 番号の 一部 かも しれない → 今まで通り 文字でも */
+    return Q.dates.every(D => qdBk(b, D) || (D.hy && T.some(v => v.includes(D.raw)))) && (!Q.rest || T.some(v => v.includes(Q.rest))); });
   if(F.sort==='seq') list.sort((a,b)=>(a.seq||0)-(b.seq||0));
   else if(F.sort==='cut') list.sort(cutCmp);
   else list.sort((a,b)=> (a.etd||'9999-99-99').localeCompare(b.etd||'9999-99-99') || (a.seq||0)-(b.seq||0));
@@ -3499,13 +3557,13 @@ function boardTable(region, list, F, port){
       cols.forEach(c => {
         if(c.lv==='B'){
           if(i>0) return;
-          h += '<td rowspan="'+n+'" class="ed'+(c.dt?' dt':'')+(c.k==='bkgno' && cpIsLive(b) ? ' cp-sent' : '')+(c.k==='approval' && apYellow(b) ? ' ap-y' : '')+fmtCls(b,c.k,b)+fxClass('B',b.id,c.k)+cselCls('B',b.id,c.k)+'" data-lv="B" data-f="'+c.k+'"'+cpCellAttr(b,c.k)+'>'+remoteTag('B',b.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+cmtDeco('B',b,'',c.k)+(c.k==='pod' && podIndo(b.pod) ? '<span class="idc" title="インドネシア向け">C</span>' : '')+'</td>';
+          h += '<td rowspan="'+n+'" class="ed'+(c.dt?' dt':'')+(c.k==='bkgno' && cpIsLive(b) ? ' cp-sent' : '')+(c.k==='approval' && apYellow(b) ? ' ap-y' : '')+fmtCls(b,c.k,b)+fxClass('B',b.id,c.k)+cselCls('B',b.id,c.k)+qdCls(b,c.k)+'" data-lv="B" data-f="'+c.k+'"'+cpCellAttr(b,c.k)+'>'+remoteTag('B',b.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+cmtDeco('B',b,'',c.k)+(c.k==='pod' && podIndo(b.pod) ? '<span class="idc" title="インドネシア向け">C</span>' : '')+'</td>';
         } else if(merged[c.k]){
           if(i>0) return;
           const r0 = c.k==='customs' ? cuRow : rows[0];
           h += '<td rowspan="'+n+'" class="ed'+inCls(c.k, r0)+fmtCls(r0,c.k,b)+fxClass('A',r0.id,c.k)+cselCls('A',r0.id,c.k)+'" data-lv="A" data-aid="'+esc(r0.id)+'" data-f="'+c.k+'"'+(cpCellAttr(b,c.k) || (c.k==='customs' ? ' title="通関依頼は 1 ブッキングに 1 業者"' : ' title="結合表示 (1 行目の値)"'))+'>'+remoteTag('A',r0.id,c.k)+cellHtml(c,b,r0)+memoDeco(c,b,r0)+cmtDeco('A',b,r0.id,c.k)+'</td>';
         } else {
-          h += '<td class="ed'+inCls(c.k, a)+fmtCls(a,c.k,b)+fxClass('A',a.id,c.k)+cselCls('A',a.id,c.k)+'" data-lv="A" data-aid="'+esc(a.id)+'" data-f="'+c.k+'"'+cpCellAttr(b,c.k,a)+'>'+remoteTag('A',a.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+cmtDeco('A',b,a.id,c.k)+'</td>';
+          h += '<td class="ed'+inCls(c.k, a)+fmtCls(a,c.k,b)+fxClass('A',a.id,c.k)+cselCls('A',a.id,c.k)+qdCls(b,c.k,a)+'" data-lv="A" data-aid="'+esc(a.id)+'" data-f="'+c.k+'"'+cpCellAttr(b,c.k,a)+'>'+remoteTag('A',a.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+cmtDeco('A',b,a.id,c.k)+'</td>';
         }
       });
       h += '</tr>';
@@ -4286,18 +4344,22 @@ function qSearchSoon(){
     if(!S.ready || typeof S.store.searchBookings!=='function') return;
     const my = S.qSeq = (S.qSeq||0) + 1;
     let bks;
-    try{ bks = await S.store.searchBookings(q); }catch(e){ toast('期間外の検索に失敗: '+e.message.slice(0,100), 'warn'); return; }
+    const Q = qParse(q);
+    try{ bks = await S.store.searchBookings(q);
+      if(Q.dates.length){ const have = new Set(bks.map(b => b.bookkey)); (await S.store.searchByDate(Q.dates[0])).forEach(b => { if(!have.has(b.bookkey)){ have.add(b.bookkey); bks.push(b); } }); } }catch(e){ toast('期間外の検索に失敗: '+e.message.slice(0,100), 'warn'); return; }
     if(my!==S.qSeq || $('#f-q').value.trim()!==q) return;
     dropOos();
-    const add = bks.filter(b => !S.bk.has(b.bookkey));
+    let add = bks.filter(b => !S.bk.has(b.bookkey));
     if(add.length){
       let asgs = [];
       try{ asgs = await S.store.loadAssignments(add.map(b => b.bookkey), true); }catch(e){}
       if(my!==S.qSeq) return;
       const m = new Map(); add.forEach(b => { b.rows = []; b._oos = true; m.set(b.bookkey, b); });
       asgs.forEach(a => { const b = m.get(a.bookkey); if(b) b.rows.push(a); });
+      if(Q.dates.length){ add = add.filter(b => Q.dates.every(D => qdBk(b, D) || D.hy)); const ok = new Set(add.map(b => b.bookkey)); Array.from(m.keys()).forEach(k => { if(!ok.has(k)) m.delete(k); }); }
       m.forEach(b => { sortRows(b); S.bk.set(b.bookkey, b); });
-      toast('Cut の期間外から '+add.length+' 件 見つかりました（検索中だけ表示）', 'info');
+      if(Q.dates.length){ const vis = new Set(visibleBookings().map(b => b.bookkey)); add = add.filter(b => vis.has(b.bookkey)); }   /* 件数は 表に 出る 分 だけ */
+      if(add.length) toast('Cut の期間外から '+add.length+' 件 見つかりました（検索中だけ表示）', 'info');
     }
     renderBoard();
     if(add.length) memoFillBodies();   /* 期間外から 出た ブッキングの メモ 本文も すぐ (v3.92) */
