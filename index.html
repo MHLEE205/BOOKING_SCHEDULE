@@ -1811,7 +1811,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.34', date:'2026-12-25', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.35', date:'2026-12-25', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2665,8 +2665,10 @@ const incBadge = c => { if(!c) return ''; const B = (v, x) => '<span class="cpin
   return c.rule.map(v => B(v)+esc(v)+'<sup>※</sup></span>').join(''); };
 /* 渡し条件の ⚠ — Packer セルの 一番下の 行 (Cowork 20261225-0819-1) */
 const incWarn = c => c && c.ng ? '<div class="incw" title="'+esc('渡し条件:\n'+c.tip)+'">⚠<small>渡し</small></div>' : '';
-function cpContracts(b){
-  const o = cpCmpOf(b), d = o && o.dt, I = d && d.rows && d.rows.length ? coIdx() : null; if(!I) return null;
+/* d0 = 比べる画面が 今 読んだ 明細 (v4.35)。なければ 一覧の 比較の もの。v.grp: B-06 の 行 id → グループ・v.grpR: 明細 → グループ ({bad, cT, bT, tip}) */
+const cpGrpTip = g => g && g.tip ? g.tip+(g.bad ? '（違います）' : '') : '';
+function cpContracts(b, d0){
+  const o = cpCmpOf(b), d = d0 || (o && o.dt), I = d && d.rows && d.rows.length ? coIdx() : null; if(!I) return null;
   const sig = b.rows.map(a => a.id+'|'+str(a.cpacker)+'|'+str(a.packer)+'|'+(a.deleted?1:0)+'|'+honOf(a)+'|'+str(a.grade)).join(',')+'#'+S.incV;   /* 本数・Grade を 直したら すぐ 判定し直す (v4.33) */
   if(b._co && b._co.d===d && b._co.I===I && b._co.sig===sig) return b._co.v;
   const coOf = (M, id) => { const x = id && M.get(String(id).toLowerCase()); return x ? str(x.co).trim() : ''; };
@@ -2746,9 +2748,9 @@ function cpContracts(b){
     rs.forEach(r => { const ci = r.ci || [], mine = ci.filter(c => pkA && cpNorm(c.plant)===pkA), x = r.p && I.purch.get(String(r.p).toLowerCase()) || null;
       const e = effIncoterm(x, x ? x.inc : '', a0); if(e.v) E.push(e); (mine.length ? mine : ci).forEach(c => { if(c.inc) acts.push(c.inc); }); });
     const chk = E.length || acts.length ? incCheck(E, acts, !!d.ciOk) : null;
-    purch.set(k, {txt:txt, cos:cs.map(([c]) => c), bad:bad, chk:chk, tip:'COMPASS の購買契約'+(chk ? '（渡し条件 — '+chk.tip+'）' : '')+(g.tip ? ' — '+g.tip+(bad ? '（違います）' : '') : '')}); });
-  const v = {sale:sale, purch:purch};
-  b._co = {d:d, I:I, sig:sig, v:v};
+    purch.set(k, {txt:txt, cos:cs.map(([c]) => c), bad:bad, chk:chk, tip:'COMPASS の購買契約'+(chk ? '（渡し条件 — '+chk.tip+'）' : '')+(g.tip ? ' — '+cpGrpTip(g) : '')}); });
+  const v = {sale:sale, purch:purch, grp:grpOf, grpR:grpOfR};
+  if(!d0) b._co = {d:d, I:I, sig:sig, v:v};
   return v;
 }
 function cellHtml(col, b, a){
@@ -13266,9 +13268,13 @@ function cpPairView(b, d){
   pairs.sort((x, y) => y.s - x.s || x.i - y.i || x.j - y.j);
   const uA = new Map(), uC = new Set();
   pairs.forEach(p => { if(uA.has(p.i) || uC.has(p.j)) return; uA.set(p.i, p.j); uC.add(p.j); });
-  const out = live.map((a, i) => { const c = uA.has(i) ? cl[uA.get(i)] : null;
-    return {a:a, c:c, pOk:c ? partyOk(a, c) : false, iOk:c ? itemOk(a, c) : false, hOk:c ? Math.round(honOf(a)*100)===Math.round(c.hon*100) : false}; });
-  cl.forEach((c, j) => { if(!uC.has(j)) out.push({a:null, c:c}); });
+  /* 本数の 色 (v4.35 Cowork 20261225-0836-1): 一覧の 契約番号と 同じ グループ (cpContracts) の 合計で — ha = B-06 の 本数・hc = COMPASS の 本数 {ok, tip}。グループの ない 行は 前と同じ 1 行ずつ */
+  const G = cpContracts(b, d) || {grp:new Map(), grpR:new Map()};
+  const hj = (g, eq) => ({ok:g ? !g.bad : eq, tip:cpGrpTip(g)});
+  const out = live.map((a, i) => { const c = uA.has(i) ? cl[uA.get(i)] : null, eq = c ? Math.round(honOf(a)*100)===Math.round(c.hon*100) : true;
+    const ha = hj(G.grp.get(a.id), eq), hc = c ? hj(G.grpR.get(d.rows[uA.get(i)]), eq) : null;
+    return {a:a, c:c, pOk:c ? partyOk(a, c) : false, iOk:c ? itemOk(a, c) : false, ha:ha, hc:hc, hOk:!!c && ha.ok && hc.ok}; });
+  cl.forEach((c, j) => { if(!uC.has(j)) out.push({a:null, c:c, hc:hj(G.grpR.get(d.rows[j]), true)}); });
   return out;
 }
 async function compassDiff(b){
@@ -13722,10 +13728,10 @@ async function compassUpdate(b){
               const k = a && cpkOf(a), o = k && S.cpkName && S.cpkName.get(k.id), en = k ? str((o && o.name) || k.name) : '';
               const pk = a ? esc(str(a.packer).trim() || '—')+(en ? ' <span class="bdg o" style="font-size:9.5px">'+esc(en)+'</span>' : ' <span class="bdg w" style="font-size:9.5px">🔗?</span>') : none;
               const eq = a && c && x.pOk && x.iOk && x.hOk;
-              return '<tr>'+(a ? td(esc(str(a.grade).trim() || '—'), !c || x.iOk, B6)+td(pk, !c || x.pOk, B6)+'<td class="num" style="'+(!c || x.hOk ? B6 : bad)+'">'+honOf(a)+'</td>'
+              return '<tr>'+(a ? td(esc(str(a.grade).trim() || '—'), !c || x.iOk, B6)+td(pk, !c || x.pOk, B6)+'<td class="num" style="'+(x.ha.ok ? B6 : bad)+'" title="'+esc(x.ha.tip)+'">'+honOf(a)+'</td>'
                            : '<td colspan="3" style="'+bad+'">（B-06 にない）</td>')
                 + '<td style="text-align:center;color:'+(eq ? 'var(--ok)' : '#f08c00')+';font-weight:700">'+(eq ? '＝' : '≠')+'</td>'
-                + (c ? td(esc(c.item || '—'), !a || x.iOk, CP)+td(esc(c.party || '—'), !a || x.pOk, CP)+'<td class="num" style="'+(!a || x.hOk ? CP : bad)+'">'+c.hon+'</td><td style="'+CP+'">'+esc(c.pco || '—')+'</td>'
+                + (c ? td(esc(c.item || '—'), !a || x.iOk, CP)+td(esc(c.party || '—'), !a || x.pOk, CP)+'<td class="num" style="'+(x.hc.ok ? CP : bad)+'" title="'+esc(x.hc.tip)+'">'+c.hon+'</td><td style="'+CP+'">'+esc(c.pco || '—')+'</td>'
                      : '<td colspan="4" style="'+bad+'">（COMPASS にない）</td>')+'</tr>'; }).join('')
           + '</table>';
       }
