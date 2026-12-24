@@ -1,4 +1,5 @@
-/* SIM v1.4 (B-06 v4.31 · 2026-12-24): ⚠ 要確認 (作業・ドレー の 渡し条件 ≠ ルール)
+/* SIM v1.5 (B-06 v4.32 · 2026-12-24): COMPASS 作業・ドレー と ✓ の 予定は その ブッキングと 自動 連結 表示 (保存しない)
+   v1.4 (v4.31): ⚠ 要確認 (作業・ドレー の 渡し条件 ≠ ルール)
    v1.3 (v4.30): カレンダーの 未手配 も 港渡し (例外ルールの 後) は 出さない
    v1.2 (v4.27): 대상 TOKYO·YOKOHAMA 한정·지난 未手配 숨김 (v1.1: 요청은 SIM.net (sim-boot.js) 으로, 저장 확인·자동 회복) */
 /* B-05 SIM(TEST) — 저장층 + B-06 연결 (sim-layer.js). B-05 본체 스크립트 뒤 (</body> 직전) 에서 읽는다.
@@ -239,6 +240,49 @@
   }
   const recId = s => s._dvId || s.id;
   const inR = (d, sl) => sl.d2 ? (d >= sl.d && d <= sl.d2) : d === sl.d;
+  /* v4.32: COMPASS 作業・ドレー の 行 → 予定 (Map: 予定 id → [{guid,bkg,n}])。元 B-05 の ✓ (日付 + ドレー + 時間、時間が 違う 時は その日 その ドレーが 1 件 だけ) が 付く 予定 だけ。
+     1 行 = 1本・予定の 本数 まで。どの 予定の 行か 決まらない 時 (同じ 日・ドレー・時間に 予定が 複数 で ブッキングも 違う、行の 方が 多く ブッキングも 違う) は 入れない */
+  const cpTime = t => { t = str(t).trim(); return !t || t === 'フリー' ? '' : t; };
+  const recTime = r => cpTime(r.leenai_scheduletime || r.time);
+  const recHon = r => Math.max(1, +(r.leenai_hon || r.hon) || 1);
+  function cpPairs(ym){
+    const G = new Map(), out = new Map();
+    (S.compassSchedules || []).forEach(c => { if(!c.drayShort || !str(c.date).startsWith(ym) || (str(c.pol).trim() && !SIM.portOk(c.pol))) return;
+      const k = c.date + '|' + c.drayShort; if(!G.has(k)) G.set(k, {C:[], R:[]}); G.get(k).C.push(c); });
+    if(!G.size) return out;
+    (S.schedules || []).forEach(r => { const g = G.get(r.date + '|' + r.truck); if(g) g.R.push(r); });
+    const bkOf = c => str(c.bkgGuid).toLowerCase() || normBkg(c.bkgNo);
+    G.forEach(({C, R}) => {
+      if(!R.length) return;
+      const ok = new Set();   /* 元 B-05 の ✓ */
+      C.slice().sort((a, b) => !a.time ? 1 : !b.time ? -1 : a.time < b.time ? -1 : 1).forEach(c => {
+        let r = R.find(x => !ok.has(x) && recTime(x) === cpTime(c.time));
+        if(!r){ const L = R.filter(x => !ok.has(x)); if(L.length === 1) r = L[0]; }
+        if(r) ok.add(r); });
+      const put = (rs, cs) => {
+        if(!rs.every(r => ok.has(r))) return;
+        const one = new Set(cs.map(bkOf)).size === 1, need = rs.reduce((t, r) => t + recHon(r), 0);
+        if(rs.length > 1 ? !(one && cs.length >= need) : !(one || cs.length <= need)) return;
+        let i = 0;
+        rs.forEach(r => { const m = new Map();
+          cs.slice(i, i + recHon(r)).forEach(c => { const k = bkOf(c); if(!k) return; if(!m.has(k)) m.set(k, {guid:str(c.bkgGuid).toLowerCase(), bkg:firstLine(c.bkgNo), n:0}); m.get(k).n++; });
+          i += recHon(r); if(m.size && SIM.schedOk(r)) out.set(recId(r), Array.from(m.values())); });
+      };
+      const T = new Map(), restC = [], used = new Set();
+      C.forEach(c => { const t = cpTime(c.time); if(!T.has(t)) T.set(t, []); T.get(t).push(c); });
+      T.forEach((cs, t) => { const rs = R.filter(r => recTime(r) === t); if(!rs.length){ restC.push(...cs); return; } rs.forEach(r => used.add(r)); put(rs, cs); });
+      const restR = R.filter(r => !used.has(r)); if(restR.length === 1 && restC.length) put(restR, restC);
+    });
+    return out;
+  }
+  /* COMPASS の ブッキング → B-06: COMPASS の ID が 先。ID が 無い B-06 は Booking no. が 1 件 だけ の 時。ID が 違う 同じ 番号 は 別の ブッキング と みなす */
+  function cpBook(e, slots){
+    const g = e.guid && slots.find(x => x.cpid && x.cpid === e.guid); if(g) return g.bookkey;
+    const b = normBkg(e.bkg), L = b ? Array.from(new Set(slots.filter(x => x.bkg === b).map(x => x.bookkey))) : [];
+    return L.length === 1 && !slots.some(x => x.bookkey === L[0] && x.cpid && e.guid) ? L[0] : null;
+  }
+  const cpTxt = (cp, hon) => cp.map(e => (e.bkg || '(BKG 未定)') + (cp.length > 1 || e.n !== +hon ? ' ' + e.n + '本' : '')).join('・');
+  SIM.cpTxt = cpTxt;
   function computeMatch(){
     const ym = curYm();
     const slots = SIM.b6.ym === ym ? SIM.b6.slots : [];
@@ -248,6 +292,17 @@
     const near = (bk, d) => slots.filter(x => x.bookkey === bk).sort((a, b) => Math.abs(Date.parse(a.d) - Date.parse(d)) - Math.abs(Date.parse(b.d) - Date.parse(d)))[0];
     recs.forEach(r => { const L = links[recId(r)]; const sl = L && (slots.find(x => x.key === L.key) || (L.bookkey && near(L.bookkey, r.date)));   /* B-06 で 日付が 変わっても ブッキングで 追う */
       if(sl){ res.set(recId(r), {slot:sl, how:'選択'}); used.add(sl.key); } });
+    /* COMPASS 連結 (v4.32) — 人の 連結が 先。cov = その 枠に COMPASS で 入った 本数 */
+    const cp = cpPairs(ym), cov = new Map();
+    cp.forEach(L => L.forEach(e => { e.bookkey = cpBook(e, slots); }));
+    recs.forEach(r => { const id = recId(r), L = cp.get(id), m0 = res.get(id); if(!L) return;
+      if(m0){ m0.cpNg = L.some(e => e.bookkey ? e.bookkey === m0.slot.bookkey : normBkg(e.bkg) && normBkg(e.bkg) === m0.slot.bkg) ? '' : cpTxt(L, recHon(r)); return; }
+      L.forEach(e => { if(!e.bookkey) return;
+        const c = slots.filter(x => x.bookkey === e.bookkey).sort((a, b) => (b.short === r.packer) - (a.short === r.packer) || inR(r.date, b) - inR(r.date, a) || Math.abs(Date.parse(a.d) - Date.parse(r.date)) - Math.abs(Date.parse(b.d) - Date.parse(r.date)));
+        let left = e.n; e.slot = c.find(x => !used.has(x.key)) || c[0];
+        c.forEach(x => { if(left <= 0 || used.has(x.key)) return; const h = cov.get(x.key) || 0, t = x.n == null ? left : Math.min(left, +x.n - h);
+          cov.set(x.key, h + t); left -= t; if(x.n == null || h + t >= +x.n) used.add(x.key); }); });
+      const s = L.find(e => e.slot); res.set(id, {slot:s ? s.slot : null, how:'COMPASS', cp:L}); });
     recs.forEach(r => { if(res.has(recId(r))) return; const b = normBkg(r.leenai_bkgno || r.bkgno); if(!b) return;
       const sl = slots.find(x => x.bkg && x.bkg === b && inR(r.date, x)); if(sl){ res.set(recId(r), {slot:sl, how:'BKG'}); used.add(sl.key); } });
     recs.forEach(r => { if(res.has(recId(r))) return;
@@ -262,7 +317,7 @@
     const [m0, m1] = monthRange(ym);
     const port = x => !x.chk && !!(x.inc && x.inc.length) && !x.inc.some(v => /店頭/.test(v));   /* 港渡し だけ と 分かって いる */
     const unarr = slots.filter(x => !port(x) && !used.has(x.key) && !pend.has(x.key) && (x.d2 || x.d) >= m0 && x.d <= m1);
-    SIM.match = {ym:ym, res:res, unarr:unarr, slots:slots};
+    SIM.match = {ym:ym, res:res, unarr:unarr, slots:slots, cp:cp, left:x => x.n == null ? null : +x.n - (cov.get(x.key) || 0)};
     return SIM.match;
   }
   function slotInfo(sl){
@@ -276,7 +331,8 @@
       const id = recId(s), st = stateOf(id), m = M.res.get(id);
       const badge = st === 'add' ? '<span class="sim-bd add">SIM新規</span>' : st === 'mod' ? '<span class="sim-bd mod">SIM変更</span>' : '';
       let link;
-      if(m && m.slot) link = '<span class="sim-lk" title="B-06 と 連結 (' + esc(m.how) + ')">🔗 ' + slotInfo(m.slot) + (m.how === '選択' ? ' <span class="sim-cand" data-rec="' + esc(id) + '" title="選び直す">✎</span>' : '') + '</span>';
+      if(m && m.cp) link = '<span class="sim-lk sim-cp" title="COMPASS 作業・ドレー の 行と 一致（日付 + ドレー + 時間）' + (m.slot ? '' : ' — B-06 の この 月の 対象に この ブッキングは ありません') + '">🔗 <b>' + esc(cpTxt(m.cp, s.hon)) + '</b>（COMPASS）' + (m.slot && m.slot.chk ? ' <span style="color:#f59f00;font-weight:700" title="' + esc(m.slot.chk) + '">⚠ 要確認</span>' : '') + '</span>';
+      else if(m && m.slot) link = '<span class="sim-lk" title="B-06 と 連結 (' + esc(m.how) + ')">🔗 ' + slotInfo(m.slot) + (m.how === '選択' ? ' <span class="sim-cand" data-rec="' + esc(id) + '" title="選び直す">✎</span>' : '') + (m.cpNg ? ' <span style="color:#f59f00;font-weight:700" title="COMPASS: ' + esc(m.cpNg) + '">COMPASS と 違う ⚠</span>' : '') + '</span>';
       else if(m && m.cands) link = '<span class="sim-cand" data-rec="' + esc(id) + '">候補 ' + m.cands.length + '</span>';
       else link = M.slots.length || SIM.b6.ym === M.ym ? '<span class="sim-no">B-06 未連結</span>' : '';
       if(!SIM.schedOk(s)) link = '';   /* 対象外の 港 — B-06 とは つながない */
@@ -287,7 +343,7 @@
     if(f) Object.entries(f.doc.sched.del).forEach(([id, d]) => { const o = d.orig || {};
       if(str(o.leenai_scheddate).slice(0, 10) === ds) h += '<div class="sim-ln del"><span class="sim-bd del">SIM削除</span><s>' + esc(o.leenai_truck) + ' ' + esc(o.leenai_packer) + ' ' + esc(o.leenai_scheduletime) + ' ' + esc(o.leenai_hon) + '本</s></div>'; });
     M.unarr.filter(x => x.d === ds && (SIM.showPast || !SIM.isPast(x.cycut))).forEach(x => {
-      h += '<div class="sim-unarr" data-slot="' + esc(x.key) + '" title="B-06 に あるが B-05 に 無い — クリックで SIM に 追加">未手配 ' + esc(x.short || x.packer) + ' ' + (x.n == null ? '?' : esc(x.n)) + '本' + (x.d2 ? ' (〜' + esc(fmtMD(x.d2)) + ')' : '') + '<br>' + slotInfo(x) + '</div>';
+      h += '<div class="sim-unarr" data-slot="' + esc(x.key) + '" title="B-06 に あるが B-05 に 無い — クリックで SIM に 追加">未手配 ' + esc(x.short || x.packer) + ' ' + (x.n == null ? '?' : esc(M.left(x))) + '本' + (x.d2 ? ' (〜' + esc(fmtMD(x.d2)) + ')' : '') + '<br>' + slotInfo(x) + '</div>';
     });
     if(SIM.unregChips) h += SIM.unregChips(ds);
     return h ? '<div class="sim-sec"><div class="sim-lbl">🧪 SIM · B-06</div>' + h + '</div>' : '';
@@ -432,7 +488,7 @@
     const set = (id, v) => { const el = document.getElementById(id); if(el && v != null && v !== '') el.value = v; return el; };
     const fp = document.getElementById('fPacker');
     if(fp && x.short){ const o = Array.from(fp.options).find(o => o.value === x.short) || Array.from(fp.options).find(o => o.value && (o.value.indexOf(x.short) >= 0 || x.short.indexOf(o.value) >= 0)); if(o) fp.value = o.value; }
-    if(x.n != null) set('fHon', x.n);
+    if(x.n != null) set('fHon', M.left(x) > 0 ? M.left(x) : x.n);
     set('fBkg', x.bkgRaw);
     if(x.cycut) set('fCycut', str(x.cycut).slice(0, 10));
     const ft = document.getElementById('fTime'); if(ft && x.t && Array.from(ft.options).some(o => o.value === x.t)) ft.value = x.t;
@@ -548,7 +604,7 @@
     + '.sim-ln{font-size:10px;line-height:1.35;color:var(--text2);margin:1px 0}.sim-ln.add{color:var(--text)}.sim-ln.del{opacity:.7}.sim-who{color:var(--text)}'
     + '.sim-bd{display:inline-block;font-size:9px;font-weight:700;padding:0 3px;border-radius:3px;margin-right:3px;background:var(--surface2);border:1px solid var(--border)}'
     + '.sim-bd.add{background:#e8590c;color:#fff;border-color:#e8590c}.sim-bd.mod{background:#f59f00;color:#000;border-color:#f59f00}.sim-bd.del{background:#868e96;color:#fff;border-color:#868e96}'
-    + '.sim-lk{font-size:10px}.sim-no{font-size:9px;color:var(--text3)}'
+    + '.sim-lk{font-size:10px}.sim-cp{color:#4dabf7}[data-theme="light"] .sim-cp{color:#1864ab}.sim-no{font-size:9px;color:var(--text3)}'
     + '.sim-cand{cursor:pointer;font-size:10px;color:#e8590c;border:1px solid #e8590c;border-radius:3px;padding:0 3px;font-weight:700}.sim-cand:hover{background:#e8590c;color:#fff}'
     + '.sim-unarr{cursor:pointer;font-size:10px;line-height:1.35;border:1.5px dashed #e8590c;border-radius:5px;padding:2px 4px;margin:2px 0;color:var(--text2)}.sim-unarr:hover{background:rgba(232,89,12,.12)}'
     + '.sim-pick{position:fixed;z-index:9999;width:370px;max-height:320px;overflow:auto;background:var(--surface);border:1px solid #e8590c;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.4);padding:6px;display:flex;flex-direction:column;gap:3px}'

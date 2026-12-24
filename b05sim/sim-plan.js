@@ -1,4 +1,5 @@
-/* SIM v1.4 (B-06 v4.31 · 2026-12-24): 作業・ドレー の 渡し条件が ルールと 違う 時は ⚠ 要確認 (chk)
+/* SIM v1.5 (B-06 v4.32 · 2026-12-24): COMPASS 連結 の 本数も 手配に 数える・窓に 「COMPASS で 連結済」
+   v1.4 (v4.31): 作業・ドレー の 渡し条件が ルールと 違う 時は ⚠ 要確認 (chk)
    v1.3 (v4.30): 渡し条件は B-06 の 例外ルールの 後の 扱い (B6SIM の inc・einc)・港渡し の 行は 対象外
    v1.2 (v4.27): 未手配 = CY Cut が 過ぎた 分は ふだん 隠す */
 /* B-05 SIM(TEST) 2次 (B-06 v4.10) — sim-plan.js. sim-layer.js・sim-master.js の 後に 読む。
@@ -41,11 +42,12 @@
       B.rows.get(rk).n += x.n == null ? 0 : +x.n || 0;
       if(x.inc && x.inc.length){ x.inc.forEach(v => B.inc.add(v)); B.known++; } else B.unknown++;
     });
-    const arr = new Map(), res = SIM.match ? SIM.match.res : new Map();
-    (S.schedules || []).forEach(r => { const m = res.get(recId(r)); if(m && m.slot) arr.set(m.slot.bookkey, (arr.get(m.slot.bookkey) || 0) + honOfRec(r)); });
+    const arr = new Map(), cpN = new Map(), res = SIM.match ? SIM.match.res : new Map();
+    (S.schedules || []).forEach(r => { const m = res.get(recId(r)); if(m && m.cp) m.cp.forEach(e => { if(e.bookkey){ arr.set(e.bookkey, (arr.get(e.bookkey) || 0) + e.n); cpN.set(e.bookkey, (cpN.get(e.bookkey) || 0) + e.n); } });   /* COMPASS の 1 行 = 1本 */
+      else if(m && m.slot) arr.set(m.slot.bookkey, (arr.get(m.slot.bookkey) || 0) + honOfRec(r)); });
     M.forEach(B => {
       let need = 0; B.rows.forEach(r => { need += r.hon > 0 ? r.hon : r.n; });
-      B.need = need; B.arranged = arr.get(B.bookkey) || 0; B.remain = need - B.arranged;
+      B.need = need; B.arranged = arr.get(B.bookkey) || 0; B.remain = need - B.arranged; B.cpN = cpN.get(B.bookkey) || 0;
       B.tento = Array.from(B.inc).some(v => /店頭/.test(v)) ? true : (B.known && !B.unknown ? false : null);
       const cx = B.slots.find(x => x.chk); B.chk = cx ? cx.chk : '';
       B.slots.sort((a, b) => a.d.localeCompare(b.d));
@@ -68,14 +70,14 @@
 
   /* 候補 — 点数: 日付 (同じ日 +40・1 日差 +15・2 日差 −10)・残 本数が この トラックの 本数 以上 +10・
      入力済みの BKG No. と 同じ +60・CY Cut が 近い (0〜7 日後 +8〜+1)・店頭 と 分かって いる +5 */
+  const edN = (ed, bk) => ed && ed.by[bk] || 0;   /* 編集中の トラック 自身の 分 */
   function cands(ds, P, hon, bkgTyped, edit){
     const out = [];
     books().forEach(B => {
       if(B.tento === false && !B.chk) return;   /* 港渡し。⚠ は 要確認 として 出す */
       const hits = B.slots.filter(x => pkHit(P, x)).map(x => ({x:x, dd:dd(ds, x)})).filter(h => h.dd <= 2).sort((a, b) => a.dd - b.dd);
       if(!hits.length) return;
-      const mine = edit && edit.bookkey === B.bookkey;
-      const rem = B.remain + (mine ? edit.hon : 0);
+      const rem = B.remain + edN(edit, B.bookkey);
       if(rem <= 0) return;
       const h = hits[0];
       let sc = 100 + (h.dd === 0 ? 40 : h.dd === 1 ? 15 : -10) + (rem >= hon ? 10 : 0) + (bkgTyped && B.bkg && normBkg(bkgTyped) === B.bkg ? 60 : 0) + (B.tento === true ? 5 : 0);
@@ -92,7 +94,9 @@
     const F = SIM.form; if(!F || !F.editId) return null;
     const r = (S.schedules || []).find(s => s.id === F.editId); if(!r) return null;
     const m = SIM.match && SIM.match.res.get(recId(r));
-    return m && m.slot ? {bookkey:m.slot.bookkey, hon:honOfRec(r), how:m.how} : null;
+    if(!m || !(m.slot || m.cp)) return null;
+    const by = {}; if(m.cp) m.cp.forEach(e => { if(e.bookkey) by[e.bookkey] = e.n; }); else by[m.slot.bookkey] = honOfRec(r);
+    return {by:by, how:m.how};
   }
   function slotLine(B, x, rem){
     return '<b>' + esc(B.bkgRaw || '(BKG 未定)') + '</b>' + (B.vessel ? ' · ' + esc(firstLine(B.vessel)) : '') + (B.cycut ? ' · CY ' + esc(md(B.cycut)) : '')
@@ -112,10 +116,16 @@
     const top = list.slice(0, 3);
     const selB = F.sel && BM.get(F.sel.bookkey);
     let h = '<div class="sim-bkc-h">🔗 この トラックの ブッキング <span class="muted">（選ぶと SIM に 連結 — 実 B-05・COMPASS には 書きません）</span></div>';
-    if(F.sel) h += '<div class="sim-bkc-sel">✔ 連結: ' + (selB ? slotLine(selB, F.sel, selB.remain + (ed && ed.bookkey === selB.bookkey ? ed.hon : 0)) : '<b>' + esc(F.sel.bkgRaw || F.sel.bookkey) + '</b>')
+    if(F.sel) h += '<div class="sim-bkc-sel">✔ 連結: ' + (selB ? slotLine(selB, F.sel, selB.remain + edN(ed, selB.bookkey)) : '<b>' + esc(F.sel.bkgRaw || F.sel.bookkey) + '</b>')
       + ' <button type="button" data-x="clear" title="連結を 外す（保存で 反映）">✕ 解除</button></div>';
     else if(F.orig) h += '<div class="sim-bkc-note">連結を 解除します（保存で 反映）</div>';
-    else if(ed && ed.how !== '選択') h += '<div class="sim-bkc-note">自動照合（' + esc(ed.how) + '）中 — 決める ときは 下から 選んでください</div>';
+    else if(ed && ed.how !== '選択' && ed.how !== 'COMPASS') h += '<div class="sim-bkc-note">自動照合（' + esc(ed.how) + '）中 — 決める ときは 下から 選んでください</div>';
+    /* COMPASS で 連結済 (v4.32): 編集 = この トラック / 追加 = 同じ 営業所・±2 日 の ブッキング */
+    const eR = F.editId && (S.schedules || []).find(s => s.id === F.editId), cp = eR && SIM.match && SIM.match.cp.get(recId(eR));
+    if(cp){ const ng = F.sel && !cp.some(e => e.bookkey ? e.bookkey === F.sel.bookkey : e.bkg && normBkg(e.bkg) === F.sel.bkg);
+      h += '<div class="sim-bkc-note sim-cpn">COMPASS で 連結済: <b>' + esc(SIM.cpTxt(cp, honOfRec(eR))) + '</b>' + (ng ? ' <span class="sim-warn">COMPASS と 違う ⚠</span>' : '') + '</div>'; }
+    else if(!F.editId && P){ const L = Array.from(BM.values()).filter(B => B.cpN > 0 && B.slots.some(x => pkHit(P, x) && dd(ds, x) <= 2));
+      if(L.length) h += '<div class="sim-bkc-note sim-cpn">COMPASS で 連結済: ' + L.slice(0, 5).map(B => '<b>' + esc(B.bkgRaw || '(BKG 未定)') + '</b> ' + B.cpN + '本 / 必要 ' + esc(B.need) + '本').join('・') + (L.length > 5 ? ' ほか ' + (L.length - 5) + ' 件' : '') + '</div>'; }
     if(!P) h += '<div class="sim-bkc-none">圧縮場を 選ぶと 候補が 出ます</div>';
     else if(!top.length) h += '<div class="sim-bkc-none">候補なし（同じ 営業所・±2 日・残 本数 あり の 店頭 ブッキング が ありません）</div>';
     top.forEach((c, i) => {
@@ -132,7 +142,7 @@
     const k = normBkg(q); if(!k) return '';
     const hit = Array.from(BM.values()).filter(B => B.bkg && B.bkg.includes(k)).slice(0, 8);
     if(!hit.length) return '<div class="sim-bkc-none">見つかりません（この 月 ±7 日の 関東 TOKYO・YOKOHAMA の B-06 ブッキング だけ）</div>';
-    return hit.map(B => { const rem = B.remain + (ed && ed.bookkey === B.bookkey ? ed.hon : 0), x = B.slots[0];
+    return hit.map(B => { const rem = B.remain + edN(ed, B.bookkey), x = B.slots[0];
       return '<button type="button" class="sim-bkc-c" data-k="' + esc(x.key) + '">' + slotLine(B, x, rem) + (B.tento === false ? ' <span class="sim-warn">港渡し</span>' : '') + '</button>'; }).join('');
   }
   function mountCands(){
@@ -243,13 +253,14 @@
     const M = SIM.match, A = api();
     if(!M){ toast('まだ 読み込み中です', 'info'); return; }
     if(!A || !A.ci){ toast('B-06 の タブが 閉じているため 作業・ドレー を 読めません', 'err'); return; }
-    const items = (S.schedules || []).filter(r => str(r.date).startsWith(M.ym)).map(r => ({r:r, m:M.res.get(recId(r))})).filter(o => o.m && o.m.slot)
+    const items = (S.schedules || []).filter(r => str(r.date).startsWith(M.ym)).map(r => ({r:r, m:M.res.get(recId(r))})).filter(o => o.m && o.m.slot && !o.m.cp)   /* COMPASS 連結 = 入力済み なので 出さない */
       .sort((a, b) => a.r.date.localeCompare(b.r.date) || str(a.r.time).localeCompare(str(b.r.time)));
+    const nCp = Array.from(M.res.values()).filter(m => m.cp).length;
     const byBk = new Map(); items.forEach(o => { const k = o.m.slot.bookkey; (byBk.get(k) || byBk.set(k, []).get(k)).push(o); });
     let ov = document.getElementById('sim-pv-ov'); if(ov) ov.remove();
     ov = document.createElement('div'); ov.id = 'sim-pv-ov'; ov.className = 'modal-overlay open';
     ov.innerHTML = '<div class="modal" style="width:900px;max-width:96vw"><div class="modal-header"><div><div class="modal-title">🔎 COMPASS 作業・ドレー に 入る 内容（プレビュー）— ' + esc(M.ym) + '</div>'
-      + '<div class="modal-date">連結・照合 した 予定 ' + items.length + ' 件 — COMPASS には 書きません（読み取り だけ）</div></div><button class="modal-close" id="sim-pv-x">×</button></div>'
+      + '<div class="modal-date">連結・照合 した 予定 ' + items.length + ' 件' + (nCp ? '・COMPASS に 入力済み ' + nCp + ' 件は 除く' : '') + ' — COMPASS には 書きません（読み取り だけ）</div></div><button class="modal-close" id="sim-pv-x">×</button></div>'
       + '<div class="modal-body" id="sim-pv-b"><div class="muted">作業・ドレー の 行を 読んでいます…</div></div>'
       + '<div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px;padding:10px 16px"><button class="btn btn-primary" id="sim-pv-go" disabled title="承認後に 有効に します — 今は 押せません">COMPASS に入力（承認後に有効）</button></div></div>';
     document.body.appendChild(ov);
@@ -306,7 +317,7 @@
     + '.sim-rec{display:inline-block;font-size:10px;font-weight:700;padding:0 4px;border-radius:3px;border:1px solid #e8590c;color:#e8590c}'
     + '.sim-bkc-sel{font-size:11.5px;padding:5px 7px;border-radius:5px;background:rgba(34,197,94,.14);border:1px solid #22c55e}.sim-bkc-sel button{margin-left:6px;font-size:11px;cursor:pointer;border:1px solid var(--border);border-radius:4px;background:var(--surface2);color:var(--text)}'
     + '.sim-bkc-note,.sim-bkc-none{font-size:11px;color:var(--text2)}.sim-bkc-s{display:flex;flex-direction:column;gap:3px}.sim-bkc-s input{font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text)}'
-    + '.sim-rem{font-weight:700}.sim-rem.z{color:var(--text3)}.sim-warn{font-size:11.5px;color:#f59f00;margin:2px 0}'
+    + '.sim-cpn{color:#4dabf7}[data-theme="light"] .sim-cpn{color:#1864ab}.sim-rem{font-weight:700}.sim-rem.z{color:var(--text3)}.sim-warn{font-size:11.5px;color:#f59f00;margin:2px 0}'
     + '.sim-unp{border:1px solid #e8590c;border-radius:8px;margin:0 0 8px;background:var(--surface)}.sim-unp-h{font-size:12px;font-weight:700;color:#e8590c;padding:6px 8px;cursor:pointer;display:flex;gap:6px;align-items:center}.sim-unp-t{margin-left:auto}'
     + '.sim-unp-l{max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:3px;padding:0 6px 6px}.sim-unp-r{font-size:11px;line-height:1.45;padding:4px 6px;border:1px dashed var(--border);border-radius:5px;cursor:pointer}'
     + '.sim-unp-r:hover{border-color:#e8590c;background:rgba(232,89,12,.08)}.sim-unp-r.hot .sim-cy{color:#f03e3e;font-weight:700}'

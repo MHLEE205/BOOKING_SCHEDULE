@@ -1812,7 +1812,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.31', date:'2026-12-24', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.32', date:'2026-12-24', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -9749,7 +9749,7 @@ window.B6SIM = {
     return (await b05Slots(from, to)).map(s => { const c = slotInc(s);
       return {key:s.a.bookkey+'|'+(s.a.id||s.a.seq)+'|'+s.i+'|'+s.d, bookkey:s.a.bookkey, d:s.d, d2:s.d2, n:s.n, t:s.t, bkg:s.bkg, bkgRaw:s.bkgRaw,
         packer:s.packer, short:s.short, port:s.port, vessel:firstLine(s.b.vessel), cycut:s.b.cycut||'', delivery:str(s.b.delivery), invoiceno:firstLine(s.b.invoiceno),
-        rowId:String(s.a.id||s.a.seq), hon:honOf(s.a), inc:c && c.v.length ? c.v.slice() : null, chk:c && c.ng ? c.tip : '', cp:!!s.b.compass_id}; });
+        rowId:String(s.a.id||s.a.seq), hon:honOf(s.a), inc:c && c.v.length ? c.v.slice() : null, chk:c && c.ng ? c.tip : '', cp:!!s.b.compass_id, cpid:str(s.b.compass_id).toLowerCase()}; });
   },
   /* v4.10: その ブッキングの COMPASS 作業・ドレー の 行 (コンテナ情報) — 読み取り だけ。made = B-06 が 作った 行 (cfg/ciauto の 記録)。
      デモ = 合成 (ブッキングに よって 行なし・本数 不足 も 出す) */
