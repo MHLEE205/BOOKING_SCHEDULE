@@ -1434,7 +1434,7 @@ details.rp summary{cursor:pointer;font-size:12.5px}
 /* v4.00 読み取り専用 (?view=readonly) · 簡単 表示 (&embed=1) */
 #f-cutrst{padding:0 7px;min-width:0;white-space:nowrap}
 .cut-menu .hd{font-size:11px;color:var(--text3);padding:5px 10px 6px;border-bottom:1px solid var(--border);margin-bottom:3px}.cut-menu .ck{display:inline-block;width:18px;color:var(--accent);font-weight:700}.cut-menu .d{color:var(--text3);font-size:11px;margin-left:6px}.cut-menu button.on{font-weight:600}
-html.b6-ro #f-cutrst,html.b6-ro #b-add,html.b6-ro #b-memo,html.b6-ro #b6-resort,html.b6-ro #demo-other,html.b6-ro .b6-tab[data-tab="io"],html.b6-ro .b6-t td.ops .ob,html.b6-ro .b6-rhd .rmv{display:none!important}
+html.b6-ro #f-cutrst,html.b6-ro #b-add,html.b6-ro #b-memo,html.b6-ro #b6-resort,html.b6-ro #demo-other,html.b6-ro .b6-tab[data-tab="io"],html.b6-ro #b6-tab-sim,html.b6-ro .b6-t td.ops .ob,html.b6-ro .b6-rhd .rmv{display:none!important}
 html.b6-ro .b6-t td{cursor:default}
 #b6-ro-badge{position:fixed;top:6px;right:12px;z-index:99990;background:#e8590c;color:#fff;font-size:11px;font-weight:700;padding:2px 9px;border-radius:10px;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.35);letter-spacing:.5px}
 #b6-ro-note{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:99990;background:var(--surface,#222);color:var(--text2,#aaa);border:1px solid var(--border,#444);font-size:11px;padding:2px 10px;border-radius:10px}
@@ -1457,6 +1457,7 @@ html.b6-emb .b6-sum{font-size:11px;gap:8px}
   <div class="b6-main">
     <div class="b6-tabs" id="b6-tabs">
       <button class="b6-tab on" data-tab="board"><span class="ic">📋</span>スケジュール表</button>
+      <button type="button" class="b6-tab" id="b6-tab-sim" title="別ウィンドウで 開く"><span class="ic">🧪</span>B-05 SIM(TEST)</button>   <!-- v4.29: 別の 窓 (LEENAI_B05SIM) を 開く だけ — この 画面の タブは 変えない -->
       <button class="b6-tab" data-tab="b05"><span class="ic">⇄</span>B-05連携確認</button>
       <template id="tpl-io-tab"><button class="b6-tab" data-tab="io"><span class="ic">📥</span>取込 / <span class="ic">📤</span>出力</button></template>   <!-- v4.16: 管理者 だけ (ioSetup) -->
       <!-- 右上の ボタン (Cowork 2026-12-07): 更新 = アイコン＋文字の 小さな丸い ボタン → INFO = アイコンだけの 丸。ウィジェットは 右下の 半透明アイコン (#b6-fab) -->
@@ -1506,7 +1507,6 @@ html.b6-emb .b6-sum{font-size:11px;gap:8px}
         <button class="b6-btn" id="b5-load">照合</button>
         <label>状態 <select class="b6-sel" id="b5-filter"></select></label>
         <button class="b6-btn" id="b5-map">Packer 表記マッピング</button>
-        <button class="b6-btn" id="b5-sim" title="B-05 と 同じ 画面の シミュレーション版 を 別の 窓で 開く（実 B-05 は 変わりません・SIM の 変更は 全員で 共有）" style="border-color:#e8590c;color:#e8590c">🧪 B-05 SIM(TEST)</button>
         <span class="muted">読み取り専用 — B-05 テーブルには書き込みません。行をクリックすると「B-05 へ送る場合」のプレビュー。</span>
       </div>
       <div class="b6-sum" id="b5-sum"></div>
@@ -1808,7 +1808,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.28', date:'2026-12-24', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.29', date:'2026-12-24', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -14892,6 +14892,7 @@ function initUI(){
   wdgFab();   /* 右下の ウィジェット アイコン */
   $('#b6-tabs').addEventListener('click', ev => {
     const b = ev.target.closest('.b6-tab'); if(!b) return;
+    if(b.id==='b6-tab-sim'){ openB05Sim(); return; }   /* 別の 窓 — 今の タブは そのまま */
     $$('.b6-tab').forEach(x=>x.classList.toggle('on', x===b));
     $$('.b6-pane').forEach(p=>p.classList.toggle('on', p.id==='pane-'+b.dataset.tab));
     IDB.set('tab', b.dataset.tab);
@@ -15268,7 +15269,6 @@ function initUI(){
   $('#b5-load').addEventListener('click', loadB05Tab);
   $('#b5-filter').addEventListener('change', renderB05);
   $('#b5-map').addEventListener('click', b05MapReport);
-  $('#b5-sim').addEventListener('click', openB05Sim);
   $('#b5-body').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-i]'); if(tr) b05Preview(+tr.dataset.i); });
   /* 取込・出力 — v4.16: 管理者 だけ (ioSetup で 作って から つなぐ) */
   /* 自動更新 */

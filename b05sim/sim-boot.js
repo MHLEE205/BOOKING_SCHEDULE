@@ -220,7 +220,7 @@
 
   async function boot(){
     if(!initOpts){ stop('B-05 本体を 読み込めませんでした。'); return; }
-    if(!openerOk()){ stop('B-06 の「B-05連携確認」タブの <b>B-05 SIM(TEST)</b> から 開いてください。<br><span style="font-size:12px">（ログインは B-06 から 借ります — このページ だけでは 開けません）</span>'); return; }
+    if(!openerOk()){ stop('B-06 の 上の <b>🧪 B-05 SIM(TEST)</b> タブから 開いてください。<br><span style="font-size:12px">（ログインは B-06 から 借ります — このページ だけでは 開けません）</span>'); return; }
     SIM.opener = window.opener;
     var b6 = null; try{ b6 = SIM.opener.B6SIM || null; }catch(e){}
     SIM.demo = !!(b6 && b6.demo);
