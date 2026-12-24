@@ -825,6 +825,8 @@ html[data-msgd=letter] .b6-mcl .b6-ml .mi{border-radius:6px}
 .me-ed[contenteditable=false]:empty:not(.me-loading)::before{content:''}
 .me-busy .me-bar button,.me-bar.me-busy button{pointer-events:none;opacity:.4}
 #b6-memo.mp-loading .mp-tabs{pointer-events:none;opacity:.55}
+.b6-spst{font-size:11px;color:var(--warn);white-space:nowrap;margin-right:8px}.b6-spst[hidden]{display:none}
+#mp-sp{margin:0;padding:3px 8px;flex:none}
 .mp-ld{font-size:11px;color:var(--text3);padding:3px 6px}
 .mp-err{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--danger);padding:2px 6px;white-space:nowrap}
 .mp-err button{font-size:11px;padding:0 6px;border:1px solid var(--border);border-radius:4px;background:var(--read);color:var(--text);cursor:pointer}
@@ -1809,7 +1811,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.20', date:'2026-12-23', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.21', date:'2026-12-24', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -4337,15 +4339,17 @@ async function loadBkHist(){
   if(S.ready) renderBoard();
 }
 function bkHistOf(b){ return ((S.bkHist && S.bkHist[b.bookkey]) || []).filter(e => str(e.from).trim()); }   /* 前に残った 空 → 番号 は出さない */
-async function addBkHist(b, from, to){
-  const ent = {from:str(from), to:str(to), by:myName() || userEmail(), at:new Date().toISOString()};
+async function addBkHist(b, from, to, ent0){
+  const again = () => setTimeout(() => addBkHist(b, from, to, ent), 30000);   /* v4.21: 応答なし → 30 秒後に もう 一度 (消さない) */
+  const ent = ent0 || {from:str(from), to:str(to), by:myName() || userEmail(), at:new Date().toISOString()};
   for(let i=0;i<3;i++){
     const r = await memoStore().get(BKH_PATH).catch(e => ({err:e}));
+    if(r.err && r.err.sp){ again(); return; }
     if(r.err){ toast('Booking no. の履歴を保存できません（読めません）: '+r.err.message, 'warn'); return; }
     const map = (r.doc && r.doc.map) || {};
     (map[b.bookkey] = map[b.bookkey] || []).push(ent);
     try{ await memoStore().put(BKH_PATH, {map:map, updated_at:ent.at}, r.etag); S.bkHist = map; renderBoard(); return; }
-    catch(e){ if(e.status!==412){ toast('Booking no. の履歴を保存できません: '+e.message, 'warn'); return; } }
+    catch(e){ if(e.sp){ again(); return; } if(e.status!==412){ toast('Booking no. の履歴を保存できません: '+e.message, 'warn'); return; } }
   }
   toast('Booking no. の履歴を保存できません（同時に更新が重なりました）', 'warn');
 }
@@ -4414,11 +4418,11 @@ async function flushHist(b){
     const r = await memoStore().get(histPath(b)).catch(e => ({err:e}));
     if(r.err){ keep();
       /* 回数制限 (429) が続いた時は 知らせずに 30 秒後に もう一度 (変更は残してある) */
-      if(/\((429|503)\)/.test(str(r.err.message))){ if(!b._hRetry) b._hRetry = setTimeout(() => { b._hRetry = null; S.histQ[b.bookkey] = (S.histQ[b.bookkey] || Promise.resolve()).then(() => flushHist(b)).catch(() => {}); }, 30000); return; }
+      if(r.err.sp || /\((429|503)\)/.test(str(r.err.message))){ if(!b._hRetry) b._hRetry = setTimeout(() => { b._hRetry = null; S.histQ[b.bookkey] = (S.histQ[b.bookkey] || Promise.resolve()).then(() => flushHist(b)).catch(() => {}); }, 30000); return; }
       toast('変更履歴を保存できません（読めません）: '+r.err.message, 'warn'); return; }
     const list = ((r.doc && r.doc.list) || []).concat(add);
     try{ await memoStore().put(histPath(b), {bookkey:b.bookkey, list:list, updated_at:add[add.length-1].at}, r.etag); return; }
-    catch(e){ if(e.status!==412){ keep(); toast('変更履歴を保存できません: '+e.message, 'warn'); return; } }
+    catch(e){ if(e.status!==412){ keep(); if(e.sp){ if(!b._hRetry) b._hRetry = setTimeout(() => { b._hRetry = null; S.histQ[b.bookkey] = (S.histQ[b.bookkey] || Promise.resolve()).then(() => flushHist(b)).catch(() => {}); }, 30000); return; } toast('変更履歴を保存できません: '+e.message, 'warn'); return; } }
   }
   keep(); toast('変更履歴を保存できません（同時に更新が重なりました）', 'warn');
 }
@@ -6283,60 +6287,178 @@ const GRAPH = 'https://graph.microsoft.com/v1.0/';
 function spPath(p){ return (MEMO_ROOT+'/'+p).split('/').map(encodeURIComponent).join('/'); }
 const SpMemo = {
   _img: new Map(),
-  /* 429 (Graph の 回数制限・ユーザー 2026-11-27 で 変更履歴の保存が 続けて失敗): 同時は 3 本まで・429/503 は Retry-After だけ待って やり直す (最大 5 回) */
-  /* v3.92 (Cowork 2026-12-18): 優先順位 — 開いた メモ帳・メモ・吹き出し (ふつう) を 先に。後ろの 読み込み (lo = メモの 一覧・変更履歴・吹き出しの 見回り 等) は
-     同時 2 本 まで・ふつうが 待って いる 間は 始めない (1 本は いつも ふつう 用に 空く) */
-  _run:0, _hi:[], _lo:[],
+  /* v4.21 (Cowork 20261224-0934-1 — メモ帳「読み込み中…」と 在席が 一緒に 止まる 不具合の 対策)
+     ・同時 3 本。hi (画面の 操作: メモ帳・メモ・吹き出し・保存) は 2 本 まで・lo (在席・メッセージ・見回り) も 2 本 まで = どちらにも いつも 1 本 空く
+     ・時間切れ: 読み 20 秒・トークン 15 秒 (順番を 取る 前に もらう)・大きい ファイルは 長め。本文を 読み終わる まで が 1 回
+     ・読み (GET) だけ 自動で 2 回 やり直す。書き (PUT/DELETE) は やり直さず e.amb (届いたか 不明) を 投げる → put/del/putImg が 読んで 確かめる
+     ・429/503: 順番を 返して 全部 一緒に Retry-After まで 休む (上限 120 秒)。まだ 始まって いない 同じ 読み は 1 つに まとめる
+     ・スリープ復帰・online・また 見えた 時: 止まった 要求を 捨てて やり直す (spRecover) */
+  _hi:[], _lo:[], _rh:0, _rl:0, _live:new Set(), _join:new Map(), _amb:new Map(),
+  _pauseUntil:0, _pauseLen:0, _offUntil:0, _out:0, _prog:0, _fails:0, _noTok:false, _need:false,
+  _hold(){ return Math.max(this._pauseUntil, this._offUntil) - Date.now(); },
   _next(){
-    while(this._hi.length && this._run < 3){ this._run++; this._hi.shift()(); }
-    while(!this._hi.length && this._lo.length && this._run < 2){ this._run++; this._lo.shift()(); }
+    const w = this._hold();
+    if(w > 0){ clearTimeout(this._nt); this._nt = setTimeout(() => this._next(), Math.min(w + 20 + Math.random()*300, 15e3)); return; }
+    for(;;){
+      if(this._rh + this._rl >= 3) return;
+      if(this._hi.length && this._rh < 2){ this._rh++; this._hi.shift().go(false); }
+      else if(this._lo.length && this._rl < 2){ this._rl++; this._lo.shift().go(true); }
+      else return;
+    }
   },
-  async _f(url, opt, lo){
-    if(RO.on && opt && opt.method && String(opt.method).toUpperCase() !== 'GET') throw B6RO_NO(opt.method, url);   /* v4.00 読み取り専用 */
-    if(lo ? (this._run < 2 && !this._hi.length) : this._run < 3) this._run++;
-    else await new Promise(r => (lo ? this._lo : this._hi).push(r));   /* 順番が 来たら _next が 数えて 起こす */
+  _slot(it){ return new Promise(res => { it.go = lane => { it.q = false; res(lane); }; it.q = true; (it.lo ? this._lo : this._hi).push(it); this._next(); }); },
+  _free(lane){ if(lane) this._rl--; else this._rh--; this._next(); },
+  _err(msg, amb){ const e = new Error(msg); e.sp = true; e.amb = !!amb; return e; },
+  _bad(msg, code){ const e = new Error(msg+' ('+code+')'); if(code===429 || code===503) e.sp = true; return e; },   /* 混雑 = 後で 自動で やり直す 仲間 */
+  _wait(p, ms){ let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(this._err('SharePoint の ログイン確認に 応答が ありません')), ms); })]).finally(() => clearTimeout(t)); },
+  /* 1 回 送る: 本文まで 読んで から 返す (呼ぶ 側で 本文が 止まらない ように)。why = timeout / recover / net */
+  async _one(url, opt, tok, ms, L){
+    const ac = new AbortController(), o = Object.assign({}, opt || {}, {signal:ac.signal});
+    o.headers = Object.assign({Authorization:'Bearer '+tok}, (opt && opt.headers) || {});
+    let stop; const cut = new Promise((_, no) => { stop = no; });
+    L.t = Date.now(); L.why = ''; L.cut = why => { if(L.why) return; L.why = why; stop(new Error(why)); try{ ac.abort(); }catch(e){} };
+    const tm = setTimeout(() => L.cut('timeout'), ms); this._live.add(L);
     try{
-      for(let i=0;;i++){
-        const tok = await LEENAI.auth.token('graph'); if(!tok) throw new Error('Graph トークンがありません（再ログインしてください）');
-        const o = Object.assign({}, opt || {}); o.headers = Object.assign({Authorization:'Bearer '+tok}, (opt && opt.headers)||{});
-        const r = await fetch(url, o);
-        if((r.status!==429 && r.status!==503) || i>=5) return r;
-        const ra = parseFloat(r.headers.get('Retry-After'));
-        await new Promise(res => setTimeout(res, Math.min(30, isNaN(ra) ? 2*(i+1) : ra)*1000 + Math.random()*500));
+      const run = (async () => { const r = await fetch(url, o); return {status:r.status, headers:r.headers, body:await r.blob()}; })();
+      run.catch(() => {});
+      return await Promise.race([run, cut]);
+    }catch(e){ if(!L.why) L.why = 'net'; throw e; }
+    finally{ clearTimeout(tm); this._live.delete(L); }
+  },
+  _res(x){ return new Response([101, 204, 205, 304].includes(x.status) ? null : x.body, {status:x.status, headers:x.headers}); },
+  /* 401: 共通ファイルの 一覧 読み は 401 の 時に トークンを 捨てて 取り直す — それを 借りる (共通ファイルは 変えない) */
+  _fresh(){
+    if(!this._p401){ const L = (typeof B6B!=='undefined' && B6B.o && b6OpenerOk() ? B6B.o.LEENAI : LEENAI);
+      this._p401 = this._wait(Promise.resolve().then(() => L.sp.list(MEMO_ROOT+'/presence')), 15e3).catch(() => {}).finally(() => { this._p401 = null; }); }
+    return this._p401;
+  },
+  async _f(url, opt, lo, ms, st){
+    if(RO.on && opt && opt.method && String(opt.method).toUpperCase() !== 'GET') throw B6RO_NO(opt.method, url);   /* v4.00 読み取り専用 */
+    spInit();
+    const get = !(opt && opt.method && String(opt.method).toUpperCase() !== 'GET');
+    if(!get) return this._res(await this._go(url, opt, {lo:!!lo, get:false, ms:ms || 30e3, st:st || {}}));
+    const key = url+'|'+((opt && opt.cache) || ''), j = this._join.get(key);
+    if(j){   /* まだ 送って いない 同じ 読み → 一緒に 待つ (送った 後の 物には 乗らない — 古い 内容を 読まない ため) */
+      if(!lo && j.it.lo){ j.it.lo = false; const i = this._lo.indexOf(j.it); if(i >= 0){ this._lo.splice(i, 1); this._hi.push(j.it); this._next(); } }
+      return this._res(await j.p);
+    }
+    const it = {lo:!!lo, get:true, ms:ms || 20e3, st:st || {}, sent:() => { if(this._join.get(key)===ent) this._join.delete(key); }}, ent = {it:it};
+    this._join.set(key, ent); ent.p = this._go(url, opt, it);
+    try{ return this._res(await ent.p); }finally{ it.sent(); }
+  },
+  async _go(url, opt, it){
+    const big = it.ms > 30e3; let n429 = 0, nErr = 0, n401 = 0, nRec = 0;
+    if(!big){ if(!this._out++) this._prog = Date.now(); }
+    const nap = async () => { await new Promise(r => setTimeout(r, nErr > 1 ? 4000 : 1500)); };
+    const bad = e => { this._fails++; this._need = true; throw e; };
+    try{
+      for(;;){
+        /* トークン (送る 前なので 書きも やり直して よい) */
+        let tok = null; const t0 = Date.now();
+        try{ tok = await this._wait(Promise.resolve(LEENAI.auth.token('graph')), 15e3); }
+        catch(e){ if(!e.sp) bad(e); if(++nErr > 2) bad(e); await nap(); continue; }
+        if(!tok){ if(Date.now() - t0 > 8e3 && ++nErr <= 2){ await nap(); continue; }
+          this._noTok = true; bad(this._err('Graph トークンがありません（再ログインしてください）')); }
+        this._noTok = false;
+        const lane = await this._slot(it); if(it.sent) it.sent();
+        const L = {get:it.get, big:big, lo:it.lo}; let r = null;
+        try{ r = await this._one(url, opt, tok, it.ms, L); }
+        catch(e){ /* 下で 分ける */ }
+        finally{ this._free(lane); }
+        if(!r){
+          const off = L.why==='net' && navigator.onLine===false;
+          if(off) this._offUntil = Date.now() + 15e3;   /* つながって いない: 15 秒ごとに 1 度 試す・online で すぐ */
+          if(!it.get){ this._fails++; this._need = true; throw this._err('SharePoint の 応答が ありません', true); }
+          if(off){ this._need = true; continue; }
+          if(L.why==='recover' && ++nRec <= 5) continue;
+          if(++nErr > 2) bad(this._err('SharePoint の 応答が ありません'));
+          this._fails++; await nap(); continue;
+        }
+        this._prog = Date.now();
+        if(r.status===401 && !n401++){ await this._fresh(); continue; }
+        if(r.status===429 || r.status===503){
+          if(r.status===503) it.st.re = true;
+          if(n429++ >= 5){ this._need = true; return r; }
+          const ra = parseFloat(r.headers.get('Retry-After')), sec = Math.max(1, Math.min(120, isNaN(ra) ? 2*n429 : ra));
+          if(Date.now() + sec*1000 > this._pauseUntil){ this._pauseUntil = Date.now() + sec*1000; this._pauseLen = sec; }
+          continue;
+        }
+        this._fails = 0;
+        if(this._need && !this._hz){ this._hz = setTimeout(() => { this._hz = null; this._need = false; spHeal(false); }, 600); }   /* 回復した → 失敗した 画面を 読み直す */
+        return r;
       }
-    }finally{ this._run--; this._next(); }
+    }finally{ if(!big) this._out--; }
   },
   _item(p){ return GRAPH+'drives/'+LEENAI.SP.DRIVE_ID+'/root:/'+spPath(p); },
-  async get(p, o){
-    /* eTag はメタデータ、本文は /content (共通ファイルの sp.getJson と同じ読み方)。o.lo = 後ろの 読み込み (v3.92) */
-    const lo = !!(o && o.lo);
+  /* 今の 中身 {etag, text} (無い = null)。eTag はメタデータ、本文は /content (共通ファイルの sp.getJson と同じ読み方) */
+  async _peek(p, lo){
     const r = await this._f(this._item(p), null, lo);
-    if(r.status===404) return {doc:null, etag:null};
-    if(!r.ok) throw new Error('メモの読込に失敗 ('+r.status+')');
+    if(r.status===404) return null;
+    if(!r.ok) throw this._bad('メモの読込に失敗', r.status);
     const m = await r.json();
     const d = await this._f(this._item(p)+':/content', {cache:'no-store'}, lo);
-    if(!d.ok) throw new Error('メモの本文を読めません ('+d.status+')');
-    const t = await d.text();
-    let doc; try{ doc = JSON.parse(t); }catch(e){ throw new Error('メモの形式が正しくありません（JSON ではありません）'); }
-    return {doc:doc, etag:m.eTag};
+    if(!d.ok) throw this._bad('メモの本文を読めません', d.status);
+    return {etag:m.eTag, text:await d.text()};
+  },
+  async get(p, o){   /* o.lo = 後ろの 読み込み (v3.92) */
+    const x = await this._peek(p, !!(o && o.lo)); if(!x) return {doc:null, etag:null};
+    let doc; try{ doc = JSON.parse(x.text); }catch(e){ throw new Error('メモの形式が正しくありません（JSON ではありません）'); }
+    return {doc:doc, etag:x.etag};
   },
   /* etag: 文字 = その 版の 時だけ (If-Match)・null = 新しく 作る 時だけ (If-None-Match: * — v3.92: 読めた 時に 無かった ファイルが
-     もう ある 時は 上書き しない → 412)・undefined (渡さない) = いつも 上書き (在席・メッセージ 等) */
-  async put(p, doc, etag){
-    const h = {'Content-Type':'application/json'}; if(etag) h['If-Match'] = etag; else if(etag===null) h['If-None-Match'] = '*';
-    const r = await this._f(this._item(p)+':/content', {method:'PUT', headers:h, body:JSON.stringify(doc)});
-    if(r.status===412 || (etag===null && r.status===409)){ const e = new Error('412'); e.status = 412; throw e; }
-    if(!r.ok) throw new Error('メモの保存に失敗 ('+r.status+')');
-    return (await r.json()).eTag;
+     もう ある 時は 上書き しない → 412)・undefined (渡さない) = いつも 上書き (在席・メッセージ 等)
+     v4.21: 返事が 来なかった 時は 読んで 確かめる — 中身が 同じ = 保存 済み・版が そのまま = もう 一度 (条件つき)・ほかの 版 = 412 */
+  async put(p, doc, etag, o){
+    const lo = !!(o && o.lo), body = JSON.stringify(doc), c412 = () => { const e = new Error('412'); e.status = 412; return e; };
+    let et = etag, amb = false, last = null;
+    for(let i = 0; i < 3; i++){
+      const h = {'Content-Type':'application/json'}, st = {}; if(et) h['If-Match'] = et; else if(et===null) h['If-None-Match'] = '*';
+      let r = null;
+      try{ r = await this._f(this._item(p)+':/content', {method:'PUT', headers:h, body:body}, lo, 30e3, st); }
+      catch(e){ if(!e.amb) throw e; amb = true; last = e; this._amb.set(p, (this._amb.get(p) || []).concat(body).slice(-4)); }
+      if(st.re) amb = true;
+      if(r && r.ok){ this._amb.delete(p); return (await r.json()).eTag; }
+      const conf = r && (r.status===412 || (et===null && r.status===409)), mine = this._amb.get(p);
+      if(r && !conf) throw this._bad('メモの保存に失敗', r.status);
+      if(conf && !amb && !mine) throw c412();
+      const v = await this._peek(p, lo);
+      if(v && v.text===body){ this._amb.delete(p); return v.etag; }   /* 届いて いた */
+      if(v && mine && mine.includes(v.text)){ et = v.etag; continue; }   /* 前に 返事が 来なかった 自分の 保存 → その 上に 今の 内容 */
+      if(conf) throw c412();
+      if(!v){ if(!etag) et = null; }
+      else if(etag){ if(v.etag!==etag) throw c412(); }
+      else if(etag===null || /^(cmt|bk|cell|staff|port|cfg|hist)\//.test(p)) throw c412();   /* みんなの ファイル: 黙って 上書き しない */
+      else et = v.etag;
+    }
+    throw last || this._err('SharePoint の 応答が ありません');
   },
-  async del(p, etag){
-    const r = await this._f(this._item(p), {method:'DELETE', headers: etag ? {'If-Match':etag} : {}});
-    if(r.status===412){ const e = new Error('412'); e.status = 412; throw e; }
-    if(!r.ok && r.status!==404) throw new Error('メモの削除に失敗 ('+r.status+')');
+  async del(p, etag, o){
+    const lo = !!(o && o.lo), c412 = () => { const e = new Error('412'); e.status = 412; return e; };
+    for(let i = 0;; i++){
+      let r;
+      try{ r = await this._f(this._item(p), {method:'DELETE', headers: etag ? {'If-Match':etag} : {}}, lo); }
+      catch(e){ if(!e.amb || i >= 2) throw e;
+        const m = await this._f(this._item(p), null, lo); if(m.status===404) return;   /* 消えて いた */
+        if(!m.ok) throw e;
+        if(etag && (await m.json()).eTag!==etag) throw c412();
+        continue; }
+      if(r.status===412) throw c412();
+      if(!r.ok && r.status!==404) throw this._bad('メモの削除に失敗', r.status);
+      return;
+    }
   },
   async putImg(p, blob){
-    const r = await this._f(this._item(p)+':/content', {method:'PUT', headers:{'Content-Type':blob.type||'application/octet-stream'}, body:blob});
-    if(!r.ok) throw new Error('画像の保存に失敗 ('+r.status+')');
+    const ms = Math.min(300e3, 60e3 + blob.size/50);   /* 60 秒 + 50KB/秒 */
+    for(let i = 0;; i++){
+      let r;
+      try{ r = await this._f(this._item(p)+':/content', {method:'PUT', headers:{'Content-Type':blob.type||'application/octet-stream'}, body:blob}, false, ms); }
+      catch(e){ if(!e.amb || i >= 2) throw e;
+        const m = await this._f(this._item(p));
+        if(m.ok && !/^(manual|backup)\//.test(p) && (await m.json()).size===blob.size) return;   /* 名前は 毎回 新しい (uuid) — ある = 届いて いた */
+        continue; }
+      if(!r.ok) throw new Error('画像の保存に失敗 ('+r.status+')');
+      return;
+    }
   },
   /* PDF (v3.87): 4MB まで = そのまま PUT、それより 大きい = アップロード セッション (5MB ずつ)。onProg(0〜1) */
   async putBig(p, blob, onProg){
@@ -6348,17 +6470,27 @@ const SpMemo = {
       const e = Math.min(blob.size, o + CH);
       let q;
       for(let i = 0; i < 4; i++){
-        q = await fetch(up, {method:'PUT', headers:{'Content-Range':'bytes '+o+'-'+(e-1)+'/'+blob.size}, body:blob.slice(o, e)});   /* uploadUrl には トークンを 付けない */
+        q = null; const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 180e3);   /* v4.21: 1 つ (5MB) 180 秒 まで */
+        try{ q = await fetch(up, {method:'PUT', headers:{'Content-Range':'bytes '+o+'-'+(e-1)+'/'+blob.size}, body:blob.slice(o, e), signal:ac.signal}); }catch(x){} finally{ clearTimeout(tm); }   /* uploadUrl には トークンを 付けない */
+        if(!q){ if(await this._upHas(up, e, blob.size, p)){ q = {ok:true}; break; } await new Promise(res => setTimeout(res, 2000*(i+1))); continue; }   /* 返事なし → 届いた 所を 聞いて から */
         if(q.ok || (q.status!==429 && q.status<500)) break;
         await new Promise(res => setTimeout(res, 2000*(i+1)));
       }
-      if(!q.ok){ try{ await fetch(up, {method:'DELETE'}); }catch(x){} throw new Error('PDF の保存に失敗 ('+q.status+')'); }
+      if(!q || !q.ok){ try{ fetch(up, {method:'DELETE'}).catch(() => {}); }catch(x){} throw new Error('PDF の保存に失敗 ('+(q ? q.status : '応答なし')+')'); }
       if(onProg) onProg(e / blob.size);
     }
   },
+  /* アップロードの 途中で 返事が 来なかった: e まで 届いて いるか (最後の 分は ファイルが できたか) */
+  async _upHas(up, e, size, p){
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20e3);
+    try{ const r = await fetch(up, {signal:ac.signal});
+      if(r.ok){ const x = ((await r.json()).nextExpectedRanges || [])[0]; return x!=null && parseInt(x, 10) >= e; } }catch(x){} finally{ clearTimeout(tm); }
+    if(e < size) return false;
+    try{ const m = await this._f(this._item(p)); return m.ok && (await m.json()).size===size; }catch(x){ return false; }
+  },
   async imgUrl(p){
     if(this._img.has(p)) return this._img.get(p);
-    const r = await this._f(this._item(p)+':/content');
+    const r = await this._f(this._item(p)+':/content', null, false, 90e3);
     if(!r.ok) throw new Error('画像を読めません ('+r.status+')');
     const u = URL.createObjectURL(await r.blob()); this._img.set(p, u); return u;
   },
@@ -6376,6 +6508,82 @@ const SpMemo = {
     return out;
   },
 };
+/* ══════════ SharePoint の 見張り (v4.21) — 止まった 時の 表示・自動 回復。SpMemo を 初めて 使った 時に 始まる (デモでは 動かない) ══════════ */
+const SpEds = new Set(), SpResc = [];   /* 開いた メモ エディター・別の メモに 移った 後で まだ 保存 できて いない 内容 */
+function spInit(){
+  if(spInit.on) return; spInit.on = true;
+  /* Graph トークンの 更新 (共通ファイル) が 返事なしで 止まると 全部が それを 待つ → 14 秒で 切る (画面を 読み終えた 後だけ・Graph の 分だけ) */
+  const of = window.fetch;
+  window.fetch = function(u, o){
+    try{ if(S.ready && typeof u==='string' && /^https:\/\/login\.microsoftonline\.com\/.*\/token$/.test(u) && o && typeof o.body==='string' && !o.signal
+        && /grant_type=refresh_token/.test(o.body) && /graph\.microsoft\.com/i.test(decodeURIComponent(o.body))){
+      const ac = new AbortController(); setTimeout(() => ac.abort(), 14e3); return of.call(window, u, Object.assign({}, o, {signal:ac.signal})); } }catch(e){}
+    return of.apply(window, arguments);
+  };
+  let t = Date.now(), hid = document.hidden;
+  setInterval(() => { const n = Date.now(), gap = n - t, h = hid || document.hidden; t = n; hid = document.hidden;
+    if(gap > (h ? 100e3 : 30e3)) spRecover('wake');   /* 見えない タブの タイマーは 1 分に 1 回まで 遅くなる → それは 復帰と 見ない */
+    spStDraw(); }, 1000);
+  addEventListener('online', () => spRecover('online'));
+  document.addEventListener('resume', () => spRecover('wake'));
+  document.addEventListener('visibilitychange', () => { if(!document.hidden) spRecover('visible'); });
+  addEventListener('beforeunload', ev => { if(SpResc.length){ ev.preventDefault(); ev.returnValue = ''; } });
+}
+function spStText(){
+  const M = SpMemo, n = Date.now();
+  if(M._noTok && M._fails) return 'SharePoint の ログインが 切れました — 画面を 読み直してください';
+  if(!M._out && !M._need) return '';
+  if(M._pauseUntil > n && M._pauseLen >= 3) return '混雑のため 待機中（あと '+Math.ceil((M._pauseUntil - n)/1000)+' 秒）';
+  if(M._pauseUntil > n) return '';
+  const old = Array.from(M._live).some(L => !L.big && n - L.t > 10e3);
+  return old || M._offUntil > n || M._fails >= 3 || (M._out && n - Math.max(M._prog, M._pauseUntil) > 10e3) ? 'SharePoint 応答なし — 再試行中' : '';
+}
+function spStDraw(){
+  const t = spStText(), show = (el, x) => { if(!el) return; if(el.textContent!==x) el.textContent = x; el.hidden = !x; };
+  let h = document.getElementById('b6-spst');
+  if(!h && t){ const host = document.querySelector('.ln-header .ln-hdr-right'); if(host){ h = document.createElement('span'); h.id = 'b6-spst'; h.className = 'b6-spst'; host.insertBefore(h, host.firstChild); } }
+  show(h, t);
+  let p = document.getElementById('mp-sp'); const tabs = document.getElementById('mp-tabs');
+  if(!p && t && tabs){ p = document.createElement('div'); p.id = 'mp-sp'; p.className = 'b6-spst'; tabs.insertAdjacentElement('afterend', p); }
+  show(p, t);
+}
+/* 止まった 要求を 捨てる (読み = すぐ やり直し・書き = 読んで 確かめる) → 順番が 空く。429 の 休みは 守る */
+function spRecover(why){
+  if(S.lender) return; const strong = why!=='visible', n = Date.now();
+  if(strong){ if(n - (spRecover.t || 0) < 3000) return; spRecover.t = n; }
+  SpMemo._offUntil = 0;
+  Array.from(SpMemo._live).forEach(L => { const age = n - L.t; if(L.get ? age > (strong ? 1000 : L.big ? 60e3 : 8000) : strong && age > 10e3) L.cut('recover'); });
+  SpMemo._next();
+  if(strong || SpMemo._need) spHeal(strong);
+}
+/* 画面の 読み直し: 失敗した メモ・保存。strong (復帰・online) は 在席・メッセージ・見回り も すぐ、メモ帳は 触って いなければ 最新に */
+function spHeal(strong){
+  if(S.lender) return;
+  SpEds.forEach(e => { if(!e.host.isConnected && !e.api.busy) SpEds.delete(e); else e.heal(); });
+  spRescueRun();
+  const T = S.mpPages, ed = S.memoEd, p = document.getElementById('b6-memo');
+  if(S.memoOpen && ed && T && !ed.busy && !ed.loading){
+    if(T.err) mpPagesShow(T.key);
+    else if(strong && ed.path && !(p && p.contains(document.activeElement))) ed.load(ed.path, true);
+  }
+  if(!strong) return;
+  if(S._presOn){ presBeat(); presRead(); msgPoll().catch(() => {}); }
+  if(S.ready){ cmtPoll(false); if(S._memoSyncAt){ S._memoSyncAt = 1; memoPollTick(); } }
+}
+function spRescue(path, doc, etag){
+  SpResc.push({path:path, doc:doc, etag:etag}); SpMemo._need = true;
+  toast('前の メモは まだ 保存できて いません — つながったら 自動で 保存します（画面を 閉じないで ください）', 'warn');
+}
+async function spRescueRun(){
+  if(spRescue.busy) return; spRescue.busy = true;
+  try{
+    while(SpResc.length){ const x = SpResc[0];
+      try{ await memoStore().put(x.path, x.doc, x.etag); SpResc.shift(); toast('保存できて いなかった メモを 保存しました', 'ok'); }
+      catch(e){ if(e.status!==412) return;   /* まだ つながらない → 次の 回復で */
+        SpResc.shift(); modal('保存できなかった メモ', '<div style="margin-bottom:8px">ほかの 人が 先に 更新した ため 上書き しませんでした。必要な 所を コピーして ください。</div><div style="border:1px solid var(--border);padding:8px;user-select:text">'+memoSanitize(x.doc.html)+'</div>', [{label:'閉じる', fn:c=>c()}], true, true); }
+    }
+  }finally{ spRescue.busy = false; }
+}
 /* ══════════ 今 開いている人 (ユーザー 2026-11-27: Excel のように) ══════════
    SharePoint B-06_MEMO/presence/<自分>.json を 1 分ごとに書き直す。フォルダの一覧 (1 回の読み取り) を 30 秒ごとに見て、
    2 分半以内に書いた人を 丸いアイコンで出す。名前は ファイルを最後に書いた人 (lastModifiedBy) — ファイルの中身は読まない。
@@ -6411,20 +6619,21 @@ async function presPhoto(u){
 }
 async function presBeat(){
   if(S.lender) return;   /* 別ウィンドウに 移った 元の タブ — 何もしない */
-  const me = userEmail(); if(!me) return;
-  try{ await SpMemo.put('presence/'+me.toLowerCase().replace(/[^a-z0-9._-]/g, '_')+'.json', {email:me, name:myName(), at:new Date().toISOString(), sys:APP.sys}); }catch(e){}
+  const me = userEmail(); if(!me || S._pBeatBusy) return; S._pBeatBusy = true;   /* v4.21: 前の 分が 終わる まで 重ねない */
+  try{ await SpMemo.put('presence/'+me.toLowerCase().replace(/[^a-z0-9._-]/g, '_')+'.json', {email:me, name:myName(), at:new Date().toISOString(), sys:APP.sys}, undefined, {lo:true}); }catch(e){}
+  finally{ S._pBeatBusy = false; }
   presSelSync();   /* 5 分 さわらない → 選択の 知らせを 消す */
 }
 async function presRead(){
   if(S.lender) return;   /* 別ウィンドウに 移った 元の タブ — 何もしない */
-  if(document.hidden) return;
+  if(document.hidden || S._pReadBusy) return; S._pReadBusy = true;   /* v4.21: 前の 分が 終わる まで 重ねない */
   try{
     const r = await SpMemo._f(GRAPH+'drives/'+LEENAI.SP.DRIVE_ID+'/root:/'+spPath('presence')+':/children?$select=name,lastModifiedDateTime,lastModifiedBy&$top=200', null, true);
     if(!r.ok) return;
     const now = Date.now(), seen = new Map(), sels = [], meS = presSan(userEmail());
     ((await r.json()).value || []).forEach(f => {
       const m = /^sel~([^~]+)~([^~]+)\.json$/.exec(f.name);
-      if(m){ if(m[1]===meS){ if(f.name!==S.pSelMine) SpMemo.del('presence/'+f.name).catch(() => {}); return; }   /* 自分の 古い 選択 (消し損ね) */
+      if(m){ if(m[1]===meS){ if(f.name!==S.pSelMine) SpMemo.del('presence/'+f.name, undefined, {lo:true}).catch(() => {}); return; }   /* 自分の 古い 選択 (消し損ね) */
         const u = (f.lastModifiedBy && f.lastModifiedBy.user) || {};
         sels.push({san:m[1], k:m[2], at:Date.parse(f.lastModifiedDateTime), email:str(u.email).toLowerCase(), name:str(u.displayName)}); return; }
       if(now - Date.parse(f.lastModifiedDateTime) > PRES_LIVE) return;
@@ -6439,12 +6648,13 @@ async function presRead(){
     S.pSel = P;
     S.presList = list;
     presRender(list); presSelPaint();
-    await Promise.all(list.map(presPhoto)); presRender(list);
+    Promise.all(list.map(presPhoto)).then(() => { if(S.presList===list) presRender(list); });   /* 写真は 待たない (次の 読みを 止めない) */
   }catch(e){}
+  finally{ S._pReadBusy = false; }
 }
 function presStart(){
   if(CFG.DEMO){ S.presList = [{email:userEmail(), name:'デモユーザー'}, {email:'a@example.invalid', name:'Taro Sample'}, {email:'b@example.invalid', name:'Hanako Test'}]; presRender(S.presList); return; }
-  presBeat().then(presRead);
+  S._presOn = true; presBeat(); presRead();
   /* 一覧を 見る 間隔: 30 秒 → 5 秒 (v3.65 ほかの人の 選択を 5 秒 以内に 出す — 1 回の 読み取り。画面を 見ていない 時は 読まない) */
   setInterval(presBeat, 60e3); setInterval(presRead, 5e3);
   ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { S.pSelAct = Date.now(); if(S.pSelIdle){ S.pSelIdle = false; presSelSync(); } }, true));
@@ -6469,8 +6679,8 @@ async function presSelSync(){
   const want = k ? 'sel~'+presSan(me)+'~'+k+'.json' : '';
   if(want===(S.pSelMine || '')) return;
   const old = S.pSelMine; S.pSelMine = want || null;
-  try{ if(want) await SpMemo.put('presence/'+want, {email:me, k:k, at:new Date().toISOString()}); }catch(e){}
-  if(old) SpMemo.del('presence/'+old).catch(() => {});
+  try{ if(want) await SpMemo.put('presence/'+want, {email:me, k:k, at:new Date().toISOString()}, undefined, {lo:true}); }catch(e){}
+  if(old) SpMemo.del('presence/'+old, undefined, {lo:true}).catch(() => {});
 }
 /* ほかの 人の 選択を 表に 描く (描き直しの 後・5 秒ごと・大きさが 変わった 時) */
 function presSelPaint(){
@@ -6951,7 +7161,7 @@ async function msgPoll(){
     let files; try{ files = await msgFiles(dir); }catch(e){ return; }
     for(const f of files){
       const nm = f.name; if(M.seen.get(nm)===f.lastModifiedDateTime || !/\.json$/.test(nm) || /^x_/.test(nm)) continue;   /* x_ = 自分の 設定 (⭐) */
-      let doc = null; try{ doc = (await SpMemo.get(dir+'/'+nm)).doc; }catch(e){ continue; }
+      let doc = null; try{ doc = (await SpMemo.get(dir+'/'+nm, {lo:true})).doc; }catch(e){ continue; }
       M.seen.set(nm, f.lastModifiedDateTime);
       if(!doc) continue;
       const p = dir+'/'+nm, age = now - Date.parse(doc.at);
@@ -7665,7 +7875,7 @@ const MSG_FOLD = [['in', '📥', '受信'], ['out', '📤', '送信済み'], ['p
 function msgStarSet(){ const M = msgS(); return M.star || (M.star = new Set()); }
 async function msgStateLoad(){
   if(CFG.DEMO) return;
-  try{ const d = (await SpMemo.get(msgDir(userEmail())+'/x_state.json')).doc; if(d && Array.isArray(d.star)) msgS().star = new Set(d.star); }catch(e){}
+  try{ const d = (await SpMemo.get(msgDir(userEmail())+'/x_state.json', {lo:true})).doc; if(d && Array.isArray(d.star)) msgS().star = new Set(d.star); }catch(e){}
 }
 function msgStarToggle(th){
   const st = msgStarSet(); if(st.has(th)) st.delete(th); else st.add(th);
@@ -8146,7 +8356,7 @@ function makeMemoEditor(host, opt){
     if(!E.path || !E.dirty) return;
     if(E.uploads){ E.timer = setTimeout(save, 800); return; }
     if(E.saving){ E.timer = setTimeout(save, 500); return; }
-    E.saving = true; E.dirty = false; setSt('保存中…');
+    E.saving = true; E.dirty = false; E.net = false; setSt('保存中…');
     const html = serialize(), path = E.path, same = () => E.path===path;
     const doc = {html:html, updated_at:new Date().toISOString(), updated_by:(LEENAI.user && LEENAI.user.name) || userEmail()};
     try{
@@ -8156,7 +8366,7 @@ function makeMemoEditor(host, opt){
     }catch(e){
       if(!same()) toast('前のメモを保存できませんでした: '+e.message, 'warn');   /* 別のメモに移った後の失敗 */
       else if(e.status===412){ E.dirty = true; conflict(); }
-      else { E.dirty = true; setSt('⚠ '+e.message, 'ng'); }
+      else { E.dirty = true; E.net = !!e.sp; setSt('⚠ '+e.message+(e.sp ? ' — つながったら 自動で 保存します' : ''), 'ng'); }
     }
     E.saving = false;
   }
@@ -8175,17 +8385,17 @@ function makeMemoEditor(host, opt){
   /* 次の メモを 読む 前に (メモ帳の ページ一覧を 読んで いる 間): 今の 内容を 書き終えて から 空に して 待つ */
   async function hold(){
     const idle = async () => { while(E.saving) await new Promise(r => setTimeout(r, 100)); };
-    if(E.path && (E.dirty || E.saving)){ await idle(); if(E.dirty) await save(); await idle(); }
-    ++E.loadSeq; E.path = null; E.etag = null; E.dirty = false; E.meta = null;
+    if(E.path && (E.dirty || E.saving)){ await idle(); if(E.dirty) await save(); await idle(); if(E.dirty && E.net) spRescue(E.path, {html:serialize(), updated_at:new Date().toISOString(), updated_by:(LEENAI.user && LEENAI.user.name) || userEmail()}, E.etag); E.net = false; }
+    ++E.loadSeq; E.path = null; E.retry = null; E.etag = null; E.dirty = false; E.meta = null;
     ed.innerHTML = ''; ed.contentEditable = 'false'; setSt('読込中…'); busy(true);
   }
   async function load(path, forceReload){
     if(E.path===path && !forceReload) return;
     /* 保存中なら 終わるのを待ってから (待たずに切り替えると 打った文字が消えていた) */
     const idle = async () => { while(E.saving) await new Promise(r => setTimeout(r, 100)); };
-    if(E.path && (E.dirty || E.saving)){ await idle(); if(E.dirty) await save(); await idle(); }
+    if(E.path && (E.dirty || E.saving)){ await idle(); if(E.dirty) await save(); await idle(); if(E.dirty && E.net) spRescue(E.path, {html:serialize(), updated_at:new Date().toISOString(), updated_by:(LEENAI.user && LEENAI.user.name) || userEmail()}, E.etag); E.net = false; }
     const seq = ++E.loadSeq;
-    E.path = path; E.etag = null; E.dirty = false; E.meta = null;
+    E.path = path; E.etag = null; E.dirty = false; E.meta = null; E.retry = null;
     ed.innerHTML = ''; ed.contentEditable = 'false'; setSt('読込中…'); busy(true);
     try{
       const r = await memoStore().get(path);
@@ -8403,7 +8613,12 @@ function makeMemoEditor(host, opt){
   if(pdfIn) pdfIn.addEventListener('change', () => { Array.from(pdfIn.files).filter(isPdf).forEach(addPdf); pdfIn.value = ''; });
   /* v4.09 メモ削除 ボタン用: 保存中なら 終わるのを 待ち、予定の 保存を 止める (消した 後に 書き戻さない) */
   async function stop(){ clearTimeout(E.timer); while(E.saving || E.uploads) await new Promise(r => setTimeout(r, 100)); clearTimeout(E.timer); E.dirty = false; }
-  return {load:load, hold:hold, stop:stop, flush:() => save(), get path(){ return E.path; }, get etag(){ return E.etag; }, get busy(){ return E.dirty || E.saving || E.uploads>0; }, get loading(){ return !!E.loading; }};
+  /* v4.21 回復した 時: 保存に 失敗した 内容を もう 一度 保存・読めなかった メモを もう 一度 読む */
+  function heal(){ if(E.path && E.dirty && E.net && !E.saving) save(); else if(!E.path && E.retry && !E.loading && host.isConnected){ const p = E.retry; load(p, true); } }
+  const api = {load:load, hold:hold, stop:stop, flush:() => save(), get path(){ return E.path; }, get etag(){ return E.etag; }, get busy(){ return E.dirty || E.saving || E.uploads>0; }, get loading(){ return !!E.loading; }};
+  SpEds.forEach(e => { if(!e.host.isConnected && !e.api.busy) SpEds.delete(e); });
+  SpEds.add({host:host, heal:heal, api:api});
+  return api;
 }
 
 /* ── 右側のメモ パネル (担当・港) ── */
@@ -8889,12 +9104,12 @@ async function memoFillBodies(){
   await pool(todo, 3, async ([key, id, mod]) => {
     try{ const r = await memoStore().get(key+'.json', {lo:true}); S.memoBodyMod.set(key, mod);
       if(r.doc){ const pv = memoPreview(r.doc.html), o = S.memoTxt.get(id); if(!o || o.t!==pv.t || o.img!==pv.img || o.h!==pv.h){ S.memoTxt.set(id, pv); ch = true; } } }
-    catch(e){ S.memoBodyMod.set(key, mod); }   /* 読めない 版は 変わる まで 読み直さない */
+    catch(e){ if(!e.sp && !/\((429|503)\)/.test(str(e.message))) S.memoBodyMod.set(key, mod); }   /* 読めない 版は 変わる まで 読み直さない */
   });
   if(ch && S.ready) renderBoard();
 }
 function memoPollTick(){
-  if(S.lender || !S.ready || !S.memoMod) return;
+  if(S.lender || !S.ready || !S._memoSyncAt) return;   /* v4.21: 最初の 一覧に 失敗しても 見回りで もう 一度 */
   if(Date.now() - (S._memoSyncAt || 0) < (document.hidden ? MEMO_POLL_HIDDEN_MS : MEMO_POLL_MS) - 500) return;
   memoSync();
 }
@@ -14301,7 +14516,7 @@ async function infoManList(box){
     const w = open ? window.open('', '_blank') : null;   /* ポップアップ止め対策: クリックの時点で先に開く */
     if(w) w.document.write('<p style="font-family:sans-serif">読込中… '+esc(f.name)+'</p>');
     try{
-      const r = await SpMemo._f(SpMemo._item('manual/'+f.name)+':/content');
+      const r = await SpMemo._f(SpMemo._item('manual/'+f.name)+':/content', null, false, 180e3);
       if(!r.ok) throw new Error('('+r.status+')');
       const ext = (f.name.split('.').pop()||'').toLowerCase();
       const blob = new Blob([await r.arrayBuffer()], {type: INFO_MIME[ext] || 'application/octet-stream'});
