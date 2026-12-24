@@ -1,3 +1,4 @@
+/* SIM v1.2 (B-06 v4.27 · 2026-12-24): 未手配 = CY Cut が 過ぎた 分は ふだん 隠す */
 /* B-05 SIM(TEST) 2次 (B-06 v4.10) — sim-plan.js. sim-layer.js・sim-master.js の 後に 読む。
    ① トラック 登録・編集 窓に 「この トラックの ブッキング」 候補 (同じ 営業所・日付 ±2 日・店頭・残 本数 > 0 — 点数順 3 件 + 他を探す)。
       ★ 自動で 連結 しない: 候補が 1 つ でも 「推奨」 の 印 だけ。担当者が 押して 選び、保存で SIM (sim/b05) の links に 入る。
@@ -191,14 +192,17 @@
         if(ev.target.closest('[data-tg]')){ try{ localStorage.setItem('b05_simUnp', panelOpen() ? '0' : '1'); }catch(e){} paintPanel(); return; }
         const r = ev.target.closest('[data-bk]'); if(r) fromPanel(r.dataset.bk);
       });
+      el.addEventListener('change', ev => { if(ev.target.id === 'sim-past'){ SIM.showPast = ev.target.checked; render(); } });
     }
     const ym = curYm(), [m0, m1] = monthRange(ym);
     const inM = x => (x.d2 || x.d) >= m0 && x.d <= m1;
-    const list = SIM.b6.ym === ym ? Array.from(books().values()).filter(B => B.tento !== false && B.remain > 0 && B.slots.some(inM))
+    const all = SIM.b6.ym === ym ? Array.from(books().values()).filter(B => B.tento !== false && B.remain > 0 && B.slots.some(inM))
       .sort((a, b) => (a.cycut || '9999').localeCompare(b.cycut || '9999') || str(a.bkgRaw).localeCompare(str(b.bkgRaw))) : [];
+    const past = all.filter(B => SIM.isPast(B.cycut)).length, list = SIM.showPast ? all : all.filter(B => !SIM.isPast(B.cycut));
     SIM.unp = list.map(B => B.bookkey);
     const op = panelOpen();
     let h = '<div class="sim-unp-h" data-tg="1" title="押すと 開く・閉じる">🚚 未手配 店頭 <b>' + list.length + '</b> <span class="muted">(B-06 · CY Cut 順)</span><span class="sim-unp-t">' + (op ? '▾' : '▸') + '</span></div>';
+    if(past || SIM.showPast) h += '<label class="muted" style="display:flex;align-items:center;gap:4px;font-size:11px;padding:2px 8px;cursor:pointer" title="CY Cut が 今日より 前の ブッキング（カレンダーの 未手配 も 一緒に — 開き直すと 隠れます）"><input type="checkbox" id="sim-past"' + (SIM.showPast ? ' checked' : '') + '> 過去も表示（CY Cut 済み ' + past + ' 件）</label>';
     if(op){
       if(SIM.b6.err) h += '<div class="sim-bkc-none">' + esc(SIM.b6.err) + '</div>';
       else if(SIM.b6.ym !== ym) h += '<div class="sim-bkc-none">B-06 読込中…</div>';
@@ -206,7 +210,7 @@
       h += '<div class="sim-unp-l">' + list.map(B => {
         const pk = Array.from(new Set(Array.from(B.rows.values()).map(r => r.short || r.packer))).join('・');
         const q = B.slots.filter(inM).map(x => md(x.d) + (x.n != null ? '(' + x.n + ')' : '')).join(' ');
-        const cyN = B.cycut ? days(B.cycut, new Date().toISOString().slice(0, 10)) : null;
+        const cyN = B.cycut ? days(B.cycut, SIM.today()) : null;
         return '<div class="sim-unp-r' + (cyN != null && cyN <= 3 ? ' hot' : '') + '" data-bk="' + esc(B.bookkey) + '" title="押すと その 日付に トラックを 追加（保存は ご自分で）">'
           + '<div><b>' + esc(B.bkgRaw || '(BKG 未定)') + '</b>' + (B.cycut ? ' <span class="sim-cy">CY ' + esc(md(B.cycut)) + '</span>' : '') + (B.tento === null ? ' <span class="muted">渡し?</span>' : '') + '</div>'
           + '<div class="muted">' + esc(firstLine(B.vessel)) + (B.vessel ? ' · ' : '') + esc(pk) + '</div>'

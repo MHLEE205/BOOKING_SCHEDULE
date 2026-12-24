@@ -1,4 +1,4 @@
-/* SIM v1.1 (B-06 v4.26 · 2026-12-24): 要求は SIM.net (sim-boot.js) を 通す・保存は 返事が 無ければ 読んで 確かめる */
+/* SIM v1.2 (B-06 v4.27 · 2026-12-24): 未登録・登録 一覧は TOKYO・YOKOHAMA だけ (v1.1: 要求は SIM.net (sim-boot.js) を 通す・保存は 返事が 無ければ 読んで 確かめる) */
 /* B-05 SIM(TEST) — 共通マスター (sim-master.js). sim-layer.js の 後に 読む。
    写し (index.html) からは 実名・社内 ID の 定数を 消してある。中身は 共通マスター (SharePoint MASTER/) から 埋める:
      社員 → master_staff (code・name_ja・email) / ドレー 会社 → master_dray (guid・id・short・name + 足す 欄 b05_short・b05_color)
@@ -81,7 +81,7 @@
     Object.keys(DRAY_MASTER_BY_ID).forEach(k => delete DRAY_MASTER_BY_ID[k]);
     const putD = r => { const o = {id:str(r.id), short:str(r.short), name:str(r.name)}; DRAY_MASTER_BY_GUID[up(r.guid)] = o; if(r.id) DRAY_MASTER_BY_ID[str(r.id)] = o; };
     dray.forEach(r => { if(!empty(r.guid)) putD(r); });
-    if(O && O.drays){ const m = O.drays.filter(d => !DRAY_MASTER_BY_GUID[d.guid]); m.forEach(putD); if(m.length){ miss.push('ドレー会社(GUID) ' + m.length); SIM.sup.drays = m.length; } }
+    if(O && O.drays){ const m = O.drays.filter(d => !DRAY_MASTER_BY_GUID[d.guid]); m.forEach(putD); if(m.length) SIM.sup.drays = m.length; }   /* 帯の 数 は paintBand で 対象 (TOKYO・YOKOHAMA) だけ 数える */
     /* B-05 の ドレー 選択肢・色 */
     const mList = [], colors = {};
     dray.forEach(r => { const b = str(r.b05_short).trim(); if(b && mList.indexOf(b) < 0) mList.push(b); if(b && !empty(r.b05_color)) colors[b] = str(r.b05_color).trim(); });
@@ -130,12 +130,22 @@
     const band = document.getElementById('sim-band'); if(!band) return;
     let el = document.getElementById('sim-mstat');
     if(!el){ el = document.createElement('div'); el.id = 'sim-mstat'; el.style.cssText = 'font-weight:400;font-size:12px;margin-top:2px'; band.appendChild(el); }
-    const miss = SIM.missing || [];
+    const miss = (SIM.missing || []).slice(), nd = SIM.demo ? 0 : missDrays().length; if(nd) miss.unshift('ドレー会社(GUID) ' + nd);
     let h = '';
     if(miss.length) h = '⚠ マスター未整備: ' + esc(miss.join('・')) + (SIM.orig0 ? ' — 元 B-05 から この 画面に 一時 補充（保存しません）' : (SIM.demo ? '' : ' — 元 B-05 も 読めないため 補充 なし'));
     if(SIM.isAdmin) h += ' <button id="sim-mreg-b" style="margin-left:8px;font-size:11px;padding:1px 8px;border-radius:4px;border:1px solid #fff;background:rgba(0,0,0,.25);color:#fff;cursor:pointer">🗂 マスター登録 (' + needs().length + ')</button>';
     el.innerHTML = h; el.style.display = h ? '' : 'none';
     const b = document.getElementById('sim-mreg-b'); if(b) b.onclick = () => openReg();
+  }
+
+  /* 元 B-05 の ドレー 表は 全国 (地域の 欄 なし)。対象 = B-05 の ドレー 選択肢に ある 会社 か、今の 月の TOKYO・YOKOHAMA の COMPASS 行・予定に 出た 会社 だけ (分からない = 対象外) */
+  function missDrays(){
+    const O = SIM.orig0; if(!O || !O.drays) return [];
+    const names = new Set(O.trucks || []), g = new Set();
+    (S.compassSchedules || []).forEach(c => { if(c.drayGuid && SIM.portOk(c.pol)) g.add(up(c.drayGuid)); });
+    (S.schedules || []).forEach(s => { if(s.truck && SIM.schedOk(s)) names.add(s.truck); });
+    names.delete('未定');
+    return O.drays.filter(d => !(SIM.M.dray || []).some(r => up(r.guid) === up(d.guid)) && (g.has(up(d.guid)) || names.has(d.short) || names.has(getDrayShortSafe(d.short))));
   }
 
   /* ══ 登録が 要る もの ══ */
@@ -145,7 +155,7 @@
     const O = SIM.orig0 || {}, N = [], dray = SIM.M.dray || [], dp = SIM.M.dray_packer || [], st = SIM.M.staff || [];
     const hasGuid = g => dray.some(r => up(r.guid) === up(g));
     const pendDray = [];
-    (O.drays || []).forEach(d => { if(!hasGuid(d.guid)){ const row = {id:d.id, short:d.short, name:d.name, guid:d.guid}; pendDray.push(row);
+    missDrays().forEach(d => { { const row = {id:d.id, short:d.short, name:d.name, guid:d.guid}; pendDray.push(row);
       N.push({id:'dray:' + d.guid, master:'dray', op:'add', kind:'ドレー会社', row:row, note:'元 B-05 の DRAY_MASTER'}); } });
     const trucks = (O.trucks || []).filter(t => t && t !== '未定');
     SIM.extra.forEach(x => { if(x.type === 'truck' && trucks.indexOf(x.val) < 0) trucks.push(x.val); });
@@ -183,8 +193,9 @@
     if(!SIM.isAdmin) return;
     SIM.extra.clear();
     const ym = S.currentYear + '-' + String(S.currentMonth).padStart(2, '0');
-    (S.schedules || []).forEach(s => { if(str(s.date).startsWith(ym) && s.truck && s.truck !== '未定' && (SIM.masterTrucks || []).indexOf(s.truck) < 0) SIM.extra.set('truck:' + s.truck, {type:'truck', val:s.truck, d:s.date}); });
+    (S.schedules || []).forEach(s => { if(str(s.date).startsWith(ym) && s.truck && s.truck !== '未定' && SIM.schedOk(s) && (SIM.masterTrucks || []).indexOf(s.truck) < 0) SIM.extra.set('truck:' + s.truck, {type:'truck', val:s.truck, d:s.date}); });
     (S.compassSchedules || []).forEach(c => {
+      if(!SIM.portOk(c.pol)) return;   /* ほかの 港・POL 不明 = 対象外 */
       if(c.drayGuid && !DRAY_MASTER_BY_GUID[c.drayGuid]) SIM.extra.set('xdray:' + c.drayGuid, {type:'dray', val:c.drayGuid, d:c.date});
       if(c.plant && !plantKnown(c.plant)) SIM.extra.set('xplant:' + c.plant, {type:'plant', val:c.plant, d:c.date});
       if(c.itemCode && SIM.M.hscode && !SIM.M.hscode.some(r => str(r.item_code).trim() === c.itemCode)) SIM.extra.set('xitem:' + c.itemCode, {type:'item', val:c.itemCode, ja:c.itemJa, d:c.date});
@@ -219,7 +230,7 @@
         + '<td><button class="btn btn-ghost btn-sm sim-r1">登録</button><div class="sim-rres"></div></td></tr>';
     }).join('');
     ov.innerHTML = '<div class="modal" style="width:900px"><div class="modal-header"><div><div class="modal-title">🗂 マスター登録 (管理者)</div>'
-      + '<div class="modal-date">SharePoint MASTER/ に 書きます — 行の 追加 と 既存 行の 空欄 補充 だけ（既存の 値・行は 変えません）。書く 前に MASTER/_backup/ へ 写し・競合 確認 (If-Match)・重複 確認・履歴 1 件。保存 前に 値を 直せます。</div></div>'
+      + '<div class="modal-date">SharePoint MASTER/ に 書きます — 行の 追加 と 既存 行の 空欄 補充 だけ（既存の 値・行は 変えません）。書く 前に MASTER/_backup/ へ 写し・競合 確認 (If-Match)・重複 確認・履歴 1 件。保存 前に 値を 直せます。対象: TOKYO・YOKOHAMA だけ。</div></div>'
       + '<button class="modal-close" id="sim-reg-x">×</button></div><div class="modal-body">'
       + (list.length ? '<table class="sc-table sim-regt" style="width:100%"><thead><tr><th></th><th>種類</th><th>値（直せます）</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="muted">登録が 要る ものは ありません ✅</div>')
       + '<div id="sim-reg-msg" style="font-size:12px"></div></div>'

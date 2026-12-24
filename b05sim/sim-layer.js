@@ -1,4 +1,4 @@
-/* SIM v1.1 (B-06 v4.26 · 2026-12-24): 요청은 SIM.net (sim-boot.js) 으로, 저장 확인·자동 회복 */
+/* SIM v1.2 (B-06 v4.27 · 2026-12-24): 대상 TOKYO·YOKOHAMA 한정·지난 未手配 숨김 (v1.1: 요청은 SIM.net (sim-boot.js) 으로, 저장 확인·자동 회복) */
 /* B-05 SIM(TEST) — 저장층 + B-06 연결 (sim-layer.js). B-05 본체 스크립트 뒤 (</body> 직전) 에서 읽는다.
    원본 B-05 코드는 거의 그대로 두고, 여기서 전역 함수를 바꿔 끼운다 (원본 갱신 때 이 파일만 다시 맞추면 됨).
    ② 쓰기: dvPost / dvPatch / dvDelete → SIM 저장소 (SharePoint B-06_MEMO/sim/b05/<YYYY-MM>.json · exc.json — 전원 공유, etag 충돌 처리).
@@ -233,14 +233,14 @@
     if(!api){ SIM.b6 = {ym:ym, slots:[], err:'B-06 の タブが 閉じているため B-06 の ブッキングを 読めません', loading:false}; return; }
     const rg = monthRange(ym), sh = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
     let raw; try{ raw = await SIM.net.cap(api.slots(sh(rg[0], -7), sh(rg[1], 7)), 60e3, 'B-06 の 応答が ありません'); }catch(e){ SIM.net.need.b6 = 1; throw e; }   /* 2次: 月の 前後 7 日 も (±2 日の 候補・月を またぐ ブッキング) */
-    SIM.b6 = {ym:ym, slots:clone(raw) || [], err:null, loading:false};
+    SIM.b6 = {ym:ym, slots:(clone(raw) || []).filter(x => SIM.portOk(x.port)), err:null, loading:false};
   }
   const recId = s => s._dvId || s.id;
   const inR = (d, sl) => sl.d2 ? (d >= sl.d && d <= sl.d2) : d === sl.d;
   function computeMatch(){
     const ym = curYm();
     const slots = SIM.b6.ym === ym ? SIM.b6.slots : [];
-    const recs = (S.schedules || []).filter(s => str(s.date).startsWith(ym));
+    const recs = (S.schedules || []).filter(s => str(s.date).startsWith(ym) && SIM.schedOk(s));
     const f = SIM.F[ym + '.json']; const links = f ? f.doc.links : {};
     const res = new Map(), used = new Set();
     const near = (bk, d) => slots.filter(x => x.bookkey === bk).sort((a, b) => Math.abs(Date.parse(a.d) - Date.parse(d)) - Math.abs(Date.parse(b.d) - Date.parse(d)))[0];
@@ -276,13 +276,14 @@
       if(m && m.slot) link = '<span class="sim-lk" title="B-06 と 連結 (' + esc(m.how) + ')">🔗 ' + slotInfo(m.slot) + (m.how === '選択' ? ' <span class="sim-cand" data-rec="' + esc(id) + '" title="選び直す">✎</span>' : '') + '</span>';
       else if(m && m.cands) link = '<span class="sim-cand" data-rec="' + esc(id) + '">候補 ' + m.cands.length + '</span>';
       else link = M.slots.length || SIM.b6.ym === M.ym ? '<span class="sim-no">B-06 未連結</span>' : '';
+      if(!SIM.schedOk(s)) link = '';   /* 対象外の 港 — B-06 とは つながない */
       if(!badge && !link) return;
       h += '<div class="sim-ln' + (st ? ' ' + st : '') + '">' + badge + '<span class="sim-who">' + esc(s.truck) + ' ' + esc(str(s.time || 'フリー').slice(0, 5)) + ' ' + esc(s.hon) + '本</span> ' + link + '</div>';
     });
     const f = SIM.F[M.ym + '.json'];
     if(f) Object.entries(f.doc.sched.del).forEach(([id, d]) => { const o = d.orig || {};
       if(str(o.leenai_scheddate).slice(0, 10) === ds) h += '<div class="sim-ln del"><span class="sim-bd del">SIM削除</span><s>' + esc(o.leenai_truck) + ' ' + esc(o.leenai_packer) + ' ' + esc(o.leenai_scheduletime) + ' ' + esc(o.leenai_hon) + '本</s></div>'; });
-    M.unarr.filter(x => x.d === ds).forEach(x => {
+    M.unarr.filter(x => x.d === ds && (SIM.showPast || !SIM.isPast(x.cycut))).forEach(x => {
       h += '<div class="sim-unarr" data-slot="' + esc(x.key) + '" title="B-06 に あるが B-05 に 無い — クリックで SIM に 追加">未手配 ' + esc(x.short || x.packer) + ' ' + (x.n == null ? '?' : esc(x.n)) + '本' + (x.d2 ? ' (〜' + esc(fmtMD(x.d2)) + ')' : '') + '<br>' + slotInfo(x) + '</div>';
     });
     if(SIM.unregChips) h += SIM.unregChips(ds);
@@ -454,7 +455,7 @@
     const f = SIM.F[curYm() + '.json']; const K = f ? f.doc.sched : null;
     const n = K ? Object.keys(K.add).length + Object.keys(K.mod).length + Object.keys(K.del).length : 0;
     const M = SIM.match;
-    el.innerHTML = 'SIM 変更 <b>' + n + '</b>' + (M ? ' · 未手配 <b>' + M.unarr.length + '</b>' : '')
+    el.innerHTML = 'SIM 変更 <b>' + n + '</b>' + (M ? ' · 未手配 <b>' + M.unarr.filter(x => SIM.showPast || !SIM.isPast(x.cycut)).length + '</b>' : '')
       + (SIM.b6.err ? ' · <span style="color:var(--warn)">' + esc(SIM.b6.err) + '</span>' : SIM.b6.loading ? ' · B-06 読込中…' : '');
   }
   const FIELD_JA = {leenai_truck:'ドレー', leenai_packer:'圧縮場', leenai_scheduletime:'時間', leenai_cttype:'品目/CT', leenai_hon:'本数', leenai_status:'状態', leenai_bkgno:'BKG', leenai_comment:'備考',

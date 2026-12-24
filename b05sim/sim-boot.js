@@ -1,4 +1,4 @@
-/* SIM v1.1 (B-06 v4.26 · 2026-12-24): 요청 타임아웃·자동 회복 (SIM.net) */
+/* SIM v1.2 (B-06 v4.27 · 2026-12-24): 대상 TOKYO·YOKOHAMA 한정 (v1.1: 요청 타임아웃·자동 회복 SIM.net) */
 /* B-05 SIM(TEST) — 로그인 빌리기 (sim-boot.js). LEENAI_COMMON 바로 뒤, B-05 본체보다 먼저 읽는다.
    B-06 에서 「B-05 SIM(TEST)」 로 연 창 (window.opener = B-06, 같은 출처) 의 로그인을 빌린다 — PC 위젯 전용 창 (startBorrowed) 과 같은 방식.
    Azure 의 redirect URI 를 늘리지 않는다 (이 페이지는 로그인 화면으로 가지 않음). 빌리지 못하면 「B-06 から 開いてください」.
@@ -199,6 +199,16 @@
   LEENAI._openMasterPanel = noMaster; LEENAI._masterSave = noMaster;
   if(LEENAI.master) LEENAI.master.upsert = async function(){ throw new Error('SIM(TEST): マスターへの 保存は できません'); };
 
+  /* 対象 = TOKYO・YOKOHAMA だけ (ユーザー 2026-12-24)。SIM が 足した 機能 (未登録・マスター登録・候補・未手配・プレビュー) は 全部 これで 絞る — 元 B-05 の カレンダーは そのまま。
+     portOk: COMPASS の 行 = つながる ブッキングの POL (空・分からない = 対象外) / schedOk: B-05 の 予定 = POL 空は 元 B-05 と 同じく TOKYO と みなす */
+  SIM.PORTS = ['TOKYO', 'YOKOHAMA'];
+  SIM.portOk = function(p){ return SIM.PORTS.indexOf(String(p == null ? '' : p).trim().toUpperCase()) >= 0; };
+  SIM.schedOk = function(s){ var p = String((s && (s.leenai_pol || s.pol)) || '').trim(); return !p || SIM.portOk(p); };
+  /* 未手配: CY Cut が 今日より 前 は ふだん 隠す (「過去も表示」 — 覚えない) */
+  SIM.showPast = false;
+  SIM.today = function(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  SIM.isPast = function(cy){ cy = String(cy || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(cy) && cy < SIM.today(); };
+
   function esc(v){ return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
   function stop(msg){
     document.title = 'LEENAI ' + SIM.sys + ' ' + SIM.name;
@@ -258,7 +268,7 @@
       + '<button class="ln-btn-ghost" id="sim-back" title="B-06 の 窓を 前に 出す（閉じていれば 開く）">← B-06</button><button class="ln-btn-ghost" id="sim-theme">テーマ</button></div>';
     var band = document.createElement('div'); band.id = 'sim-band';
     band.style.cssText = 'background:repeating-linear-gradient(45deg,#e8590c,#e8590c 12px,#d9480f 12px,#d9480f 24px);color:#fff;font-weight:700;text-align:center;padding:5px 10px;font-size:13px;letter-spacing:.5px';
-    band.innerHTML = '🧪 シミュレーション(TEST) — 実データ（B-05）は変更されません' + (SIM.demo ? '　<span style="font-weight:400">[デモ — 合成データ・保存は この画面の メモリ だけ]</span>' : '')
+    band.innerHTML = '🧪 シミュレーション(TEST) — 実データ（B-05）は変更されません <span id="sim-scope" style="font-weight:400;font-size:11px;margin-left:8px">対象: TOKYO・YOKOHAMA</span>' + (SIM.demo ? '　<span style="font-weight:400">[デモ — 合成データ・保存は この画面の メモリ だけ]</span>' : '')
       + '<span id="sim-stale" style="margin-left:14px;font-weight:400"></span>'
       + '<div id="sim-net" style="display:none;margin:3px auto 0;width:max-content;max-width:100%;background:#fff;color:#c92a2a;border-radius:5px;padding:1px 10px;font-size:12px"></div>';
     app.insertBefore(band, app.firstChild);
