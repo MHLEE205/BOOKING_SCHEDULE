@@ -1437,7 +1437,8 @@ details.rp summary{cursor:pointer;font-size:12.5px}
 .b6-modal.rsz .rsz-ne{top:-4px;right:-4px;cursor:nesw-resize}.b6-modal.rsz .rsz-sw{bottom:-4px;left:-4px;cursor:nesw-resize}
 .b6-modal.rsz .rsz-nw{top:-4px;left:-4px;cursor:nwse-resize}.b6-modal.rsz .rsz-se{bottom:-4px;right:-4px;cursor:nwse-resize}
 /* v4.00 読み取り専用 (?view=readonly) · 簡単 表示 (&embed=1) */
-html.b6-ro #b-add,html.b6-ro #b-memo,html.b6-ro #b6-resort,html.b6-ro #demo-other,html.b6-ro .b6-tab[data-tab="io"],html.b6-ro .b6-t td.ops .ob,html.b6-ro .b6-rhd .rmv{display:none!important}
+#f-cutrst{padding:0 6px;min-width:0}#f-cutrst:disabled{opacity:.35;cursor:default}
+html.b6-ro #f-cutrst,html.b6-ro #b-add,html.b6-ro #b-memo,html.b6-ro #b6-resort,html.b6-ro #demo-other,html.b6-ro .b6-tab[data-tab="io"],html.b6-ro .b6-t td.ops .ob,html.b6-ro .b6-rhd .rmv{display:none!important}
 html.b6-ro .b6-t td{cursor:default}
 #b6-ro-badge{position:fixed;top:6px;right:12px;z-index:99990;background:#e8590c;color:#fff;font-size:11px;font-weight:700;padding:2px 9px;border-radius:10px;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.35);letter-spacing:.5px}
 #b6-ro-note{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:99990;background:var(--surface,#222);color:var(--text2,#aaa);border:1px solid var(--border,#444);font-size:11px;padding:2px 10px;border-radius:10px}
@@ -1472,7 +1473,7 @@ html.b6-emb .b6-sum{font-size:11px;gap:8px}
       <div class="b6-top"><div class="b6-topl">
       <div class="b6-filter" id="b6-filter"></div>
       <div class="b6-bar b6-fbar">
-        <span class="fg" title="CY Cut の日付で絞り込み（変えるとすぐ読み直します）"><span class="fl">Cut</span><input type="date" class="b6-in" id="f-from">〜<input type="date" class="b6-in" id="f-to"><label title="Cut が空のブッキングも表示"><input type="checkbox" id="f-noetd" checked>未定も</label></span>
+        <span class="fg" title="CY Cut の日付で絞り込み（変えるとすぐ読み直します）"><span class="fl">Cut</span><input type="date" class="b6-in" id="f-from">〜<input type="date" class="b6-in" id="f-to"><button type="button" class="b6-btn sm" id="f-cutrst">↺</button><label title="Cut が空のブッキングも表示"><input type="checkbox" id="f-noetd" checked>未定も</label></span>
         <span class="fg"><span class="fl">承認</span><select class="b6-sel" id="f-appr"></select></span>
         <span class="fg" title="COMPASS 入力済み・未入力・違いあり・Packer 未割当・削除済み で絞り込み"><span class="fl">表示</span><select class="b6-sel" id="f-view" style="max-width:150px">
           <option value="">すべて</option>
@@ -1811,7 +1812,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.21', date:'2026-12-24', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.22', date:'2026-12-24', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -14805,7 +14806,7 @@ function initUI(){
   const dl = document.createElement('div'); dl.innerHTML = '<datalist id="dl-packer"></datalist><datalist id="dl-cy"></datalist><datalist id="dl-forwarder"></datalist><datalist id="dl-port"></datalist><datalist id="dl-site"></datalist>';
   document.body.appendChild(dl);
   const t = todayStr();
-  $('#f-from').value = addDays(t, -14); $('#f-to').value = addDays(t, 60);
+  cutApply();
   $('#b5-month').value = t.slice(0,7);
   /* タブ */
   $('#b6-info').addEventListener('click', openInfo);
@@ -14872,18 +14873,24 @@ function initUI(){
   $('#b6-cols').addEventListener('click', openColPick);
   $('#b6-cpgo').addEventListener('click', () => cpOpenApp(S._cpSelBk ? S.bk.get(S._cpSelBk) : null));
   /* 期間・未定もを変えたらすぐ読み直す (以前は ⟳ を押すまで反映されなかった) */
-  const rangeChanged = () => {
+  const rangeChanged = ev => {
+    if(ev.target.id!=='f-noetd') S.rangeD = true;
     clearTimeout(S.rangeT);
     S.rangeT = setTimeout(() => {
+      S.rangeT = null;
       const a = $('#f-from').value, z = $('#f-to').value;
       if(!a || !z) return;
       if(a > z){ toast('期間の開始が終了より後です', 'warn'); return; }
-      /* 絞り込んだ Cut の期間を覚える — 開き直し・ログインし直しでも そのまま (ユーザー 2026-11-19) */
-      IDB.set('cutRange', {from:a, to:z, noEtd:$('#f-noetd').checked});
+      /* v4.22: 期間は 今日からの 日数で 覚える (cutSave)。未定も は 今までどおり IDB */
+      if(S.rangeD){ S.rangeD = false; cutSave(a, z); }
+      if(!RO.on) IDB.set('cutRange', {noEtd:$('#f-noetd').checked});
       loadBoard();
     }, 500);
   };
   ['#f-from','#f-to','#f-noetd'].forEach(s => $(s).addEventListener('change', rangeChanged));
+  $('#f-cutrst').addEventListener('click', () => { if(RO.on) return; try{ localStorage.removeItem(cutKey()); }catch(e){}
+    clearTimeout(S.rangeT); S.rangeT = null; S.rangeD = false; cutApply(); loadBoard(); });
+  setInterval(cutDayTick, 60e3); document.addEventListener('visibilitychange', cutDayTick);
   $('#b-add').addEventListener('click', addBooking);
   $('#b-memo').addEventListener('click', () => toggleMemo());
   /* 表のクリック */
@@ -15193,10 +15200,34 @@ function initUI(){
   setInterval(() => { if(!document.hidden && S.ready && !S.editing) compassCompareAll(); }, 5*60e3);
   document.addEventListener('visibilitychange', () => { if(!document.hidden) refreshTick(); });
 }
+/* ══════════ Cut の 期間 (v4.22 Cowork 20261224-0950-1) — 自分の PC だけに「今日から 何日」で 覚える (localStorage・人ごと)。
+   開いた 時・日が 変わった 時に 今日から 計算し直す。覚えて いない 時 = 既定 −14日〜+60日。読み取り専用は 読む だけ ══════════ */
+const CUT_DEF = [-14, 60];
+const cutKey = () => 'b6.cutRel.'+str(userEmail()).toLowerCase();
+const cutDiff = (a, t) => Math.round((Date.parse(a+'T00:00:00Z') - Date.parse(t+'T00:00:00Z'))/864e5);
+function cutSaved(){ try{ const x = JSON.parse(localStorage.getItem(cutKey()) || 'null'); return Array.isArray(x) && x.length===2 && x.every(n => Number.isInteger(n) && Math.abs(n) <= 3660) && x[0] <= x[1] ? x : null; }catch(e){ return null; } }
+function cutSave(a, z){
+  if(RO.on) return; const t = todayStr(), x = [cutDiff(a, t), cutDiff(z, t)];
+  if(x.every(n => Math.abs(n) <= 3660)) try{ localStorage.setItem(cutKey(), JSON.stringify(x)); }catch(e){}   /* 年を 打っている 途中 (0002 年 等) は 覚えない */
+  S.cutDay = t; cutTip();
+}
+function cutTip(){
+  const b = $('#f-cutrst'); if(!b) return; const x = cutSaved(), d = n => (n < 0 ? '−'+(-n) : n ? '+'+n : '±0')+'日', f = r => '（今日から '+d(r[0])+'〜'+d(r[1])+'）';
+  b.disabled = !x; b.title = x ? '自分の 期間'+f(x)+'\n押すと 既定の 期間'+f(CUT_DEF)+'に 戻します' : '既定の 期間'+f(CUT_DEF)+' — 日付を 変えると 自分の 期間として 覚えます';
+}
+function cutApply(){
+  const t = todayStr(), x = cutSaved() || CUT_DEF; S.cutDay = t;
+  $('#f-from').value = addDays(t, x[0]); $('#f-to').value = addDays(t, x[1]); cutTip();
+}
+/* 開いた まま 日が 変わった: 自分の 期間を 覚えて いる 時だけ 今日に 合わせて 読み直す (入力中・窓を 開いて いる 間は 待つ) */
+function cutDayTick(){
+  if(S.lender || document.hidden || !S.ready || !S.cutDay || S.cutDay===todayStr() || S.rangeT || !cutSaved()) return;
+  if(S.editing || CRZ || document.querySelector('.b6-modal-bg') || ['f-from', 'f-to'].includes((document.activeElement || {}).id)) return;
+  cutApply(); loadBoard();
+}
 async function restorePrefs(){
   const cr = await IDB.get('cutRange');
-  if(cr && /^\d{4}-\d{2}-\d{2}$/.test(str(cr.from)) && /^\d{4}-\d{2}-\d{2}$/.test(str(cr.to)) && cr.from <= cr.to){
-    $('#f-from').value = cr.from; $('#f-to').value = cr.to; $('#f-noetd').checked = cr.noEtd!==false; }
+  if(cr) $('#f-noetd').checked = cr.noEtd!==false;   /* 期間は cutApply (v4.22 — 前の 固定の 日付 from/to は 使わない) */
   const r = await IDB.get('region'); if(r && (r==='ALL' || REGIONS.some(x=>x.code===r))) S.region = r;
   const mw = await IDB.get('memoW'); if(mw) $('#b6-memo').style.width = mw+'px';
   const bz = await IDB.get('boardZoom'); if(bz) setBoardZoom(+bz, true);
