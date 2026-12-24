@@ -979,6 +979,8 @@ tr.hist-new td{background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .cpco.r{text-align:right}
 .cpinc{display:inline-block;font-size:9px;line-height:1.2;padding:0 4px;margin-right:4px;border-radius:3px;font-weight:700;color:#fff;background:#0f766e;vertical-align:1px}
 .cpinc.ten{background:#9333ea}   /* 渡し条件: 港 = 青緑・店頭 = 紫 (ユーザー 2026-12-01) */
+.cpinc sup{font-size:8px;line-height:1;margin-left:1px;vertical-align:2px}   /* ※ = 例外ルールで 変わった (v4.30) */
+.inc-t{width:100%;border-collapse:collapse;font-size:12px}.inc-t th{text-align:left;font-weight:600;padding:2px 4px;font-size:11.5px}.inc-t td{padding:3px 4px;vertical-align:top}.inc-t input,.inc-t select{width:100%;box-sizing:border-box}.inc-t .inc-n td{padding-top:0;font-size:11.5px}
 /* 見出しの「C」= COMPASS に入力する列 (塗り = 比べる / 枠だけ = 入力の時だけ) */
 .b6-t th .cpm{display:inline-block;margin-left:3px;padding:0 3px;border-radius:3px;font-size:8.5px;line-height:1.35;font-weight:700;vertical-align:1px;cursor:help;
   background:color-mix(in srgb,#f08c00 22%,transparent);color:#f08c00;border:1px solid color-mix(in srgb,#f08c00 45%,transparent)}
@@ -1808,7 +1810,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.29', date:'2026-12-24', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.30', date:'2026-12-24', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2607,9 +2609,45 @@ const INDO_ABBR = ['SUB', 'SURA', 'SURAB', 'JKT', 'JAK', 'JAKA'];   /* 略は �
 function podIndo(p){ const u = str(p).toUpperCase(); if(!/[A-Z]/.test(u)) return false;
   if(u.split(/[^A-Z]+/).some(t => t && (INDO_PORT_RE.test(t) || INDO_ABBR.includes(t)))) return true;
   return INDO_PORT_RE.test(u.replace(/[^A-Z]/g, ''));   /* SURA BAYA のように 名前の中に 空白がある時 */ }
+/* ══════════ 渡し条件の 例外 (イレギュラー) — v4.30 (Cowork 20261224-1534-1)
+   基本 = COMPASS の 値 (店頭 = ドレーを 使う / 港 = 使わない)。会社ごとの 例外は SharePoint cfg/incoterm_rules.json (⚙ 設定・管理者 だけ — 会社名は コードに 書かない)。
+   {packer, from:'港'|'店頭'|'*', to:'店頭'|'港', unless:{field:'搬入港・備考', contains, to}|null}。上から 見て 最初に 合う 1 件。COMPASS の データは 変えない (読んで 判定 だけ)。
+   渡し条件で 分ける 所は 全部 effIncoterm を 通す ══════════ */
+const INC_RULES = 'cfg/incoterm_rules.json';
+S.incRules = []; S.incV = 0; S.incErr = null; S.incAt = 0;
+const incNorm = v => { const t = str(v).trim(); return /店頭/.test(t) ? '店頭' : /港/.test(t) ? '港' : t; };
+function incRulesLoad(){
+  if(S._incP) return S._incP;
+  return (S._incP = (async () => {
+    try{ const r = await memoStore().get(INC_RULES), L = ((r.doc && r.doc.rules) || []).filter(x => x && str(x.packer).trim() && x.to), old = JSON.stringify(S.incRules);
+      S.incRules = L; S.incEtag = r.etag || null; S.incErr = null; S.incAt = Date.now();
+      if(JSON.stringify(L)!==old){ S.incV++; if(S.ready) renderBoard(); } }
+    catch(e){ S.incErr = e; console.warn('渡し条件の 例外ルールを 読めません', e); clearTimeout(S._incT); S._incT = setTimeout(incRulesLoad, 60e3); }   /* 読めない 間は 前の ルールの まま・1 分後に もう 一度 */
+    finally{ S._incP = null; }
+  })());
+}
+/* 購買元の 名前 (COMPASS の コード・日本語名・略称)。「A|B」は 分けて どれか 1 つと 全体が 同じ 時だけ (短い 名前が 別の 会社に 当たらない ように 部分一致は しない) */
+function incNames(it, a){
+  const L = [], put = v => str(v).split('|').concat(str(v)).forEach(x => { const k = cpNorm(x); if(k) L.push(k); });
+  const byId = id => { const o = id && S.cpkName && S.cpkName.get(id); if(o) [o.name].concat(o.alt || []).forEach(put); };
+  if(it && (it.party || it.partyId)){ put(it.party); (it.partyAlt || []).forEach(put); byId(it.partyId); }
+  else if(a){ const c = cpkOf(a); put(a.packer); if(c){ put(c.name); byId(c.id); } }
+  return new Set(L);
+}
+/* it = 購買アイテム (購買契約の 明細)・raw = 今の 渡し条件 (作業・ドレー の 行に あれば それ・なければ 契約)・a = B-06 の Packer 行 (契約が 分からない 時の 名前)
+   → {v:扱い, base:元の 値, ch:例外で 変わった か, rule} */
+function effIncoterm(it, raw, a){
+  const base = incNorm(raw != null ? raw : it && it.inc), out = {v:base, base:base, ch:false, rule:null}; if(!S.incRules.length) return out;
+  const nm = incNames(it, a), r = S.incRules.find(x => nm.has(cpNorm(x.packer)) && (x.from==='*' || x.from===base)); if(!r) return out;
+  const u = r.unless && str(r.unless.contains).trim() ? r.unless : null;
+  if(u && !it) return out;   /* 備考が 分からない → 決めない */
+  const hit = u && PARSE.nfkcSame(str(it.rk)).toUpperCase().includes(PARSE.nfkcSame(str(u.contains)).trim().toUpperCase());
+  out.v = hit ? u.to : r.to; out.rule = r; out.ex = !!hit; out.ch = !!base && out.v!==base; return out;
+}
+const incTip = e => '契約は '+(e.base==='港' ? '港渡し' : e.base==='店頭' ? '店頭渡し' : e.base)+' — 例外ルールで '+e.v+'扱い';
 function cpContracts(b){
   const o = cpCmpOf(b), d = o && o.dt, I = d && d.rows && d.rows.length ? coIdx() : null; if(!I) return null;
-  const sig = b.rows.map(a => a.id+'|'+str(a.cpacker)+'|'+str(a.packer)+'|'+(a.deleted?1:0)).join(',');
+  const sig = b.rows.map(a => a.id+'|'+str(a.cpacker)+'|'+str(a.packer)+'|'+(a.deleted?1:0)).join(',')+'#'+S.incV;
   if(b._co && b._co.d===d && b._co.I===I && b._co.sig===sig) return b._co.v;
   const coOf = (M, id) => { const x = id && M.get(String(id).toLowerCase()); return x ? str(x.co).trim() : ''; };
   const sale = Array.from(new Set(d.rows.map(r => coOf(I.sale, r.s)).filter(Boolean)));
@@ -2673,10 +2711,11 @@ function cpContracts(b){
     const cT = hasN ? cs.reduce((t, [, n]) => t + n, 0) : null, bT = sumB.get(rs.map(r => d.rows.indexOf(r)).join(','));
     const bad = cT != null && bT != null && Math.round(cT*100)!==Math.round(bT*100);
     /* 渡し条件: コンテナ情報 (この行の営業所のもの → なければ その明細のもの) が先、なければ 購買アイテム (ユーザー 2026-12-02) */
-    const inc = Array.from(new Set([].concat.apply([], rs.map(r => { const ci = r.ci || [], mine = ci.filter(c => pkA && cpNorm(c.plant)===pkA);
-      const v = (mine.length ? mine : ci).map(c => c.inc).filter(Boolean); if(v.length) return v;
-      const x = r.p && I.purch.get(String(r.p).toLowerCase()); return x ? [str(x.inc).trim()] : []; })).filter(Boolean)));
-    purch.set(k, {txt:txt, cos:cs.map(([c]) => c), bad:bad, inc:inc, tip:'COMPASS の購買契約'+(inc.length ? '（渡し条件: '+inc.join('・')+'）' : '')+(cT != null ? ' — COMPASS '+cT+' 本 / B-06 '+bT+' 本'+(bad ? '（違います）' : '') : '')}); });
+    const incs = new Map(); rs.forEach(r => { const ci = r.ci || [], mine = ci.filter(c => pkA && cpNorm(c.plant)===pkA), x = r.p && I.purch.get(String(r.p).toLowerCase()) || null;
+      const v = (mine.length ? mine : ci).map(c => c.inc).filter(Boolean);
+      (v.length ? v : x ? [str(x.inc).trim()] : ['']).forEach(raw => { const e = effIncoterm(x, raw, live.find(y => y.id===k)); if(e.v) incs.set(e.v+'|'+(e.ch ? e.base : ''), e); }); });
+    const incx = Array.from(incs.values()), inc = Array.from(new Set(incx.map(e => e.v)));   /* v4.30: inc = 例外ルールの 後の 扱い・incx = 元の 値 つき */
+    purch.set(k, {txt:txt, cos:cs.map(([c]) => c), bad:bad, inc:inc, incx:incx, tip:'COMPASS の購買契約'+(inc.length ? '（渡し条件: '+incx.map(e => e.v+(e.ch ? '※'+incTip(e) : '')).join('・')+'）' : '')+(cT != null ? ' — COMPASS '+cT+' 本 / B-06 '+bT+' 本'+(bad ? '（違います）' : '') : '')}); });
   const v = {sale:sale, purch:purch};
   b._co = {d:d, I:I, sig:sig, v:v};
   return v;
@@ -2756,7 +2795,7 @@ function cellHtml(col, b, a){
     const co = cpContracts(b), pc = co && co.purch.get(a.id);
     const lr = b.compass_status==='SENT' ? ((cpCmpOf(b) || {}).rows || []).find(r => r.sub==='later') : null;
     if(lr && lr.ids && lr.ids.includes(a.id)) return '<div class="pkc">'+h+'</div><div class="cpco r nin" title="この Packer は COMPASS にまだ入力していません — 決まったら Booking no. の「COMPASS一部」→ 変更入力 で追加">COMPASS未入力</div>';
-    return '<div class="pkc">'+h+'</div>' + (pc ? '<div class="cpco r'+(pc.bad ? ' bad' : '')+'" title="'+esc(pc.tip)+'">'+(pc.inc || []).map(v => '<span class="cpinc'+(/店頭/.test(v) ? ' ten' : '')+'">'+esc(v)+'</span>').join('')+esc(pc.txt)+(pc.bad ? ' ⚠' : '')+'</div>' : '');
+    return '<div class="pkc">'+h+'</div>' + (pc ? '<div class="cpco r'+(pc.bad ? ' bad' : '')+'" title="'+esc(pc.tip)+'">'+(pc.incx || []).map(e => '<span class="cpinc'+(/店頭/.test(e.v) ? ' ten' : '')+'"'+(e.ch ? ' title="'+esc(incTip(e))+'"' : '')+'>'+esc(e.v)+(e.ch ? '<sup>※</sup>' : '')+'</span>').join('')+esc(pc.txt)+(pc.bad ? ' ⚠' : '')+'</div>' : '');
   }
   if(col.st && col.k==='customs'){
     /* 通関依頼 = □ 業者に連絡したか (手で ✔) + 乙仲の名前 (押すと選択リスト) — 別々に (ユーザー 2026-11-25) */
@@ -4384,6 +4423,7 @@ async function loadBoard(retried){
     if($('#f-q').value.trim()) qSearchSoon();   /* 読み直した時も 期間外の検索結果を */
     loadMemoIndex();   /* 📝 の付くブッキング (待たない) */
     loadBkHist();      /* Booking no. の変更履歴 (待たない) */
+    if(S.incAt && Date.now() - S.incAt > 30e3) incRulesLoad();   /* 渡し条件の 例外 (⟳ で 新しく) */
     loadCpChg();       /* COMPASS 入力後の変更の数 (待たない) */
     compassCompareAll();   /* COMPASS と比べて違う所に印 (開いた時・⟳ — 待たない) */
   }catch(e){
@@ -6119,7 +6159,7 @@ async function detectCpk(){
 }
 /* 表のバッジ用: COMPASS の購買元の今の名前 (英字)。保存してある名前より優先 */
 function cpkLoadNames(){
-  cpkList().then(list => { S.cpkName = new Map(list.map(o => [o.id, o])); if(S.ready) renderBoard(); }).catch(() => {});
+  cpkList().then(list => { S.cpkName = new Map(list.map(o => [o.id, o])); S.incV++; if(S.ready) renderBoard(); }).catch(() => {});
 }
 function setHasCpk(v){
   S.hasCpk = v;
@@ -9661,15 +9701,23 @@ async function b05Slots(from, to){
   });
   return slots;
 }
+/* スロットの 渡し条件 (例外ルールの 後)。null = 分からない。Packer 行は 画面の ブッキング (S.bk) の もの を 使う — bookingsByKeys の 行には rows が なく いつも 不明だった (v4.30) */
+function slotInc(s){
+  try{ const b = S.bk.get(s.a.bookkey) || (s.b && s.b.rows ? s.b : null), co = b && cpContracts(b), pc = co && co.purch.get(s.a.id);
+    if(pc && pc.incx && pc.incx.length) return pc.incx;
+    const e = effIncoterm(null, '', s.a); return e.v ? [e] : null; }catch(e){ return null; }
+}
+const slotPort = s => { const L = slotInc(s); return !!L && !L.some(e => /店頭/.test(e.v)); };   /* 港渡し だけ と 分かって いる */
 /* B-05 SIM(TEST) (b05sim/ — 別の 窓・同じ 出所) が 読む 窓口。読み取り だけ。SIM は この タブの ログインを 借りる (window.opener) */
 window.B6SIM = {
   demo: CFG.DEMO,
   async slots(from, to){
     /* v4.10 (B-05 SIM 2次): 行の 本数 (hon)・行 id・渡し条件 (COMPASS 購買契約 — 分からない 時 null)・COMPASS 入力済み か も 渡す */
-    return (await b05Slots(from, to)).map(s => { let inc = null; try{ const co = cpContracts(s.b), pc = co && co.purch.get(s.a.id); inc = pc && pc.inc && pc.inc.length ? pc.inc.slice() : null; }catch(e){}
+    if(!S.incAt) await incRulesLoad();
+    return (await b05Slots(from, to)).map(s => { const L = slotInc(s), inc = L ? Array.from(new Set(L.map(e => e.v))) : null, chg = (L || []).find(e => e.ch);
       return {key:s.a.bookkey+'|'+(s.a.id||s.a.seq)+'|'+s.i+'|'+s.d, bookkey:s.a.bookkey, d:s.d, d2:s.d2, n:s.n, t:s.t, bkg:s.bkg, bkgRaw:s.bkgRaw,
         packer:s.packer, short:s.short, port:s.port, vessel:firstLine(s.b.vessel), cycut:s.b.cycut||'', delivery:str(s.b.delivery), invoiceno:firstLine(s.b.invoiceno),
-        rowId:String(s.a.id||s.a.seq), hon:honOf(s.a), inc:inc, cp:!!s.b.compass_id}; });
+        rowId:String(s.a.id||s.a.seq), hon:honOf(s.a), inc:inc, incx:chg ? incTip(chg) : '', cp:!!s.b.compass_id}; });
   },
   /* v4.10: その ブッキングの COMPASS 作業・ドレー の 行 (コンテナ情報) — 読み取り だけ。made = B-06 が 作った 行 (cfg/ciauto の 記録)。
      デモ = 合成 (ブッキングに よって 行なし・本数 不足 も 出す) */
@@ -9685,12 +9733,14 @@ window.B6SIM = {
     const id = String(b.compass_id).toLowerCase(), FVs = '@OData.Community.Display.V1.FormattedValue';
     const [rows, log] = await Promise.all([
       dvGetAll('crcf9_container_informations?$filter='+encodeURIComponent('_crcf9_booking_id_value eq '+id+' and statecode eq 0')
-        +'&$select=crcf9_container_informationid,crcf9_work_date,_crcf9_dray_id_value,_crcf9_dray_schedule_id_value,_crcf9_parker_plant_id_value,_crcf9_booking_detail_id_value,crcf9_incoterms'),
+        +'&$select=crcf9_container_informationid,crcf9_work_date,_crcf9_dray_id_value,_crcf9_dray_schedule_id_value,_crcf9_parker_plant_id_value,_crcf9_booking_detail_id_value,_crcf9_purchase_detail_id_value,crcf9_incoterms'),
       ciLogGet(id)]);
+    if(!S.incAt) await incRulesLoad();
+    const I = coIdx(), effOf = r => effIncoterm(I && r._crcf9_purchase_detail_id_value ? I.purch.get(String(r._crcf9_purchase_detail_id_value).toLowerCase()) || null : null, str(r.crcf9_incoterms));
     const made = new Set((log.made || []).map(m => String(m.id).toLowerCase()));
     return {cp:true, rows:rows.map(r => ({id:String(r.crcf9_container_informationid).toLowerCase(), made:made.has(String(r.crcf9_container_informationid).toLowerCase()),
       det:str(r['_crcf9_booking_detail_id_value'+FVs]), work_date:str(r.crcf9_work_date).slice(0, 10), dray:str(r._crcf9_dray_id_value).toUpperCase(), dray_name:str(r['_crcf9_dray_id_value'+FVs]),
-      dray_sched:str(r._crcf9_dray_schedule_id_value), plant:str(r['_crcf9_parker_plant_id_value'+FVs]), inc:str(r.crcf9_incoterms)}))};
+      dray_sched:str(r._crcf9_dray_schedule_id_value), plant:str(r['_crcf9_parker_plant_id_value'+FVs]), inc:str(r.crcf9_incoterms), einc:effOf(r).v}))};
   },
   async b05rows(from, to){ return CFG.DEMO ? S.store.b05(from, to) : []; },   /* デモ の 合成 B-05 (実データ の 時は SIM が 自分で Dataverse を 読む) */
 };
@@ -9711,6 +9761,8 @@ async function loadB05Tab(){
     const b05 = (await S.store.b05(R.from, R.to)).filter(r => B05_PORTS.includes(str(r.pol).toUpperCase()));
     const used = new Set();
     const inR = (r, s) => s.d2 ? (r.date>=s.d && r.date<=s.d2) : r.date===s.d;
+    if(!S.incAt) await incRulesLoad();
+    let nPort = 0;
     const res = slots.map(s => {
       let m = b05.map((r,i)=>({r,i})).filter(x => x.r.bkgno && normBkg(x.r.bkgno)===s.bkg && s.bkg && inR(x.r, s));
       let st;
@@ -9720,16 +9772,17 @@ async function loadB05Tab(){
         m.forEach(x=>used.add(x.i));
         return {s:s, st:st+(s.d2?'(期間)':''), b05:m.map(x=>x.r), sum:sum};
       }
+      if(slotPort(s)){ nPort++; return null; }   /* v4.30: 港渡し (例外ルールの 後) は トラックを 使わない → 対象外 (Booking no. で B-05 に ある 時は 上で 出す) */
       m = b05.map((r,i)=>({r,i})).filter(x => !used.has(x.i) && s.short && x.r.packer===s.short && str(x.r.pol).toUpperCase()===s.port && inR(x.r, s));
       if(m.length){ m.forEach(x=>used.add(x.i)); return {s:s, st:'候補一致(BKG不一致)'+(s.d2?'(期間)':''), b05:m.map(x=>x.r), sum:m.reduce((t,x)=>t+(+x.r.hon||0),0)}; }
       return {s:s, st:'B-05未登録'+(s.d2?'(期間)':''), b05:[], sum:null};
-    });
+    }).filter(Boolean);
     b05.forEach((r,i) => { if(!used.has(i)) res.push({s:null, st:'B-05のみ', b05:[r], sum:+r.hon||0, date:r.date}); });
     res.forEach(x => x.date = x.s ? x.s.d : x.date);
     res.sort((x,y)=> x.date.localeCompare(y.date));
     let undated = 0;
     S.bk.forEach(b => { if(b.region==='KANTO' && !b.deleted) b.rows.forEach(a => { if(!a.deleted && !(a.slots||[]).some(s=>s.d) && !blank(a.qty_raw)) undated++; }); });
-    S.b05 = {res:res, b05:b05, slots:slots, undated:undated, ym:ym};
+    S.b05 = {res:res, b05:b05, slots:slots, undated:undated, nPort:nPort, ym:ym};
     const states = ['一致','本数差異','候補一致(BKG不一致)','B-05未登録','B-05のみ'];
     $('#b5-filter').innerHTML = '<option value="">すべて</option>'+states.map(s=>'<option>'+s+'</option>').join('');
     renderB05();
@@ -9741,7 +9794,7 @@ function renderB05(){
   const D = S.b05; if(!D) return;
   const cnt = {}; D.res.forEach(x => { const k=b5Base(x.st); cnt[k]=(cnt[k]||0)+1; });
   $('#b5-sum').innerHTML = ['一致','本数差異','候補一致(BKG不一致)','B-05未登録','B-05のみ'].map(k=>'<span>'+k+' <b>'+(cnt[k]||0)+'</b></span>').join('')
-    + '<span>日付未確定 <b>'+D.undated+'</b></span><span class="muted">B-06 スロット '+D.slots.length+' / B-05 '+D.b05.length+' 件（TOKYO・YOKOHAMA）</span>';
+    + '<span>日付未確定 <b>'+D.undated+'</b></span><span class="muted">B-06 スロット '+D.slots.length+' / B-05 '+D.b05.length+' 件（TOKYO・YOKOHAMA）'+(D.nPort ? ' · 港渡し '+D.nPort+' 件は 対象外' : '')+'</span>';
   const fl = $('#b5-filter').value;
   const rows = D.res.filter(x => !fl || b5Base(x.st)===fl);
   if(!rows.length){ $('#b5-body').innerHTML = '<div class="b6-empty">該当なし</div>'; return; }
@@ -10307,7 +10360,8 @@ async function cpLoadItems(target, onlyRemain){
   const E = await cpEntMeta(target);
   const C = {item:cpCol(E, /品目/, 'lk') || cpCol(E, /品目/, 'txt'), co:cpCol(E, /CO\b|CO$|契約/i, 'lk'), party:cpCol(E, /販売先|購買元|仕入/, 'lk'),
     remain:cpCol(E, /残/, 'num'), alloc:cpCol(E, /割当/, 'num'), wt:cpCol(E, /重量/, 'num'), hon:cpCol(E, /本数/, 'num'), unit:cpCol(E, /unit|単価/i, 'num'), note:cpCol(E, /備考/, 'txt') || cpCol(E, /積み地/, 'txt'), tol:cpCol(E, /Tolerance|許容/i),
-    inc:E.cols.find(c => /_incoterms$/i.test(c.col)) || cpCol(E, /渡し条件|受渡/)};   /* 渡し条件 (港 / 店頭) — 購買アイテム cr49f_incoterms */
+    inc:E.cols.find(c => /_incoterms$/i.test(c.col)) || cpCol(E, /渡し条件|受渡/),
+    rk:cpCol(E, /搬入港.*備考|備考.*搬入港/, 'txt') || E.cols.find(c => /_remark$/i.test(c.col) && (c.type==='String' || c.type==='Memo')) || cpCol(E, /備考/, 'txt')};   /* rk = 「搬入港・備考」 (購買アイテム cr49f_remark — B-05 も 同じ 列) 例外ルールで 見る。 渡し条件 (港 / 店頭) — 購買アイテム cr49f_incoterms */
   const pid = E.entity.PrimaryIdAttribute, pn = E.entity.PrimaryNameAttribute;
   const sc = c => c ? (c.rel ? '_'+c.col+'_value' : c.col) : null;
   const base = E.entity.EntitySetName+'?$select='+Array.from(new Set([pid, pn].concat(Object.values(C).map(sc)).filter(Boolean))).join(',');
@@ -10322,7 +10376,7 @@ async function cpLoadItems(target, onlyRemain){
   const N = (r, c) => c && r[c.col]!=null ? +r[c.col] : null;
   const items = rows.map(r => ({id:r[pid], name:str(r[pn]), item:F(r, C.item, 'item'), itemId:C.item && C.item.rel ? r['_'+C.item.col+'_value'] || null : null,
     co:F(r, C.co, 'co'), coId:C.co ? r['_'+C.co.col+'_value'] || null : null,
-    party:F(r, C.party, 'party'), partyId:C.party && C.party.rel ? r['_'+C.party.col+'_value'] || null : null, remain:N(r, C.remain), alloc:N(r, C.alloc), wt:N(r, C.wt), hon:N(r, C.hon), unit:F(r, C.unit), note:F(r, C.note), tol:F(r, C.tol), inc:F(r, C.inc, 'inc')}));
+    party:F(r, C.party, 'party'), partyId:C.party && C.party.rel ? r['_'+C.party.col+'_value'] || null : null, remain:N(r, C.remain), alloc:N(r, C.alloc), wt:N(r, C.wt), hon:N(r, C.hon), unit:F(r, C.unit), note:F(r, C.note), tol:F(r, C.tol), inc:F(r, C.inc, 'inc'), rk:F(r, C.rk)}));
   /* 残の列がない時は 重量 − 割当量 */
   if(!C.remain && C.wt && C.alloc){ items.forEach(x => { if(x.wt!=null) x.remain = Math.round((x.wt - (x.alloc||0))*100)/100; }); C.remain = {label:C.wt.label+'−'+C.alloc.label, col:'calc', calc:true}; }
   /* 販売先・購買元がアイテムになく、契約 (CO) の方にある時は契約から引く */
@@ -13386,7 +13440,7 @@ async function cpAdminBtn(){
   if(!ok){ if(cur) cur.remove(); return; }
   if(cur) return;
   const go = document.getElementById('b6-cpgo'); if(!go) return;
-  const bt = document.createElement('button'); bt.className = 'b6-btn sm'; bt.id = 'b6-set'; bt.title = 'COMPASS URL の 設定（全員 共有）'; bt.textContent = '⚙ 設定';
+  const bt = document.createElement('button'); bt.className = 'b6-btn sm'; bt.id = 'b6-set'; bt.title = 'COMPASS URL・渡し条件の 例外 の 設定（全員 共有）'; bt.textContent = '⚙ 設定';
   bt.addEventListener('click', openSettings); go.after(bt);
 }
 function openSettings(){
@@ -13395,17 +13449,69 @@ function openSettings(){
     + '<label style="display:block;font-weight:600;font-size:12.5px;margin-bottom:4px">COMPASS URL</label>'
     + '<input id="set-cpapp" class="b6-in" style="width:100%;box-sizing:border-box" placeholder="https://apps.powerapps.com/…" value="'+esc(cur)+'">'
     + '<div class="muted" style="font-size:11.5px;margin-top:5px">「↗ COMPASS」で 開く COMPASS アプリ。ブラウザで COMPASS を 開いて アドレス欄の URL を そのまま 貼り付け（https://apps.powerapps.com/ で 始まる URL だけ）</div>'
-    + '<div id="set-cpapp-e" style="color:var(--danger);font-size:12px;margin-top:4px"></div>';
+    + '<div id="set-cpapp-e" style="color:var(--danger);font-size:12px;margin-top:4px"></div>'
+    + '<div id="set-inc" style="border-top:1px solid var(--border);margin-top:12px;padding-top:10px"></div>';
   const m = modal('⚙ 設定', h, [
     {label:'閉じる', fn:c => c()},
     {label:'保存', pri:true, fn:async c => {
       const inp = m.el.querySelector('#set-cpapp'), er = m.el.querySelector('#set-cpapp-e'), v = inp.value.trim();
       const u = v ? cpAppUrlNorm(v) : '';
       if(u===null){ er.textContent = 'https://apps.powerapps.com/ で 始まる URL を 貼り付けてください'; return; }
-      try{ await cpAppSave(u); c(); toast(u ? 'COMPASS URL を 保存しました（全員）' : 'COMPASS URL を 消しました', 'info'); }
-      catch(e){ er.textContent = '保存 できません: '+str(e.message || e).slice(0, 120); }
-    }}]);
+      const R = inc.read(); if(R && R.err) return;
+      const done = [];
+      try{ if(u!==str(S.cpApp && S.cpApp!==CP_APP_DEMO ? S.cpApp : '')){ await cpAppSave(u); done.push(u ? 'COMPASS URL を 保存しました' : 'COMPASS URL を 消しました'); } }
+      catch(e){ er.textContent = '保存 できません: '+str(e.message || e).slice(0, 120); return; }
+      if(R && R.changed){ if(!await inc.save(R.rules)) return; done.push('渡し条件の 例外を 保存しました'); }
+      c(); toast(done.length ? done.join('・')+'（全員）' : '変更は ありません', 'info');
+    }}], true, true);
+  const inc = incSetUI(m.el.querySelector('#set-inc'));
   cpAppLoad().then(v => { const inp = m.el.querySelector('#set-cpapp'); if(inp && !inp.value && v && v!==CP_APP_DEMO) inp.value = v; });
+}
+/* ⚙ 設定: 渡し条件の 例外 (v4.30)。会社名の 例は 架空 (公開の コード) */
+function incSetUI(box){
+  let rows = null, etag = null, was = '';
+  const FLD = '搬入港・備考', clean = r => ({packer:str(r.packer).trim(), from:r.from, to:r.to, unless:str(r.kw).trim() ? {field:FLD, contains:str(r.kw).trim(), to:r.uto} : null});
+  const sel = (k, v, L) => '<select class="b6-sel" data-k="'+k+'">'+L.map(([a, t]) => '<option value="'+a+'"'+(a===v ? ' selected' : '')+'>'+t+'</option>').join('')+'</select>';
+  const TO = [['店頭', '店頭渡し 扱い'], ['港', '港渡し 扱い']], FROM = [['港', '港'], ['店頭', '店頭'], ['*', 'すべて']];
+  const items = () => { const I = coIdx(); return I ? Array.from(I.purch.values()) : null; };
+  /* 保存 前の 確認: この ルールに 当たる 購買アイテムの 数 (名前の 書き違いに 気づく ため) */
+  const note = r => { if(!str(r.packer).trim()) return ''; const L = items(); if(!L) return 'COMPASS の 購買一覧を 読み込み中…（件数は あとで）';
+    const k = cpNorm(r.packer), hit = L.filter(x => incNames(x).has(k)); if(!hit.length) return '<span style="color:var(--danger)">⚠ この 名前の 購買元が COMPASS に ありません — COMPASS の 購買元（緑の 英名）と 同じに</span>';
+    const h2 = hit.filter(x => r.from==='*' || incNorm(x.inc)===r.from), kw = PARSE.nfkcSame(str(r.kw)).trim().toUpperCase(), ex = kw ? h2.filter(x => PARSE.nfkcSame(str(x.rk)).toUpperCase().includes(kw)).length : 0;
+    return '購買アイテム '+hit.length+' 件のうち 当たる もの '+h2.length+' 件 → '+esc(r.to)+'扱い '+(h2.length - ex)+(kw ? '・例外（'+esc(r.uto)+'扱い）'+ex : ''); };
+  const paint = () => {
+    const DT = S.store && S.store.compass && (S.store.compass._dtl || S.store.compass._dtlShow), rk = DT && DT.purch && DT.purch.cols && DT.purch.cols.rk;
+    const L = items(), names = L ? Array.from(new Set(L.map(x => str(x.party).split('|')[0].trim()).filter(Boolean))).sort() : [];
+    box.innerHTML = '<div style="font-weight:600;font-size:12.5px;margin-bottom:4px">渡し条件の 例外（イレギュラー）</div>'
+      + '<div class="muted" style="font-size:11.5px;margin-bottom:6px">基本は COMPASS の 購買契約の とおり（店頭 = ドレー 使用・港 = 使わない）。ちがう 扱いに する 会社 だけ ここに。COMPASS の データは 変わりません。上の 行が 優先。'
+      + (rk ? '<br>見る 列: '+esc(rk.label || FLD)+'（'+esc(rk.col)+'）' : L && !CFG.DEMO ? '<br><span style="color:var(--danger)">⚠ COMPASS に「'+FLD+'」の 列が 見つかりません</span>' : '')+'</div>'
+      + (rows===null ? '<div class="muted">読込中…</div>' : '<datalist id="inc-dl">'+names.map(n => '<option value="'+esc(n)+'">').join('')+'</datalist><table class="inc-t"><thead><tr><th style="width:24%">Packer（購買元）</th><th style="width:13%">契約の 渡し条件</th><th style="width:19%">扱い</th><th>例外: '+FLD+'に この字が あれば</th><th style="width:19%">→ 扱い</th><th style="width:28px"></th></tr></thead><tbody>'
+        + rows.map((r, i) => '<tr data-i="'+i+'"><td><input class="b6-in" data-k="packer" list="inc-dl" value="'+esc(r.packer)+'" placeholder="例: SAMPLE"></td><td>'+sel('from', r.from, FROM)+'</td><td>'+sel('to', r.to, TO)+'</td><td><input class="b6-in" data-k="kw" value="'+esc(r.kw)+'" placeholder="例: ○○（なければ 空欄）"></td><td>'+sel('uto', r.uto, TO)+'</td><td><button type="button" class="b6-btn sm" data-del="1" title="この 行を 削除">✕</button></td></tr><tr class="inc-n" data-n="'+i+'"><td colspan="6" class="muted">'+note(r)+'</td></tr>').join('')
+        + '</tbody></table><button type="button" class="b6-btn sm" data-add="1">＋ 追加</button>')
+      + '<div class="inc-e" style="color:var(--danger);font-size:12px;margin-top:4px"></div>';
+  };
+  const err = t => { const e = box.querySelector('.inc-e'); if(e) e.textContent = t; };
+  const blankRow = () => ({packer:'', from:'港', to:'店頭', kw:'', uto:'港'});
+  box.addEventListener('input', ev => { const t = ev.target, k = t.dataset.k, tr = t.closest('tr[data-i]'); if(!k || !tr) return; const i = +tr.dataset.i; rows[i][k] = t.value; box.querySelector('tr[data-n="'+i+'"] td').innerHTML = note(rows[i]); err(''); });
+  box.addEventListener('click', ev => { const t = ev.target; if(t.dataset.add){ rows.push(blankRow()); paint(); const L = box.querySelectorAll('[data-k="packer"]'); L[L.length-1].focus(); }
+    else if(t.dataset.del){ rows.splice(+t.closest('tr').dataset.i, 1); paint(); } });
+  paint();
+  memoStore().get(INC_RULES).then(r => { etag = r.etag || null; rows = ((r.doc && r.doc.rules) || []).map(x => ({packer:str(x.packer), from:x.from || '港', to:x.to || '店頭', kw:x.unless ? str(x.unless.contains) : '', uto:x.unless && x.unless.to || '港'}));
+    was = JSON.stringify(rows.map(clean)); if(!rows.length) rows.push(blankRow()); paint(); })
+    .catch(e => { box.innerHTML = '<div style="color:var(--danger);font-size:12px">渡し条件の 例外を 読めません（この 画面では 変えられません）: '+esc(str(e.message || e).slice(0, 100))+'</div>'; });
+  if(!coIdx() && S.store && S.store.compass && S.store.compass.details) S.store.compass.details().then(() => { if(rows && box.isConnected && !box.contains(document.activeElement)) paint(); else if(rows) box.querySelectorAll('tr[data-n]').forEach(tr => { tr.firstElementChild.innerHTML = note(rows[+tr.dataset.n]); }); }).catch(() => {});
+  return {
+    read(){ if(rows===null) return null; const L = rows.filter(r => str(r.packer).trim() || str(r.kw).trim()), seen = new Set(); let bad = '';
+      L.forEach(r => { const k = cpNorm(r.packer); if(!k) bad = bad || 'Packer を 入れてください';
+        else if(seen.has(k+r.from)) bad = bad || '同じ Packer・渡し条件の 行が 2 つ あります（'+r.packer+'）';
+        else if(r.from===r.to && !str(r.kw).trim()) bad = bad || r.packer+': 契約と 扱いが 同じです'; seen.add(k+r.from); });
+      if(bad){ err(bad); return {err:bad}; }
+      const rules = L.map(clean); return {rules:rules, changed:JSON.stringify(rules)!==was}; },
+    async save(rules){
+      try{ await memoStore().put(INC_RULES, {v:1, rules:rules, updated_at:new Date().toISOString(), by:(LEENAI.user && LEENAI.user.name) || userEmail()}, etag); }
+      catch(e){ err(e.status===412 ? 'ほかの 画面で 先に 変わりました — 設定を 開き直してください' : '保存 できません: '+str(e.message || e).slice(0, 120)); return false; }
+      if(S._incP) await S._incP; await incRulesLoad(); return true; }
+  };
 }
 /* ↗ COMPASS を 押した 時に 選んで いた ブッキング (ボタンを 押すと セルの 選択が 消えるので 押す 前に 覚える) */
 ['pointerdown','mousedown'].forEach(t => document.addEventListener(t, e => {
@@ -15473,6 +15579,7 @@ async function startTool(){
   if(S.hasCpk) cpkLoadNames();
   await loadBoard();
   roAfterLoad();
+  incRulesLoad();
   cpAdminBtn(); cpAppLoad();   /* ↗ COMPASS の URL (先に 読んで おく — 押した 時に 待つと ポップアップが 止められる) */
   await restoreMemo();
   if(!RO.on){ presStart(); msgStart(); }   /* 読み取り専用: 在席・メッセージ (書き込む) は 動かさない */
@@ -15516,7 +15623,7 @@ function startDemo(){
   });
   initUI(); roInit();
   restorePrefs().then(loadBoard).then(fillDatalists).then(restoreMemo).then(applyStaffPin).then(roAfterLoad);
-  cpAppLoad(); cpAdminBtn();
+  incRulesLoad(); cpAppLoad(); cpAdminBtn();
   if(!RO.on){ presStart(); msgStart(); }
 }
 

@@ -1,4 +1,5 @@
-/* SIM v1.2 (B-06 v4.27 · 2026-12-24): 대상 TOKYO·YOKOHAMA 한정·지난 未手配 숨김 (v1.1: 요청은 SIM.net (sim-boot.js) 으로, 저장 확인·자동 회복) */
+/* SIM v1.3 (B-06 v4.30 · 2026-12-24): カレンダーの 未手配 も 港渡し (例外ルールの 後) は 出さない
+   v1.2 (v4.27): 대상 TOKYO·YOKOHAMA 한정·지난 未手配 숨김 (v1.1: 요청은 SIM.net (sim-boot.js) 으로, 저장 확인·자동 회복) */
 /* B-05 SIM(TEST) — 저장층 + B-06 연결 (sim-layer.js). B-05 본체 스크립트 뒤 (</body> 직전) 에서 읽는다.
    원본 B-05 코드는 거의 그대로 두고, 여기서 전역 함수를 바꿔 끼운다 (원본 갱신 때 이 파일만 다시 맞추면 됨).
    ② 쓰기: dvPost / dvPatch / dvDelete → SIM 저장소 (SharePoint B-06_MEMO/sim/b05/<YYYY-MM>.json · exc.json — 전원 공유, etag 충돌 처리).
@@ -258,7 +259,8 @@
     });
     const pend = new Set(); res.forEach(v => { if(v.cands) v.cands.forEach(x => pend.add(x.key)); });
     const [m0, m1] = monthRange(ym);
-    const unarr = slots.filter(x => !used.has(x.key) && !pend.has(x.key) && (x.d2 || x.d) >= m0 && x.d <= m1);
+    const port = x => !!(x.inc && x.inc.length) && !x.inc.some(v => /店頭/.test(v));   /* 港渡し だけ と 分かって いる */
+    const unarr = slots.filter(x => !port(x) && !used.has(x.key) && !pend.has(x.key) && (x.d2 || x.d) >= m0 && x.d <= m1);
     SIM.match = {ym:ym, res:res, unarr:unarr, slots:slots};
     return SIM.match;
   }
