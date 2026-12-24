@@ -1812,7 +1812,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.32', date:'2026-12-24', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.33', date:'2026-12-25', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2677,7 +2677,7 @@ function incNgNext(){
 }
 function cpContracts(b){
   const o = cpCmpOf(b), d = o && o.dt, I = d && d.rows && d.rows.length ? coIdx() : null; if(!I) return null;
-  const sig = b.rows.map(a => a.id+'|'+str(a.cpacker)+'|'+str(a.packer)+'|'+(a.deleted?1:0)).join(',')+'#'+S.incV;
+  const sig = b.rows.map(a => a.id+'|'+str(a.cpacker)+'|'+str(a.packer)+'|'+(a.deleted?1:0)+'|'+honOf(a)+'|'+str(a.grade)).join(',')+'#'+S.incV;   /* 本数・Grade を 直したら すぐ 判定し直す (v4.33) */
   if(b._co && b._co.d===d && b._co.I===I && b._co.sig===sig) return b._co.v;
   const coOf = (M, id) => { const x = id && M.get(String(id).toLowerCase()); return x ? str(x.co).trim() : ''; };
   const sale = Array.from(new Set(d.rows.map(r => coOf(I.sale, r.s)).filter(Boolean)));
@@ -2730,23 +2730,33 @@ function cpContracts(b){
   if(live.length===d.rows.length) noHit.forEach(a => { if(left.length) byRow.set(a.id, [left.shift()]); });
   else if(noHit.length===1 && left.length) byRow.set(noHit[0].id, left.slice());   /* 合わない行が 1 つだけなら 残りの明細はその行 */
   /* 契約ごとの本数 (ユーザー 2026-11-26): 2 つ以上の時は「LR-2610XX1 5本・LR-2611XX1 4本」。
-     同じ明細につながる B-06 行 (同じ Packer の 2 行) の合計 と COMPASS の合計 が違えば オレンジ */
-  const sumB = new Map(); byRow.forEach((rs, k) => { const key = rs.map(r => d.rows.indexOf(r)).join(','); const a = live.find(x => x.id===k);
-    sumB.set(key, (sumB.get(key) || 0) + (a ? honOf(a) : 0)); });
+     v4.33 (Cowork 20261225-0815-1): 本数は 行ごとでなく「グループ」で 比べる — 明細を 1 つでも 共有する B-06 行は 同じ グループ (つながりを たどる)。
+     グループの B-06 本数の合計 と つながる明細の本数の合計 (明細は 1 回だけ 数える) が違えば その グループの行 全部 オレンジ。本数の 分からない明細が あれば 判定しない */
+  const grpOf = new Map(), grpOfR = new Map();
+  byRow.forEach((rs, k) => { const g = {ks:[k], rs:new Set(rs)};
+    new Set(rs.map(r => grpOfR.get(r)).filter(Boolean)).forEach(o => { g.ks = o.ks.concat(g.ks); o.rs.forEach(r => g.rs.add(r)); });
+    g.ks.forEach(x => grpOf.set(x, g)); g.rs.forEach(r => grpOfR.set(r, g)); });
+  new Set(grpOf.values()).forEach(g => { const as = live.filter(a => g.ks.includes(a.id)), by = new Map();
+    d.rows.forEach(r => { if(!g.rs.has(r)) return; const c = coOf(I.purch, r.p) || '（契約 不明）'; by.set(c, (by.get(c) || 0) + (r.hon == null ? NaN : +r.hon)); });
+    const cs = Array.from(by.entries()), r2 = n => Math.round(n*100)/100;
+    g.cT = r2(cs.reduce((t, [, n]) => t + n, 0)); g.bT = r2(as.reduce((t, a) => t + honOf(a), 0));
+    g.bad = !isNaN(g.cT) && g.cT!==g.bT;
+    g.tip = isNaN(g.cT) ? '' : as.length > 1
+      ? 'この グループ（'+as.map(a => str(a.packer).trim() || '?').join('・')+'）: COMPASS '+g.cT+'本（'+cs.map(([c, n]) => c+' '+r2(n)).join('・')+'）/ B-06 '+g.bT+'本'
+      : 'COMPASS '+g.cT+' 本 / B-06 '+g.bT+' 本'; });
   const purch = new Map(); byRow.forEach((rs, k) => { const pkA = cpNorm((live.find(x => x.id===k) || {}).packer);
     const by = new Map(); rs.forEach(r => { const c = coOf(I.purch, r.p); if(!c) return; by.set(c, (by.get(c) == null ? 0 : by.get(c)) + (r.hon == null ? NaN : +r.hon)); });
     if(!by.size) return;
     const cs = Array.from(by.entries()), hasN = cs.every(([, n]) => !isNaN(n));
     const txt = cs.length > 1 && hasN ? cs.map(([c, n]) => c+' '+n+'本').join('・') : cs.map(([c]) => c).join('・');
-    const cT = hasN ? cs.reduce((t, [, n]) => t + n, 0) : null, bT = sumB.get(rs.map(r => d.rows.indexOf(r)).join(','));
-    const bad = cT != null && bT != null && Math.round(cT*100)!==Math.round(bT*100);
+    const g = grpOf.get(k), bad = g.bad;
     /* 渡し条件: コンテナ情報 (この行の営業所のもの → なければ その明細のもの) が先、なければ 購買アイテム (ユーザー 2026-12-02) */
     /* 渡し条件 3 つの 値 (v4.31): E = 契約ごとの ルール (②)・acts = 作業・ドレー の 行 (この行の 営業所の もの → なければ その 明細の もの) の 値 (③) */
     const a0 = live.find(y => y.id===k), E = [], acts = [];
     rs.forEach(r => { const ci = r.ci || [], mine = ci.filter(c => pkA && cpNorm(c.plant)===pkA), x = r.p && I.purch.get(String(r.p).toLowerCase()) || null;
       const e = effIncoterm(x, x ? x.inc : '', a0); if(e.v) E.push(e); (mine.length ? mine : ci).forEach(c => { if(c.inc) acts.push(c.inc); }); });
     const chk = E.length || acts.length ? incCheck(E, acts, !!d.ciOk) : null;
-    purch.set(k, {txt:txt, cos:cs.map(([c]) => c), bad:bad, chk:chk, tip:'COMPASS の購買契約'+(chk ? '（渡し条件 — '+chk.tip+'）' : '')+(cT != null ? ' — COMPASS '+cT+' 本 / B-06 '+bT+' 本'+(bad ? '（違います）' : '') : '')}); });
+    purch.set(k, {txt:txt, cos:cs.map(([c]) => c), bad:bad, chk:chk, tip:'COMPASS の購買契約'+(chk ? '（渡し条件 — '+chk.tip+'）' : '')+(g.tip ? ' — '+g.tip+(bad ? '（違います）' : '') : '')}); });
   const v = {sale:sale, purch:purch};
   b._co = {d:d, I:I, sig:sig, v:v};
   return v;
