@@ -979,7 +979,7 @@ tr.hist-new td{background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .cpco.r{text-align:right}
 .cpinc{display:inline-block;font-size:9px;line-height:1.2;padding:0 4px;margin-right:4px;border-radius:3px;font-weight:700;color:#fff;background:#0f766e;vertical-align:1px}
 .cpinc.ten{background:#9333ea}   /* 渡し条件: 港 = 青緑・店頭 = 紫 (ユーザー 2026-12-01) */
-.cpinc.mix{background:#b45309}.incw{color:#f59f00;font-size:10px;font-weight:700;margin-right:4px;cursor:help}   /* 作業・ドレー の 渡し条件 ≠ ルール (v4.31) */
+.cpinc.mix{background:#b45309}.incw{color:#f59f00;font-size:11px;line-height:1.2;font-weight:700;text-align:right;white-space:nowrap;cursor:help}.incw small{font-size:8px;margin-left:1px}   /* 作業・ドレー の 渡し条件 ≠ ルール (v4.31)。v4.34: セルの 一番下の 行・110%・「渡し」付き (契約 本数の ⚠ と 区別) */
 .cpinc sup{font-size:8px;line-height:1;margin-left:1px;vertical-align:2px}   /* ※ = 例外ルールで 変わった (v4.30) */
 .inc-t{width:100%;border-collapse:collapse;font-size:12px}.inc-t th{text-align:left;font-weight:600;padding:2px 4px;font-size:11.5px}.inc-t td{padding:3px 4px;vertical-align:top}.inc-t input,.inc-t select{width:100%;box-sizing:border-box}.inc-t .inc-n td{padding-top:0;font-size:11.5px}
 /* 見出しの「C」= COMPASS に入力する列 (塗り = 比べる / 枠だけ = 入力の時だけ) */
@@ -1491,7 +1491,6 @@ html.b6-emb .b6-sum{font-size:11px;gap:8px}
         <span class="b6-vbox" title="表の 表示（自分だけ）"><button class="b6-btn sm" id="b6-zoom" hidden title="表の拡大・縮小 (Ctrl + マウスホイール) — クリックで 100% に戻す (Ctrl + 0)">🔍 100%</button><span class="b6-fsctl" id="b6-fsctl"></span></span>
         <span class="muted b6-cleg" title="見出しの C = COMPASS に入力する列。オレンジ = COMPASS と比べる（違うとセルにオレンジの枠）・灰色 = 入力の時だけ（比べない）"><span style="display:inline-block;padding:0 3px;border-radius:3px;font-size:8.5px;font-weight:700;color:#f08c00;border:1px solid color-mix(in srgb,#f08c00 45%,transparent);background:color-mix(in srgb,#f08c00 22%,transparent)">C</span> = COMPASS と比べる列</span>
         <span class="muted b6-sync" id="b6-sync" title="5秒ごとに自動更新。セルを右クリック → 文字色・サイズ・ハイライト"></span>
-        <button class="b6-btn sm" id="b6-incng" hidden style="border-color:#f59f00;color:#f59f00" title="COMPASS 作業・ドレー の 渡し条件が ルール（契約 + 例外）と 違う ブッキング — 押すと 順に 移動"></button>
         <button class="b6-btn sm" id="b6-resort" title="Cut・ETD を変えた行は、押すまで元の位置に置いています">↕ 並べ替える</button>
         <button class="b6-btn sm" id="b6-cols" title="表示する列を選ぶ（COMPASS に入れる列は いつも表示）">☰ 列</button>
         <button class="b6-btn sm" id="b6-cpgo" title="COMPASS を開く（Booking no. の セルを 選んで いれば その Booking no. を コピー）">↗ COMPASS</button>
@@ -1812,7 +1811,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.33', date:'2026-12-25', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.34', date:'2026-12-25', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2661,20 +2660,11 @@ function incCheck(E, acts, ciOk){
   return o;
 }
 const incBadge = c => { if(!c) return ''; const B = (v, x) => '<span class="cpinc'+(/店頭/.test(v) ? ' ten' : '')+(x || '')+'" title="'+esc(c.tip)+'">';
-  if(c.mix) return '<span class="cpinc mix" title="'+esc(c.tip)+'">混在</span><span class="incw" title="'+esc(c.tip)+'">⚠</span>';
-  if(c.acts.length) return B(c.acts[0])+esc(c.acts[0])+'</span>'+(c.ng ? '<span class="incw" title="'+esc(c.tip)+'">⚠</span>' : '');
+  if(c.mix) return '<span class="cpinc mix" title="'+esc(c.tip)+'">混在</span>';
+  if(c.acts.length) return B(c.acts[0])+esc(c.acts[0])+'</span>';
   return c.rule.map(v => B(v)+esc(v)+'<sup>※</sup></span>').join(''); };
-/* 渡し条件が 合わない ブッキング (要約の 件数・順に 移動) */
-const incNgOf = b => { if(!b || b.deleted) return false; try{ const c = cpContracts(b); return !!c && b.rows.some(a => !a.deleted && ((c.purch.get(a.id) || {}).chk || {}).ng); }catch(e){ return false; } };
-function incNgPaint(){
-  const bt = $('#b6-incng'); if(!bt) return; const n = Array.from(S.bk.values()).filter(incNgOf).length;
-  bt.hidden = !n; bt.textContent = '⚠ 渡し条件 不一致 '+n+'件';
-}
-function incNgNext(){
-  const seen = new Set(), L = $$('#b6-board tr.bk-first[data-k]').map(tr => tr.dataset.k).filter(k => !seen.has(k) && seen.add(k) && incNgOf(S.bk.get(k)));
-  if(!L.length){ toast('今の 絞り込み・タブでは 表示されていません（担当・港・検索を 外してください）', 'warn'); return; }
-  const k = L[(L.indexOf(S._incNgK) + 1) % L.length]; S._incNgK = k; msgGoBk(k);
-}
+/* 渡し条件の ⚠ — Packer セルの 一番下の 行 (Cowork 20261225-0819-1) */
+const incWarn = c => c && c.ng ? '<div class="incw" title="'+esc('渡し条件:\n'+c.tip)+'">⚠<small>渡し</small></div>' : '';
 function cpContracts(b){
   const o = cpCmpOf(b), d = o && o.dt, I = d && d.rows && d.rows.length ? coIdx() : null; if(!I) return null;
   const sig = b.rows.map(a => a.id+'|'+str(a.cpacker)+'|'+str(a.packer)+'|'+(a.deleted?1:0)+'|'+honOf(a)+'|'+str(a.grade)).join(',')+'#'+S.incV;   /* 本数・Grade を 直したら すぐ 判定し直す (v4.33) */
@@ -2836,7 +2826,7 @@ function cellHtml(col, b, a){
     const co = cpContracts(b), pc = co && co.purch.get(a.id);
     const lr = b.compass_status==='SENT' ? ((cpCmpOf(b) || {}).rows || []).find(r => r.sub==='later') : null;
     if(lr && lr.ids && lr.ids.includes(a.id)) return '<div class="pkc">'+h+'</div><div class="cpco r nin" title="この Packer は COMPASS にまだ入力していません — 決まったら Booking no. の「COMPASS一部」→ 変更入力 で追加">COMPASS未入力</div>';
-    return '<div class="pkc">'+h+'</div>' + (pc ? '<div class="cpco r'+(pc.bad ? ' bad' : '')+'" title="'+esc(pc.tip)+'">'+incBadge(pc.chk)+esc(pc.txt)+(pc.bad ? ' ⚠' : '')+'</div>' : '');
+    return '<div class="pkc">'+h+'</div>' + (pc ? '<div class="cpco r'+(pc.bad ? ' bad' : '')+'" title="'+esc(pc.tip)+'">'+incBadge(pc.chk)+esc(pc.txt)+(pc.bad ? ' ⚠' : '')+'</div>'+incWarn(pc.chk) : '');
   }
   if(col.st && col.k==='customs'){
     /* 通関依頼 = □ 業者に連絡したか (手で ✔) + 乙仲の名前 (押すと選択リスト) — 別々に (ユーザー 2026-11-25) */
@@ -2962,7 +2952,6 @@ function renderBoard(){
   let unap=0, nopk=0, hon=0;
   list.forEach(b => { if(b.deleted) return; if((b.approval||'NONE')==='NONE') unap++; if(noPacker(b)) nopk++; b.rows.forEach(a => { if(!a.deleted) hon += honOf(a); }); });
   $('#b6-sum').innerHTML = '<span>ブッキング <b>'+list.filter(b=>!b.deleted).length+'</b></span><span class="warn">未承認 <b>'+unap+'</b></span><span class="warn">Packer未割当 <b>'+nopk+'</b></span><span>本数 <b>'+hon+'</b></span>';
-  incNgPaint();
   if(!list.length){ $('#b6-board').innerHTML = '<div class="b6-empty">表示するブッキングがありません（ETD 期間・フィルターを確認してください）</div>'; return; }
   /* 全地域: 地域ごとに表を分ける (地域で列が違うため) */
   const groups = S.region==='ALL'
@@ -5922,7 +5911,7 @@ function openFmt(ev, td, opt){
    値 (COMPASS・エクセルに行く文字) は変えない。書式は fmt の {r:[{s,e,…}], h:文字のハッシュ} に持ち、描く時だけ付ける。
    セルの文字が変わったら (h が合わない) 付けない = 消えたのと同じ (位置がずれて 違う所に色が付かないように) ══════════ */
 const pfHash = t => { let h = 5381; const s = str(t); for(let i=0; i<s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return s.length+'.'+(h >>> 0).toString(36); };
-const PF_SKIP = '.rfx-by,.idc,.bdg,.cpco,.cpk,.amtg,.bk-memo,.bkh,.cmemo,[data-cmemo],[data-memo],.tg,.ob,.ck,.cu-ph,button,input,textarea,select';
+const PF_SKIP = '.rfx-by,.idc,.bdg,.cpco,.incw,.cpk,.amtg,.bk-memo,.bkh,.cmemo,[data-cmemo],[data-memo],.tg,.ob,.ck,.cu-ph,button,input,textarea,select';
 /* セルの中の 値の文字 の テキストノード (札・メモ・バッジは除く) */
 function pfNodes(td){
   const out = [], w = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
@@ -15113,7 +15102,6 @@ function initUI(){
   $('#f-q').addEventListener('input', qSearchSoon);
   $('#f-reload').addEventListener('click', loadBoard);
   $('#b6-cols').addEventListener('click', openColPick);
-  $('#b6-incng').addEventListener('click', incNgNext);
   $('#b6-cpgo').addEventListener('click', () => cpOpenApp(S._cpSelBk ? S.bk.get(S._cpSelBk) : null));
   /* 期間・未定もを変えたらすぐ読み直す (以前は ⟳ を押すまで反映されなかった) */
   const rangeChanged = ev => {
