@@ -903,6 +903,12 @@ html[data-msgd=letter] .b6-mcl .b6-ml .mi{border-radius:6px}
 /* 選んだブッキング・並び替えで動いた行 でも COMPASS 差の枠を消さない (行の色も box-shadow なので 重ねる — ユーザー 2026-11-24) */
 .b6-t tr.bsel td[data-cpdiff]{box-shadow:inset 0 0 0 2px #fb923c,inset 0 0 0 999px color-mix(in srgb,var(--accent) 9%,transparent)}
 .b6-t tr.moved td[data-cpdiff]{box-shadow:inset 0 0 0 2px #fb923c,inset 0 0 0 999px color-mix(in srgb,#f59e0b 14%,transparent)}
+/* v4.36 Grade の 書き方違い: 赤い 太枠 + 薄い 赤 (枠は ::after — 選択の 枠・COMPASS差の 枠・行の 色と ぶつからない) */
+.b6-t td[data-gmix]{position:relative;background-image:linear-gradient(rgba(224,49,49,.2),rgba(224,49,49,.2))}
+.b6-t td[data-gmix]::after{content:'';position:absolute;inset:0;border:3px solid #e03131;pointer-events:none}
+.gmixw{margin-left:4px;color:#e03131;font-weight:800;font-size:13px}
+:is([data-theme=dark],[data-theme=focus]) .b6-t td[data-gmix]::after{border-color:#ff5c5c}:is([data-theme=dark],[data-theme=focus]) .gmixw{color:#ff6b6b}
+.gmixb{padding:8px 12px;border-radius:8px;margin-bottom:10px;font-size:13px;font-weight:700;color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent);border:2px solid var(--danger)}
 tr.hist-cp td{color:#15803d}
 tr.hist-cp1 td,span.hist-cp1{color:#15803d;font-weight:700}
 tr.hist-new td{background:color-mix(in srgb,var(--warn) 10%,transparent)}
@@ -1811,7 +1817,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.35', date:'2026-12-25', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.36', date:'2026-12-25', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2667,6 +2673,12 @@ const incBadge = c => { if(!c) return ''; const B = (v, x) => '<span class="cpin
 const incWarn = c => c && c.ng ? '<div class="incw" title="'+esc('渡し条件:\n'+c.tip)+'">⚠<small>渡し</small></div>' : '';
 /* d0 = 比べる画面が 今 読んだ 明細 (v4.35)。なければ 一覧の 比較の もの。v.grp: B-06 の 行 id → グループ・v.grpR: 明細 → グループ ({bad, cT, bT, tip}) */
 const cpGrpTip = g => g && g.tip ? g.tip+(g.bad ? '（違います）' : '') : '';
+/* Grade の 書き方違い (v4.36): cpGradeMix = Map(行 id → 書き方の 一覧) か null (COMPASS の つながりが 分からない・違いなし) */
+const cpGradeMix = (b, d0) => { const co = cpContracts(b, d0); return co && co.mix.size ? co.mix : null; };
+const gmixTxt = gs => gs.map(g => /^\s|\s$|\s{2}|　/.test(g) ? '「'+g+'」' : g).join(' / ');   /* 空白だけの 違いも 見えるように */
+const gmixAll = mx => Array.from(new Set(Array.from(mx.values()).map(gmixTxt))).join('、');
+const gmixTip = gs => '同じ 購買元・同じ 契約で Grade の 書き方が 違います（'+gmixTxt(gs)+'）— 同じ 表記に してください';
+const gmixOf = (b, a) => { const mx = a && !a.deleted && cpGradeMix(b); return (mx && mx.get(a.id)) || null; };
 function cpContracts(b, d0){
   const o = cpCmpOf(b), d = d0 || (o && o.dt), I = d && d.rows && d.rows.length ? coIdx() : null; if(!I) return null;
   const sig = b.rows.map(a => a.id+'|'+str(a.cpacker)+'|'+str(a.packer)+'|'+(a.deleted?1:0)+'|'+honOf(a)+'|'+str(a.grade)).join(',')+'#'+S.incV;   /* 本数・Grade を 直したら すぐ 判定し直す (v4.33) */
@@ -2717,6 +2729,16 @@ function cpContracts(b, d0){
       const uA = new Set(), uR = new Set();
       ps.forEach(q => { if(uA.has(q.i) || uR.has(q.j)) return; uA.add(q.i); uR.add(q.j); byRow.set(as[q.i].id, [hs[q.j]]); }); }); }
   byRow.forEach(hs => hs.forEach(r => used.add(r)));
+  /* v4.36 (Cowork 20261225-0910-1) Grade の 書き方違い: 同じ 購買元・同じ 契約 (同じ 品目) の 明細に つながる 行 (明細を 共有する 行も) で Grade の 文字が 1 字でも 違えば mix に。
+     文字は そのまま 比べる (全角・空白・大小も 違い)。Grade が 空の 行 (結合表示) は 見ない。契約の 中の 別の 品目 (OCC と ONP) は 別 */
+  const mix = new Map();
+  { const cs = [], keyOf = r => { const x = r.p && I.purch.get(String(r.p).toLowerCase()); if(!x) return r;
+      const co = cpNorm(x.co); return co ? cpNorm(x.partyId || x.party)+'|'+co+'|'+(cpNorm(x.item) || 'id:'+r.p) : 'id:'+String(r.p).toLowerCase(); };
+    live.forEach(a => { if(blank(a.grade) || !byRow.has(a.id)) return;
+      const n = {as:[a], ks:new Set(byRow.get(a.id).map(keyOf))};
+      for(let i = cs.length - 1; i >= 0; i--) if(Array.from(cs[i].ks).some(k => n.ks.has(k))){ const o = cs.splice(i, 1)[0]; n.as = o.as.concat(n.as); o.ks.forEach(k => n.ks.add(k)); }
+      cs.push(n); });
+    cs.forEach(c => { const gs = Array.from(new Set(live.filter(a => c.as.includes(a)).map(a => str(a.grade)))); if(gs.length > 1) c.as.forEach(a => mix.set(a.id, gs)); }); }
   const left = d.rows.filter(r => !used.has(r));
   const noHit = live.filter(a => !byRow.has(a.id) && !skip.has(a.id));
   if(live.length===d.rows.length) noHit.forEach(a => { if(left.length) byRow.set(a.id, [left.shift()]); });
@@ -2749,7 +2771,7 @@ function cpContracts(b, d0){
       const e = effIncoterm(x, x ? x.inc : '', a0); if(e.v) E.push(e); (mine.length ? mine : ci).forEach(c => { if(c.inc) acts.push(c.inc); }); });
     const chk = E.length || acts.length ? incCheck(E, acts, !!d.ciOk) : null;
     purch.set(k, {txt:txt, cos:cs.map(([c]) => c), bad:bad, chk:chk, tip:'COMPASS の購買契約'+(chk ? '（渡し条件 — '+chk.tip+'）' : '')+(g.tip ? ' — '+cpGrpTip(g) : '')}); });
-  const v = {sale:sale, purch:purch, grp:grpOf, grpR:grpOfR};
+  const v = {sale:sale, purch:purch, grp:grpOf, grpR:grpOfR, mix:mix};
   if(!d0) b._co = {d:d, I:I, sig:sig, v:v};
   return v;
 }
@@ -3635,7 +3657,7 @@ function boardTable(region, list, F, port){
           const r0 = c.k==='customs' ? cuRow : rows[0];
           h += '<td rowspan="'+n+'" class="ed'+inCls(c.k, r0)+fmtCls(r0,c.k,b)+fxClass('A',r0.id,c.k)+cselCls('A',r0.id,c.k)+'" data-lv="A" data-aid="'+esc(r0.id)+'" data-f="'+c.k+'"'+(cpCellAttr(b,c.k) || (c.k==='customs' ? ' title="通関依頼は 1 ブッキングに 1 業者"' : ' title="結合表示 (1 行目の値)"'))+'>'+remoteTag('A',r0.id,c.k)+cellHtml(c,b,r0)+memoDeco(c,b,r0)+cmtDeco('A',b,r0.id,c.k)+'</td>';
         } else {
-          h += '<td class="ed'+inCls(c.k, a)+fmtCls(a,c.k,b)+fxClass('A',a.id,c.k)+cselCls('A',a.id,c.k)+qdCls(b,c.k,a)+'" data-lv="A" data-aid="'+esc(a.id)+'" data-f="'+c.k+'"'+cpCellAttr(b,c.k,a)+'>'+remoteTag('A',a.id,c.k)+cellHtml(c,b,a)+memoDeco(c,b,a)+cmtDeco('A',b,a.id,c.k)+'</td>';
+          h += '<td class="ed'+inCls(c.k, a)+fmtCls(a,c.k,b)+fxClass('A',a.id,c.k)+cselCls('A',a.id,c.k)+qdCls(b,c.k,a)+'" data-lv="A" data-aid="'+esc(a.id)+'" data-f="'+c.k+'"'+cpCellAttr(b,c.k,a)+'>'+remoteTag('A',a.id,c.k)+cellHtml(c,b,a)+(c.k==='grade' && gmixOf(b,a) ? '<span class="gmixw">⚠</span>' : '')+memoDeco(c,b,a)+cmtDeco('A',b,a.id,c.k)+'</td>';
         }
       });
       h += '</tr>';
@@ -13575,9 +13597,10 @@ const cpDiffN = b => { const o = cpCmpOf(b); return o && o.rows ? o.rows.filter(
 /* セルの印: その列が COMPASS と違う時 */
 function cpCellAttr(b, k, a){
   const o = cpCmpOf(b); if(!o || !o.rows) return '';
+  const gx = k==='grade' && a ? gmixOf(b, a) : null;   /* v4.36 Grade の 書き方違い — 赤い 枠 */
   /* Packer 行のセルは その行に関係する違いだけ (正しく合っている行に オレンジの枠を出さない — ユーザー 2026-12-01) */
-  const rs = o.rows.filter(r => r.k===k && !r.soft && !r.okd && (!a || !r.ids || r.ids.includes(a.id))); if(!rs.length) return '';
-  return ' data-cpdiff="1" title="'+esc(rs.map(r => 'COMPASS と違います — '+r.label+'\nCOMPASS: '+(r.cp || '（空）')+'\nB-06: '+(r.b06 || '（空）')+(r.tip ? '\n'+r.tip : '')).join('\n'))+'"';
+  const rs = o.rows.filter(r => r.k===k && !r.soft && !r.okd && (!a || !r.ids || r.ids.includes(a.id))); if(!rs.length) return gx ? ' data-gmix="1" title="'+esc(gmixTip(gx))+'"' : '';
+  return (gx ? ' data-gmix="1"' : '')+' data-cpdiff="1" title="'+esc((gx ? gmixTip(gx)+'\n' : '')+rs.map(r => 'COMPASS と違います — '+r.label+'\nCOMPASS: '+(r.cp || '（空）')+'\nB-06: '+(r.b06 || '（空）')+(r.tip ? '\n'+r.tip : '')).join('\n'))+'"';
 }
 function compassGoneInfo(b){
   /* 分かりやすく (ユーザー 2026-11-25): いつ削除されたか だけ。監査ログ・ID などは「詳細」に */
@@ -13694,6 +13717,7 @@ async function compassUpdate(b){
       + (n ? 'background:color-mix(in srgb,#f08c00 12%,transparent);border:1px solid color-mix(in srgb,#f08c00 40%,transparent)">'+t+' <b style="color:#f08c00">違い '+n+'</b>'
            : 'background:color-mix(in srgb,var(--ok) 8%,transparent);border:1px solid color-mix(in srgb,var(--ok) 30%,transparent)">'+t+' <b style="color:var(--ok)">✔ 同じ</b>')+'</span>';
     let h = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+chip('🚢 本船情報', nH)+chip('📦 購買・販売・本数', nD)+'</div>';
+    { const mx = cpGradeMix(b, X.dt); if(mx) h += '<div class="gmixb">⛔ Grade の 表記を 揃えてから 送ってください（'+esc(gmixAll(mx))+'）<div style="font-weight:400;font-size:12px;margin-top:2px">同じ 購買元・同じ 契約で 書き方が 違うので、明細の「＋追加」は 送れません（二重に なるのを 防ぐ）。本船情報は 送れます</div></div>'; }
     /* 違う所だけ 印 (前と後ろの同じ文字は そのまま) */
     const dif = (a, v, mk) => { a = str(a); v = str(v); if(!v) return '<span class="muted">（空）</span>';
       if(!a) return '<span style="'+mk+'">'+cell(v)+'</span>';
@@ -13835,8 +13859,9 @@ async function compassDtlUpdate(b){
   const C = S.store.compass;
   if(!C || !C.detailRows || !b.compass_id){ toast('この接続では 明細の変更入力 ができません', 'warn'); return; }
   LEENAI.loading.show('COMPASS の明細を読んでいます（読み取りのみ）…');
-  let N, cps;
-  try{ [N, cps] = await Promise.all([C.details(), C.detailRows(b.compass_id)]); }
+  let N, cps, dNow = null;
+  try{ [N, cps] = await Promise.all([C.details(), C.detailRows(b.compass_id)]);
+    if(cps.length && C.detailSummary) dNow = (await C.detailSummary([String(b.compass_id).toLowerCase()])).get(String(b.compass_id).toLowerCase()) || null; }   /* v4.36 Grade の 書き方違いの 判定 (読むだけ) */
   catch(e){ LEENAI.loading.hide(); modal('📦 明細の変更入力 — '+esc(bkLabel(b)), '<div><span class="bdg d">✕</span> '+esc(String(e.message || e).slice(0, 400))+'</div>', [{label:'閉じる', fn:c=>c()}]); return; }
   LEENAI.loading.hide();
   const test = !CFG.COMPASS_DTL_UPDATE_WRITE && !C.demo;
@@ -13893,9 +13918,17 @@ async function compassDtlUpdate(b){
   const nmS = id => { const x = D.sale.items.find(y => y.id===id); return x ? [x.item, x.co].filter(Boolean).join(' ') : id ? '（一覧にない）' : '（なし）'; };
   const nmP = id => { const x = D.purch.items.find(y => y.id===id); return x ? [x.party, x.co].filter(Boolean).join(' ') : id ? '（一覧にない）' : '（なし）'; };
   const cpName = cp => '#'+(cps.indexOf(cp)+1)+' '+nmS(cp.s)+' / '+nmP(cp.p)+' / '+cp.hon+' 本';
+  /* v4.36 (Cowork 20261225-0910-1) 二重の 防止: Grade の 書き方が 違う まま だと 明細を 片方の まとまりが 全部 取り、もう 片方が「＋追加」に なる (もう COMPASS に ある 本数)。
+     その ブッキングの「＋追加」は 送らない。追加を 止めた まとまりの 仲間の 変更 (本数を 減らす など — 追加と 組で 合う) も 一緒に 止める。開いた 時の 判定は 閉じるまで 続く (直したら 開き直す) */
+  const gm0 = cpGradeMix(b, dNow), gm = () => gm0 || cpGradeMix(S.bk.get(b.bookkey) || b, dNow);
+  const gmKeys = () => { const mx = gm(); return new Set(mx ? b.rows.filter(a => mx.has(a.id)).map(a => dtlGKey(a)) : []); };
+  const held = r => { if(!gm() || dtlLater(D, r)) return false; if(!r.cp) return true;
+    const ks = gmKeys(); return ks.has(r.g) && D.rows.some(o => !o.cp && !dtlLater(D, o) && ks.has(o.g)); };
+  const gmMsg = () => 'Grade の 表記を 揃えてから 送ってください（'+gmixAll(gm())+'）';
+  const goRows = () => dtlNow(D).filter(r => !held(r));
   /* 残を確かめるのは 変える行 (追加・販売/購買の変更・本数を増やす) が使うアイテムだけ */
   D.overOnly = () => { const sale = new Set(), pur = new Set();
-    dtlNow(D).forEach(r => { if(r.cp && r.sale===r.cp.s && r.pur===r.cp.p && !(r.hon > r.cp.hon)) return; if(r.sale) sale.add(r.sale); if(r.pur) pur.add(r.pur); });
+    goRows().forEach(r => { if(r.cp && r.sale===r.cp.s && r.pur===r.cp.p && !(r.hon > r.cp.hon)) return; if(r.sale) sale.add(r.sale); if(r.pur) pur.add(r.pur); });
     return {sale:sale, pur:pur}; };
   const chg = r => { if(!r.cp) return null; const o = [];
     if(r.sale!==r.cp.s) o.push('販売: '+nmS(r.cp.s)+' → '+nmS(r.sale));
@@ -13906,15 +13939,17 @@ async function compassDtlUpdate(b){
   const tag = (bg, fg, t) => '<span style="display:inline-block;padding:1px 8px;border-radius:10px;background:'+bg+';color:'+fg+';font-weight:700;font-size:12px;white-space:nowrap">'+t+'</span>';
   const what = r => { const c = chg(r);
     if(dtlLater(D, r)) return tag('#e2e8f0', '#475569', '後で入力（送らない）');
+    if(held(r) && (!r.cp || c.length)) return tag('#fee2e2', '#b91c1c', r.cp ? '⛔ 変更（送れません）' : '⛔ ＋ 追加（送れません）')+'<div style="font-size:11px;margin-top:2px;color:#b91c1c">Grade の 表記を 揃えてから</div>';
     if(!r.cp) return r.sale && r.pur && r.hon>0 ? tag('#dbeafe', '#1d4ed8', '＋ 追加') : tag('#fee2e2', '#b91c1c', '＋ 追加 — 販売・購買を選んで');
     return c.length ? tag('#ffedd5', '#c2410c', '変更')+'<div style="font-size:11px;margin-top:2px">'+c.map(esc).join('<br>')+'</div>' : tag('#f1f5f9', '#64748b', '変更なし'); };
   const html = () => {
     let h = '';
     if(test) h += '<div class="b6-demo" style="border-radius:6px;margin-bottom:8px">試験モード: 「COMPASS に送る」を押しても COMPASS には書き込みません（送る内容の表示まで）</div>';
-    const nP = D.rows.filter(r => r.cp && chg(r).length).length, nA = dtlNow(D).filter(r => !r.cp).length;
+    const nP = D.rows.filter(r => r.cp && chg(r).length && !held(r)).length, nA = goRows().filter(r => !r.cp).length, nX = D.rows.filter(r => held(r) && (!r.cp || chg(r).length)).length;
+    if(gm()) h += '<div class="gmixb">⛔ '+esc(gmMsg())+'<div style="font-weight:400;font-size:12px;margin-top:2px">同じ 購買元・同じ 契約で 書き方が 違うので、明細の「＋追加」は 送れません（二重に なるのを 防ぐ）。B-06 の Grade を 直して この 画面を 開き直してください</div></div>';
     h += '<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;margin-bottom:8px">'
       + '<div><b>① 右端の「送る内容」を確認</b></div><div><b>② 違う時だけ</b> 行をクリック → 下の 販売・購買 で「選ぶ」・本数を直す</div><div><b>③ 「COMPASS に送る」</b></div></div>';
-    h += '<div style="font-size:13px;margin-bottom:4px">送るもの: '+(nP ? tag('#ffedd5', '#c2410c', '変更 '+nP+' 件')+' ' : '')+(nA ? tag('#dbeafe', '#1d4ed8', '追加 '+nA+' 件') : '')+(!nP && !nA ? '<span class="muted">なし（COMPASS と同じ）</span>' : '')+'</div>';
+    h += '<div style="font-size:13px;margin-bottom:4px">送るもの: '+(nP ? tag('#ffedd5', '#c2410c', '変更 '+nP+' 件')+' ' : '')+(nA ? tag('#dbeafe', '#1d4ed8', '追加 '+nA+' 件') : '')+(nX ? tag('#fee2e2', '#b91c1c', '⛔ 送れない '+nX+' 件') : '')+(!nP && !nA && !nX ? '<span class="muted">なし（COMPASS と同じ）</span>' : '')+'</div>';
     h += dtlHtml(D, coId, coName, {
       th:'<th>COMPASS の明細（どれを直すか）</th><th>送る内容</th>',
       td:(r, i) => '<td><select class="b6-sel cpd-map" data-r="'+i+'" style="max-width:260px"><option value="">（なし）→ 新しく追加</option>'
@@ -13936,7 +13971,8 @@ async function compassDtlUpdate(b){
     }}], true);
   /* 送るものがない時は「COMPASS に送る」を押せないように (ユーザー 2026-11-25) */
   const sendBt = Array.from(m.el.querySelectorAll('.ft .b6-btn')).find(x => x.classList.contains('pri'));
-  const sync = () => { if(!sendBt) return; const n = dtlNow(D).filter(r => !r.cp || chg(r).length).length;
+  const sync = () => { if(!sendBt) return; const n = goRows().filter(r => !r.cp || chg(r).length).length, x = !n && gm() && D.rows.some(held);
+    if(x){ sendBt.disabled = true; sendBt.textContent = '⛔ Grade の 表記を 揃えてから'; sendBt.title = gmMsg(); return; }
     sendBt.disabled = !n; sendBt.textContent = n ? (test ? 'COMPASS に送る（試験: 送る内容の表示だけ）' : 'COMPASS に送る（'+n+' 件）') : '送るものはありません';
     sendBt.title = n ? '' : 'COMPASS と同じです — 本数・販売・購買を変えると 送れます'; };
   const paint = () => { const y = m.body.scrollTop; m.body.innerHTML = html(); m.body.scrollTop = y; sync(); };
@@ -13953,21 +13989,23 @@ async function compassDtlUpdate(b){
   async function sendDtlUpdate(){
     const c = D.cols, kb = col => col && col.rel ? (col.rel.nav || col.col)+'@odata.bind' : null;
     const patch = [], post = [], skip = [];
-    const sendRows = dtlNow(D).filter(r => !r.cp || chg(r).length);
+    const sendRows = goRows().filter(r => !r.cp || chg(r).length);
+    if(!sendRows.length && gm()){ toast(gmMsg(), 'danger'); return false; }
     { const gb = dtlGroupBad(D, new Set(sendRows.map(r => r.g))); if(gb.length){ toast(dtlGroupMsg(gb), 'danger'); return false; } }
     { const z = D.rows.filter(r => r.cp && !(r.hon > 0)); if(z.length){ toast('COMPASS にある明細を 0 本にはできません — 削除は COMPASS で（'+z.map(r => r.packer || '?').join('・')+'）', 'danger'); return false; } }
     { const seen = new Map(), dup = [];
-      D.rows.forEach(r => { if(!(r.hon > 0) || !r.sale || !r.pur) return; const k = r.sale+'|'+r.pur; if(seen.has(k)) dup.push(r.packer || '?'); else seen.set(k, r); });
+      D.rows.forEach(r => { if(!(r.hon > 0) || !r.sale || !r.pur || (!r.cp && held(r))) return; const k = r.sale+'|'+r.pur; if(seen.has(k)) dup.push(r.packer || '?'); else seen.set(k, r); });
       if(dup.length){ toast('同じ 販売・購買契約 の明細が 2 行あります — 1 行にまとめてください（本数を足す）: '+dup.join('・'), 'danger'); return false; } }
     const u = dtlUnconf(sendRows);
     if(u.length){ toast('送る行の 販売・購買 が未確認です — 行をクリック → 下の表で「確認 → 選ぶ」を押してください（'+u.map(r => r.packer || '追加の行').join('・')+'）', 'warn'); return false; }
     /* 残 (この画面を開いた時の COMPASS。今の明細の分は戻してある): 購買は 超えたら送らない・販売は 確認して送れる (ユーザー 2026-11-24) */
-    { const ov = dtlOver(dtlNow(D), D.sale.items, D.purch.items, D.overOnly());
+    { const ov = dtlOver(goRows(), D.sale.items, D.purch.items, D.overOnly());
       if(ov.pur.length){ toast(dtlPurOverMsg(ov.pur), 'danger'); return false; }
       if(ov.sale.length && !test && !(await dtlSaleOverAsk(ov.sale))) return false; }
     for(const r of D.rows){
       const ch = chg(r);
       if(dtlLater(D, r) || (r.cp && !ch.length)) continue;
+      if(held(r)){ skip.push((r.packer || '行')+' '+(r.grade || '')+' '+r.hon+' 本 — '+gmMsg()); continue; }
       const X = await compassDtlBodies({dtl:Object.assign({}, D, {b:null, rows:[r]})}, b.compass_id);
       if(X.err){ skip.push(X.err); continue; }
       if(!X.list.length){ skip.push(X.skip.join('、') || (r.packer || '行')); continue; }
@@ -14002,6 +14040,7 @@ async function compassDtlUpdate(b){
       if(why.length){ cpWarnModal(b, why.map(w => ({label:'明細', why:w})), 'まだ 何も 送っていません — 明細を 直してから もう一度。'); return false; } }
     /* 送る前の確認画面 (ユーザー 2026-11-26): 何を COMPASS に追加・変更するかを 1 つの表で */
     if(!(await dtlSendAsk(b, D, patch, post, skipH + onlyH))) return false;
+    if(post.length && gm()){ cpWarnModal(b, [{label:'Grade', why:gmMsg()}], 'まだ 何も 送っていません — 明細の「＋追加」は 二重に なる 可能性が あります。'); return false; }   /* v4.36 送る 直前にも */
     try{ cpGuardBk(b, '明細の変更入力'); }catch(e){ cpBlockShow(b, e); return false; }   /* v3.51 */
     const ok = [], ng = [];
     for(const x of patch){
