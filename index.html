@@ -1834,7 +1834,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.37', date:'2026-12-25', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.38', date:'2026-12-25', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2692,9 +2692,9 @@ const incWarn = c => c && c.ng ? '<div class="incw" title="'+esc('渡し条件:\
 const cpGrpTip = g => g && g.tip ? g.tip+(g.bad ? '（違います）' : '') : '';
 /* Grade の 書き方違い (v4.36): cpGradeMix = Map(行 id → 書き方の 一覧) か null (COMPASS の つながりが 分からない・違いなし) */
 const cpGradeMix = (b, d0) => { const co = cpContracts(b, d0); return co && co.mix.size ? co.mix : null; };
-const gmixTxt = gs => gs.map(g => /^\s|\s$|\s{2}|　/.test(g) ? '「'+g+'」' : g).join(' / ');   /* 空白だけの 違いも 見えるように */
+const gmixTxt = gs => gs.join(' / ');
 const gmixAll = mx => Array.from(new Set(Array.from(mx.values()).map(gmixTxt))).join('、');
-const gmixTip = gs => '同じ 購買元・同じ 契約で Grade の 書き方が 違います（'+gmixTxt(gs)+'）— 同じ 表記に してください';
+const gmixTip = gs => '同じ 購買元・同じ 品目で Grade の 書き方が 違います（'+gmixTxt(gs)+'）— 同じ 表記に してください';
 const gmixOf = (b, a) => { const mx = a && !a.deleted && cpGradeMix(b); return (mx && mx.get(a.id)) || null; };
 function cpContracts(b, d0){
   const o = cpCmpOf(b), d = d0 || (o && o.dt), I = d && d.rows && d.rows.length ? coIdx() : null; if(!I) return null;
@@ -2746,16 +2746,18 @@ function cpContracts(b, d0){
       const uA = new Set(), uR = new Set();
       ps.forEach(q => { if(uA.has(q.i) || uR.has(q.j)) return; uA.add(q.i); uR.add(q.j); byRow.set(as[q.i].id, [hs[q.j]]); }); }); }
   byRow.forEach(hs => hs.forEach(r => used.add(r)));
-  /* v4.36 (Cowork 20261225-0910-1) Grade の 書き方違い: 同じ 購買元・同じ 契約 (同じ 品目) の 明細に つながる 行 (明細を 共有する 行も) で Grade の 文字が 1 字でも 違えば mix に。
-     文字は そのまま 比べる (全角・空白・大小も 違い)。Grade が 空の 行 (結合表示) は 見ない。契約の 中の 別の 品目 (OCC と ONP) は 別 */
+  /* Grade の 書き方違い (v4.36・v4.38 Cowork 20261225-1007-1): 同じ 購買元・同じ 品目 (COMPASS の 購買アイテム) の 明細に つながる 行 (明細を 共有する 行も。契約番号が 違っても) で Grade が 2 種類以上。
+     比べ方は 明細の 対応 (dtlGKey) と 同じ cpNorm — 空白・改行・全角・大小だけの 違いは 同じ (二重に ならない)。Grade が 空の 行 (結合表示) は 見ない。別の 品目 (OCC と ONP) は 別。品目が 分からない 時は 契約ごと */
   const mix = new Map();
   { const cs = [], keyOf = r => { const x = r.p && I.purch.get(String(r.p).toLowerCase()); if(!x) return r;
-      const co = cpNorm(x.co); return co ? cpNorm(x.partyId || x.party)+'|'+co+'|'+(cpNorm(x.item) || 'id:'+r.p) : 'id:'+String(r.p).toLowerCase(); };
+      const pt = cpNorm(x.partyId || x.party), it = cpNorm(x.item), co = cpNorm(x.co);
+      return pt && it ? pt+'|'+it : co ? pt+'|co:'+co+'|'+(it || 'id:'+r.p) : 'id:'+String(r.p).toLowerCase(); };
     live.forEach(a => { if(blank(a.grade) || !byRow.has(a.id)) return;
       const n = {as:[a], ks:new Set(byRow.get(a.id).map(keyOf))};
       for(let i = cs.length - 1; i >= 0; i--) if(Array.from(cs[i].ks).some(k => n.ks.has(k))){ const o = cs.splice(i, 1)[0]; n.as = o.as.concat(n.as); o.ks.forEach(k => n.ks.add(k)); }
       cs.push(n); });
-    cs.forEach(c => { const gs = Array.from(new Set(live.filter(a => c.as.includes(a)).map(a => str(a.grade)))); if(gs.length > 1) c.as.forEach(a => mix.set(a.id, gs)); }); }
+    cs.forEach(c => { const g = new Map(); live.forEach(a => { const k = cpNorm(a.grade); if(c.as.includes(a) && !g.has(k)) g.set(k, str(a.grade).replace(/\s+/g, ' ').trim()); });   /* 書き方 1 種類に つき 例 1 つ */
+      const gs = Array.from(g.values()); if(gs.length > 1) c.as.forEach(a => mix.set(a.id, gs)); }); }
   const left = d.rows.filter(r => !used.has(r));
   const noHit = live.filter(a => !byRow.has(a.id) && !skip.has(a.id));
   if(live.length===d.rows.length) noHit.forEach(a => { if(left.length) byRow.set(a.id, [left.shift()]); });
@@ -5173,7 +5175,7 @@ function podHelpOpen(el, td, b, kind){
     if(hi >= cands.length) hi = cands.length - 1;
     if(!cands.length){ box.style.display = 'none'; return; }
     box.style.display = '';
-    box.innerHTML = '<div class="t">'+H.title+' <span class="muted" style="font-weight:400">↑↓ Enter で入れる'+(q ? '' : '・打つと絞り込み')+(H.hint ? '・'+H.hint : '')+'</span></div>'
+    box.innerHTML = '<div class="t">'+H.title+' <span class="muted" style="font-weight:400">↑↓ Enter・クリックで入れる'+(q ? '' : '・打つと絞り込み')+(H.hint ? '・'+H.hint : '')+'</span></div>'
       + cands.slice(0, 60).map((n, i) => '<div class="pod-o'+(i===hi ? ' on' : '')+'" data-pod="'+esc(n)+'">'+esc(n)+'</div>').join('');
     place();
     const on = box.querySelector('.pod-o.on'); if(on) on.scrollIntoView({block:'nearest'});
@@ -5191,7 +5193,8 @@ function podHelpOpen(el, td, b, kind){
     else if(ev.key==='Enter' && !ev.shiftKey && !ev.ctrlKey && !ev.altKey && hi>=0 && cands[hi] && cands[hi]!==lineAt().t.trim()){
       ev.preventDefault(); ev.stopImmediatePropagation(); put(cands[hi]); draw(); }
   }, true);
-  box.addEventListener('mousedown', ev => { ev.preventDefault(); const g = ev.target.closest('[data-pod]'); if(!g) return; put(g.dataset.pod); draw(); });
+  box.addEventListener('mousedown', ev => { ev.preventDefault(); const g = ev.target.closest('[data-pod]'); if(!g) return; put(g.dataset.pod);
+    box.style.display = 'none'; el.focus(); });   /* v4.38: 押したら 一覧は 閉じて 入力は 続ける (続けて 日本語名・Enter か 外を 押すと 保存)。打つ・もう一度 押すと また 出る */
   const bw = $('#b6-board'); bw.addEventListener('scroll', place);
   el._closeHelp = () => { box.remove(); bw.removeEventListener('scroll', place); };
 }
@@ -5382,6 +5385,7 @@ function startEdit(td, opt){
       v = d || '';
     }
     if(str(cur)===str(v) || (cur==null && v==='')){ renderBoard(); return; }
+    if(k==='grade' && lv==='A'){ v = v.trim(); if(str(cur)===v){ renderBoard(); return; } }   /* v4.38: 前後の 空白・改行は 保存しない (候補を 選ぶと 後ろに 空白が 付く)。変えていない 時は そのまま */
     /* 他の人が作ったブッキングの Booking no. を消す時は一度確認 (2026-11-12) */
     if(k==='bkgno' && lv==='B' && !blank(cur) && blank(v)){
       const cb = str(b.createdby).trim(), me = userEmail();
@@ -5711,6 +5715,7 @@ async function cellClipPaste(td, cut){
     let v = x.v;
     if(DATE_KEYS.includes(f)){ const d = parseDateIn(str(v), O.o[f]); if(d===undefined){ skip++; continue; } v = d || ''; }
     if(f==='port') v = str(v).trim().toUpperCase();
+    if(f==='grade' && str(O.o[f])!==str(v)) v = str(v).trim();   /* v4.38 */
     if(str(O.o[f])!==str(v)){
       if(f==='qty_raw' && O.a){ const pp = applyParse(O.a, str(v), O.b); delete pp._r; Object.assign(G.patch, pp); }
       else G.patch[f] = DATE_KEYS.includes(f) && O.a==null ? (v || null) : v;
@@ -13734,7 +13739,7 @@ async function compassUpdate(b){
       + (n ? 'background:color-mix(in srgb,#f08c00 12%,transparent);border:1px solid color-mix(in srgb,#f08c00 40%,transparent)">'+t+' <b style="color:#f08c00">違い '+n+'</b>'
            : 'background:color-mix(in srgb,var(--ok) 8%,transparent);border:1px solid color-mix(in srgb,var(--ok) 30%,transparent)">'+t+' <b style="color:var(--ok)">✔ 同じ</b>')+'</span>';
     let h = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+chip('🚢 本船情報', nH)+chip('📦 購買・販売・本数', nD)+'</div>';
-    { const mx = cpGradeMix(b, X.dt); if(mx) h += '<div class="gmixb">⛔ Grade の 表記を 揃えてから 送ってください（'+esc(gmixAll(mx))+'）<div style="font-weight:400;font-size:12px;margin-top:2px">同じ 購買元・同じ 契約で 書き方が 違うので、明細の「＋追加」は 送れません（二重に なるのを 防ぐ）。本船情報は 送れます</div></div>'; }
+    { const mx = cpGradeMix(b, X.dt); if(mx) h += '<div class="gmixb">⛔ Grade の 表記を 揃えてから 送ってください（'+esc(gmixAll(mx))+'）<div style="font-weight:400;font-size:12px;margin-top:2px">同じ 購買元・同じ 品目で 書き方が 違うので、明細の「＋追加」は 送れません（二重に なるのを 防ぐ）。本船情報は 送れます</div></div>'; }
     /* 違う所だけ 印 (前と後ろの同じ文字は そのまま) */
     const dif = (a, v, mk) => { a = str(a); v = str(v); if(!v) return '<span class="muted">（空）</span>';
       if(!a) return '<span style="'+mk+'">'+cell(v)+'</span>';
@@ -13963,7 +13968,7 @@ async function compassDtlUpdate(b){
     let h = '';
     if(test) h += '<div class="b6-demo" style="border-radius:6px;margin-bottom:8px">試験モード: 「COMPASS に送る」を押しても COMPASS には書き込みません（送る内容の表示まで）</div>';
     const nP = D.rows.filter(r => r.cp && chg(r).length && !held(r)).length, nA = goRows().filter(r => !r.cp).length, nX = D.rows.filter(r => held(r) && (!r.cp || chg(r).length)).length;
-    if(gm()) h += '<div class="gmixb">⛔ '+esc(gmMsg())+'<div style="font-weight:400;font-size:12px;margin-top:2px">同じ 購買元・同じ 契約で 書き方が 違うので、明細の「＋追加」は 送れません（二重に なるのを 防ぐ）。B-06 の Grade を 直して この 画面を 開き直してください</div></div>';
+    if(gm()) h += '<div class="gmixb">⛔ '+esc(gmMsg())+'<div style="font-weight:400;font-size:12px;margin-top:2px">同じ 購買元・同じ 品目で 書き方が 違うので、明細の「＋追加」は 送れません（二重に なるのを 防ぐ）。B-06 の Grade を 直して この 画面を 開き直してください</div></div>';
     h += '<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;margin-bottom:8px">'
       + '<div><b>① 右端の「送る内容」を確認</b></div><div><b>② 違う時だけ</b> 行をクリック → 下の 販売・購買 で「選ぶ」・本数を直す</div><div><b>③ 「COMPASS に送る」</b></div></div>';
     h += '<div style="font-size:13px;margin-bottom:4px">送るもの: '+(nP ? tag('#ffedd5', '#c2410c', '変更 '+nP+' 件')+' ' : '')+(nA ? tag('#dbeafe', '#1d4ed8', '追加 '+nA+' 件') : '')+(nX ? tag('#fee2e2', '#b91c1c', '⛔ 送れない '+nX+' 件') : '')+(!nP && !nA && !nX ? '<span class="muted">なし（COMPASS と同じ）</span>' : '')+'</div>';
@@ -14238,6 +14243,7 @@ function parseSheet(R, add, file, sheet, region, rows){
     }
     const a = {seq:cur.rows.length+1, row:rn, inherit:[]};
     ROWKEYS.forEach(k => { a[k] = str(get(row,k)); });
+    a.grade = a.grade.trim();   /* v4.38 */
     /* (h) 同じブッキングの 2 行目以降: 空 Grade・空 Packer は直上行を引き継ぐ (ブッキング境界は越えない) */
     const prev = cur.rows[cur.rows.length-1];
     if(prev){
