@@ -341,7 +341,7 @@ html.b6-ffon #b6-board table.b6-t td,html.b6-ffon #b6-board table.b6-t td :is(in
 /* 日本地図 */
 .b6-top{display:flex;gap:10px;align-items:flex-start}
 .b6-topl{flex:1;min-width:0}
-.b6-map{flex:none;width:210px;box-sizing:border-box;overflow:hidden;margin-bottom:8px;background:var(--read);border:1px solid var(--border);border-radius:8px;padding:4px 6px 2px;display:flex;flex-direction:column;align-items:center}
+.b6-map{flex:none;width:210px;box-sizing:border-box;overflow:hidden;margin-bottom:5px;background:var(--read);border:1px solid var(--border);border-radius:8px;padding:4px 6px 2px;display:flex;flex-direction:column;align-items:center}
 .b6-map svg{width:100%;flex:1;min-height:0;max-height:185px}
 .b6-map .land{fill:color-mix(in srgb,var(--text3) 30%,var(--read));stroke:color-mix(in srgb,var(--text3) 55%,var(--read));stroke-width:.6;stroke-linejoin:round}
 .b6-map .oki{fill:none;stroke:var(--border);stroke-width:.5;stroke-dasharray:2 1.5}
@@ -1195,6 +1195,23 @@ tr.cp-miss:not(:has(.cp-pick)) td:last-child{outline:1.5px solid var(--danger);o
 .b6-btn.b6-allocb.on{background:var(--accent);color:#fff}
 .b6-btn.b6-add{background:#f76b15;border-color:#f76b15;color:#fff;font-weight:800;box-shadow:0 2px 6px rgba(247,107,21,.35)}
 .b6-btn.b6-add:hover{background:#e25a07;border-color:#e25a07;filter:none}
+/* v4.37 (Cowork 20261225-0910-1 C) 表の 上の 部分を 約 80% の 高さに — 高さ・余白・行の 間 だけ 詰める (字の 大きさ・ボタン・並びは 同じ) */
+.b6-topl .b6-filter{padding:3px 10px;margin-bottom:6px}
+.b6-topl .b6-frow{padding:1px 0}
+.b6-topl .b6-frow+.b6-frow{margin-top:2px;padding-top:3px}
+.b6-topl .b6-filter .b6-lbl{padding-top:0;line-height:24px}
+.b6-topl .b6-row{gap:3px 6px}
+.b6-topl .b6-grp{padding-top:0;padding-bottom:0}
+.b6-topl .b6-chip{height:24px;box-sizing:border-box;padding-top:0;padding-bottom:0;line-height:22px}
+.b6-topl .b6-rg{padding-top:0;padding-bottom:0;line-height:22px}
+.b6-topl .b6-filter :is(.b6-mbtn,.b6-pin){height:24px}
+.b6-topl .b6-bar{margin-bottom:6px;row-gap:4px!important}
+.b6-topl .b6-fbar :is(.b6-in,.b6-sel,.b6-btn,label){height:26px;padding-top:0;padding-bottom:0}
+.b6-topl .b6-abar{min-height:26px;margin-bottom:5px}
+.b6-topl .b6-abar .b6-btn.sm,.b6-topl .b6-fsctl .vg{height:24px}
+.b6-topl .b6-vbox{height:26px}
+.b6-topl .b6-vbox :is(.b6-btn.sm,select,.vg){height:22px}
+.b6-topl .b6-fsctl .hlpb{top:24px}
 table.b6-t{border-collapse:separate;border-spacing:0;font-size:12px;width:max-content}
 /* 見やすさ (2026-11-12 ユーザー): UD フォント・少し大きく・縦は中央・日付/港/承認/状態は中央・数字は桁をそろえる */
 table.b6-t{font-family:"BIZ UDPGothic","BIZ UDゴシック","Meiryo UI","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif;font-size:13px;line-height:1.42;font-variant-numeric:tabular-nums}   /* 行の高さ 105% (1.35 → 1.42) — ユーザー 2026-11-16 */
@@ -1817,7 +1834,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.36', date:'2026-12-25', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.37', date:'2026-12-25', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -4384,7 +4401,7 @@ function jpXY(lon, lat){ return lon < 129 ? [4+(lon-127.5)*26, 4+(27.0-lat)*30] 
 /* 地図の枠の高さ = 左側 (絞り込み〜件数) の高さ。地図のせいで上部が縦に伸びないように (2026-11-12) */
 function mapBoxH(){
   const t = $('.b6-topl'), box = $('#b6-map'); if(!t || !box) return 185;
-  const H = Math.max(140, t.offsetHeight - 8);
+  const H = Math.max(110, t.offsetHeight - 5);   /* v4.37 */
   box.style.height = H+'px';
   return H;
 }
