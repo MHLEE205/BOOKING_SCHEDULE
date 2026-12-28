@@ -1836,7 +1836,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.48', date:'2026-12-28', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.49', date:'2026-12-28', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -7453,7 +7453,7 @@ async function msgSend(tos, text, bk, all, files, prev){
   msgListPaint();
   return id;
 }
-function msgCompose(toEmail, prev){
+function msgCompose(toEmail, prev, text0){
   const live = msgLive();
   if(!live.length){ toast('今 B-06 を開いている人が いません（開いている人にだけ 送れます）', 'warn'); return; }
   /* 返信 (prev): やりとりを 上に・付いていた ブッキングを 引き継ぐ (ユーザー 2026-12-07) */
@@ -7507,6 +7507,7 @@ function msgCompose(toEmail, prev){
   bg.addEventListener('paste', ev => { const fs = Array.from((ev.clipboardData && ev.clipboardData.files) || []); if(fs.length && addF(fs)) ev.preventDefault(); });
   bg.addEventListener('dragover', ev => ev.preventDefault());
   bg.addEventListener('drop', ev => { ev.preventDefault(); addF(ev.dataTransfer && ev.dataTransfer.files); });
+  if(text0) ta.value = text0;   /* v4.49: B-05 SIM の 「依頼」 — 送るのは 本人が 押す */
   ta.focus();
   ta.addEventListener('keydown', ev => { if(ev.key==='Enter' && (ev.ctrlKey || ev.metaKey)){ ev.preventDefault(); send(); } });
 }
@@ -9804,6 +9805,14 @@ const slotPort = s => { const c = slotInc(s); return !!c && !c.ng && c.v.length 
 /* B-05 SIM(TEST) (b05sim/ — 別の 窓・同じ 出所) が 読む 窓口。読み取り だけ。SIM は この タブの ログインを 借りる (window.opener) */
 window.B6SIM = {
   demo: CFG.DEMO,
+  /* v4.49 (B-05 SIM マスター登録): 管理者の 社員コード (社員マスターの メールを ⚙設定 と 同じ 判定で 探す) */
+  async adminCode(){ for(const [em, c] of (S.masters.staffEmail || new Map())) if(await cpAdminMail(em)) return c; return ''; },
+  /* 管理者への ✉ を 文だけ 入れて 開く (送るのは 本人)。返す: ok / off = 管理者が B-06 を 開いて いない / none */
+  async ask(text){
+    if(RO.on || B6_PARKED || S.lender || !S.ready || typeof text!=='string' || !text.trim()) return 'none';
+    for(const u of msgLive()) if(await cpAdminMail(u.email)){ msgCompose(u.email, null, text.slice(0, 600)); return 'ok'; }
+    return 'off';
+  },
   async slots(from, to){
     /* v4.10 (B-05 SIM 2次): 行の 本数 (hon)・行 id・渡し条件 (COMPASS 購買契約 — 分からない 時 null)・COMPASS 入力済み か も 渡す */
     if(!S.incAt) await incRulesLoad();
@@ -13623,8 +13632,9 @@ function diagBtn(ok){
 }
 /* ⚙ 設定 (COMPASS URL) は 管理者 だけ — ボタンを 作らない。ログインの メール (小文字) の SHA-256 で 比べる (メールを コードに 書かない) */
 const CP_ADMIN_H = ['e35d4fdc28f1595af68def58ee18b3888800b3ae2f808cca728c0ba74eb36a53'];
-async function cpIsAdmin(){
-  const m = str(userEmail()).trim().toLowerCase(); if(!m || !(window.crypto && crypto.subtle)) return false;
+const cpIsAdmin = () => cpAdminMail(userEmail());
+async function cpAdminMail(em){
+  const m = str(em).trim().toLowerCase(); if(!m || !(window.crypto && crypto.subtle)) return false;
   try{ const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(m));
     return CP_ADMIN_H.includes(Array.from(new Uint8Array(d)).map(x => x.toString(16).padStart(2, '0')).join('')); }catch(e){ return false; }
 }

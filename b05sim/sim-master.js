@@ -1,3 +1,5 @@
+/* SIM v1.4 (B-06 v4.49 · 2026-12-28): TOKYO・YOKOHAMA の 担当・補助 (pol_staff) も「既存 会社の B-05略称 の 空欄」だけ 登録できる (ほかは 管理者 だけ — 担当は ✉ で 依頼)。
+     保存の 直前に sim-guard.js が pol_staff・staff を 読み直し、中身も 比べて 確かめる。登録 画面 = 質問 1 行ずつ */
 /* SIM v1.3 (B-06 v4.47 · 2026-12-28): COMPASS 運送業者 の 略称 = master_dray の b05_short が 先 (前 2 文字に 切らない)・無ければ 今まで通り short の 前 2 文字。
      マスター登録 の ドレー(B-05略称) = 既存 会社に 付ける (b05_short の 空欄 だけ・short/name は 変えない)。同じ B-05略称 を 2 社に 付けない */
 /* SIM v1.2 (B-06 v4.27 · 2026-12-24): 未登録・登録 一覧は TOKYO・YOKOHAMA だけ (v1.1: 要求は SIM.net (sim-boot.js) を 通す・保存は 返事が 無ければ 読んで 確かめる) */
@@ -137,7 +139,7 @@
   }
   SIM.applyMasters = apply;
   /* つながった 後に マスターを 読み直す (失敗した 時 だけ) */
-  SIM.healMaster = async function(){ await readMasters(true); if(!SIM.orig0){ SIM._origP = null; SIM.orig0 = parseOrig(await SIM.loadOrigText()); } apply(); await loadPackerMaster(); render(); };
+  SIM.healMaster = async function(){ await readMasters(true); await loadRole(); if(!SIM.orig0){ SIM._origP = null; SIM.orig0 = parseOrig(await SIM.loadOrigText()); } apply(); await loadPackerMaster(); render(); };
   SIM.paintBand = () => paintBand();
 
   /* 帯: マスター未整備 */
@@ -148,7 +150,7 @@
     const miss = (SIM.missing || []).slice(), nd = SIM.demo ? 0 : missDrays().length; if(nd) miss.unshift('ドレー会社(GUID) ' + nd);
     let h = '';
     if(miss.length) h = '⚠ マスター未整備: ' + esc(miss.join('・')) + (SIM.orig0 ? ' — 元 B-05 から この 画面に 一時 補充（保存しません）' : (SIM.demo ? '' : ' — 元 B-05 も 読めないため 補充 なし'));
-    if(SIM.isAdmin) h += ' <button id="sim-mreg-b" style="margin-left:8px;font-size:11px;padding:1px 8px;border-radius:4px;border:1px solid #fff;background:rgba(0,0,0,.25);color:#fff;cursor:pointer">🗂 マスター登録 (' + needs().length + ')</button>';
+    if(SIM.isAdmin || SIM.canFill) h += ' <button id="sim-mreg-b" style="margin-left:8px;font-size:11px;padding:1px 8px;border-radius:4px;border:1px solid #fff;background:rgba(0,0,0,.25);color:#fff;cursor:pointer">🗂 マスター登録 (' + needs().filter(mine).length + ')</button>';
     el.innerHTML = h; el.style.display = h ? '' : 'none';
     const b = document.getElementById('sim-mreg-b'); if(b) b.onclick = () => openReg();
   }
@@ -166,7 +168,7 @@
   /* ══ 登録が 要る もの ══ */
   SIM.extra = new Map();   /* SIM の 画面で 見つけた マスターに 無い もの (id → need) */
   function needs(){
-    if(!SIM.isAdmin) return [];
+    if(!SIM.isAdmin && !SIM.canFill) return [];
     const O = SIM.orig0 || {}, N = [], dray = SIM.M.dray || [], dp = SIM.M.dray_packer || [], st = SIM.M.staff || [];
     const hasGuid = g => dray.some(r => up(r.guid) === up(g));
     const pendDray = [];
@@ -205,7 +207,7 @@
   /* SIM の 画面で マスターに 無い もの を 拾う (render の たび) */
   function plantKnown(p){ return PLANT_SHORT.some(([full]) => { const key = (full.match(/[(（]([^)）]+)[)）]/) || [null, full])[1]; return p === full || p.indexOf(key) >= 0; }); }
   SIM.scanExtra = function(){
-    if(!SIM.isAdmin) return;
+    if(!SIM.isAdmin && !SIM.canFill) return;
     SIM.extra.clear();
     const ym = S.currentYear + '-' + String(S.currentMonth).padStart(2, '0');
     (S.schedules || []).forEach(s => { if(str(s.date).startsWith(ym) && s.truck && s.truck !== '未定' && SIM.schedOk(s) && (SIM.masterTrucks || []).indexOf(s.truck) < 0) SIM.extra.set('truck:' + s.truck, {type:'truck', val:s.truck, d:s.date}); });
@@ -216,14 +218,15 @@
       if(c.itemCode && SIM.M.hscode && !SIM.M.hscode.some(r => str(r.item_code).trim() === c.itemCode)) SIM.extra.set('xitem:' + c.itemCode, {type:'item', val:c.itemCode, ja:c.itemJa, d:c.date});
     });
   };
-  /* 日付の セルの 「未登録」 (管理者 だけ) */
+  /* 日付の セルの 「未登録」 (管理者 = 全部・担当 = ドレー だけ) */
   SIM.unregChips = function(ds){
-    if(!SIM.isAdmin) return '';
-    const ids = needs().map(n => n.id);
+    if(!SIM.isAdmin && !SIM.canFill) return '';
+    const N = needs(), ids = N.map(n => n.id);
     let h = '';
     SIM.extra.forEach((x, id) => {
-      if(x.d !== ds) return;
-      const nid = x.type === 'truck' ? 'truck:' + x.val : id;
+      if(x.d !== ds || (!SIM.isAdmin && x.type !== 'truck')) return;
+      let nid = x.type === 'truck' ? 'truck:' + x.val : id;
+      if(x.type === 'truck' && ids.indexOf(nid) < 0){ const n = N.find(n => n.op === 'add' && n.master === 'dray' && n.row.b05_short === x.val); if(n) nid = n.id; }   /* 会社ごと まだ 無い = その 会社の 行 */
       if(ids.indexOf(nid) < 0) return;
       const lbl = x.type === 'truck' ? 'ドレー ' + x.val : x.type === 'dray' ? 'ドレー ' + x.val.slice(0, 8) + '…' : x.type === 'plant' ? '営業所 ' + x.val : '品目 ' + x.val;
       h += '<span class="sim-unreg" data-need="' + esc(nid) + '" title="マスターに ありません — 押すと 登録">未登録 ' + esc(lbl) + '</span> ';
@@ -231,85 +234,133 @@
     return h;
   };
 
-  /* ══ 登録 画面 ══ */
+  /* ══ 登録 画面 (v4.49 — 質問 1 行ずつ。細かい 欄は ⓘ の 中・管理者 だけ) ══ */
+  let admCode = '';   /* 管理者の 社員コード (B-06 が 社員マスターから 探す — コードに 名前を 書かない) */
+  const admName = () => admCode || '管理者';
+  const GROUPS = [['会社を 選んでください', n => n.op === 'attach' && n.pick < 0], ['運送会社', n => n.master === 'dray'], ['営業所', n => /^営業所/.test(n.kind)], ['圧縮場', n => n.kind === '圧縮場'],
+    ['港渡し 購買元', n => n.kind === '港渡し購買元'], ['表示名', n => n.kind === '表示名'], ['品目', n => n.kind === '品目'], ['社員', n => n.kind === '社員'], ['その他', () => true]];
+  const mine = n => SIM.isAdmin || n.op === 'attach';   /* 自分で 登録 できる 行 (担当 = 既存 会社に B-05略称 を 付ける だけ) */
+  function question(n, V){
+    if(n.op === 'attach') return '';
+    const nm = str(V.name || V.name_ja || V.item_ja), sh = str(V.b05_short || V.short);
+    if(n.kind === 'ドレー会社') return nm ? 'B-05 の「' + (sh || nm) + '」= ' + nm + ' ですか？（マスターに 新しく 追加）' : 'COMPASS の 運送会社（番号 ' + str(V.guid).slice(0, 8) + '…）が 未登録です — 会社名は？';
+    if(n.kind === 'ドレー色') return '「' + n.label + '」の 色を 元の B-05 と 同じに しますか？';
+    if(n.kind === '表示名') return '「' + nm + '」を「' + sh + '」と 表示しますか？';
+    if(n.kind === '品目') return '品目「' + str(V.item_code) + (nm ? ' ' + nm : '') + '」を 登録しますか？';
+    if(n.kind === '社員') return '社員「' + str(V.code) + ' ' + nm + '」を 登録しますか？';
+    return n.kind.replace(/\(.*\)$/, '') + '「' + nm + '」' + (sh && sh !== nm ? '（略称 ' + sh + '）' : '') + 'を 登録しますか？';
+  }
   function openReg(onlyId){
-    const all = needs();
-    const list = onlyId ? all.filter(n => n.id === onlyId) : all;
+    if(!SIM.isAdmin && !SIM.canFill) return;
+    const all = needs(), list = onlyId ? all.filter(n => n.id === onlyId) : all;
     let ov = document.getElementById('sim-reg-ov'); if(ov) ov.remove();
     ov = document.createElement('div'); ov.id = 'sim-reg-ov'; ov.className = 'modal-overlay open';
-    const fld = (n, k, v) => '<label class="sim-rf"><span>' + esc(LABEL[k] || k) + '</span><input data-k="' + esc(k) + '" value="' + esc(v) + '"></label>';
-    /* 会社の 一覧: value = master_dray の 行の 番号 (SIM.M.dray) */
-    const comps = SIM.M.dray || [], fold = v => str(v).normalize('NFKC').toLowerCase().replace(/\s+/g, '');
-    const optsOf = (q, cur) => { const k = fold(q), L = comps.map((r, x) => [r, x]).filter(([r, x]) => x === cur || !k || fold(str(r.name) + '|' + str(r.short) + '|' + str(r.b05_short) + '|' + str(r.id)).includes(k)), n = k ? comps.filter(r => fold(str(r.name) + '|' + str(r.short) + '|' + str(r.b05_short) + '|' + str(r.id)).includes(k)).length : comps.length;
-      return '<option value="-1">— 会社を 選ぶ（' + n + ' 社）—</option>' + L.map(([r, x]) => '<option value="' + x + '"' + (x === cur ? ' selected' : '') + '>' + esc(str(r.name) || '（名前なし）') + '　[' + esc(r.short) + ']' + (empty(r.b05_short) ? '' : '　※B-05略称 ' + esc(r.b05_short)) + '</option>').join(''); };
-    const attachRow = (n, i) => '<tr data-i="' + i + '" data-at="1"><td><input type="checkbox" class="sim-rc"' + (n.pick >= 0 ? ' checked' : '') + '></td><td><b>' + esc(n.kind) + '</b><br><b style="font-size:14px">' + esc(n.truck) + '</b><br><span class="muted">master_dray</span></td>'
-      + '<td><label class="sim-am"><input type="radio" name="sim-am' + i + '" value="fill" checked> 既存 会社に 付ける <span class="muted">（B-05略称 の 空欄 だけ。short・name は 変えません）</span></label>'
-      + '<div class="sim-af"><input type="text" class="sim-aq" placeholder="🔍 会社名・short で 絞る"> <select class="sim-as">' + optsOf('', n.pick) + '</select>'
-      + fld(n, 'b05_color', n.set.b05_color).replace('<input ', '<input class="sim-ac" ') + '</div>'
-      + '<label class="sim-am"><input type="radio" name="sim-am' + i + '" value="add"> 新しい 会社として 追加</label><div class="sim-aa" style="display:none">' + Object.keys(n.row).map(k => fld(n, k, n.row[k])).join('') + '</div>'
-      + '<div class="sim-aw"></div><div class="muted" style="font-size:10px">' + esc(n.note) + '</div></td><td><button class="btn btn-ghost btn-sm sim-r1">登録</button><div class="sim-rres"></div></td></tr>';
-    const rows = list.map((n, i) => {
-      if(n.op === 'attach') return attachRow(n, i);
-      const obj = n.op === 'add' ? n.row : n.set;
-      return '<tr data-i="' + i + '"><td><input type="checkbox" class="sim-rc" checked></td><td><b>' + esc(n.kind) + '</b><br><span class="muted">master_' + esc(n.master) + ' · ' + (n.op === 'add' ? '行を 追加' : '空欄 補充: ' + esc(n.label)) + '</span></td>'
-        + '<td>' + Object.keys(obj).map(k => fld(n, k, obj[k])).join('') + '<div class="muted" style="font-size:10px">' + esc(n.note || '') + '</div></td>'
-        + '<td><button class="btn btn-ghost btn-sm sim-r1">登録</button><div class="sim-rres"></div></td></tr>';
-    }).join('');
-    ov.innerHTML = '<div class="modal" style="width:900px"><div class="modal-header"><div><div class="modal-title">🗂 マスター登録 (管理者)</div>'
-      + '<div class="modal-date">SharePoint MASTER/ に 書きます — 行の 追加 と 既存 行の 空欄 補充 だけ（既存の 値・行は 変えません）。書く 前に MASTER/_backup/ へ 写し・競合 確認 (If-Match)・重複 確認・履歴 1 件。保存 前に 値を 直せます。対象: TOKYO・YOKOHAMA だけ。</div></div>'
-      + '<button class="modal-close" id="sim-reg-x">×</button></div><div class="modal-body">'
-      + (list.length ? '<table class="sc-table sim-regt" style="width:100%"><thead><tr><th></th><th>種類</th><th>値（直せます）</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' : '<div class="muted">登録が 要る ものは ありません ✅</div>')
+    let comps = SIM.M.dray || [], busy = false;
+    const pickOf = list.map(n => n.op === 'attach' && n.pick >= 0 ? comps[n.pick] : null), done = new Set();
+    const fold = v => str(v).normalize('NFKC').toLowerCase().replace(/\s+/g, ''), keyOf = r => fold(str(r.name) + '|' + str(r.short) + '|' + str(r.b05_short) + '|' + str(r.id));
+    const fld = (k, v) => '<label class="sim-rf"><span>' + esc(LABEL[k] || k) + '</span><input data-k="' + esc(k) + '" value="' + esc(v) + '"></label>';
+    const optsOf = (q, cur) => { const k = fold(q), hit = comps.filter(r => !k || keyOf(r).includes(k));
+      return '<option value="-1">— 会社を 選ぶ（' + hit.length + ' 社）—</option>' + comps.map((r, x) => r !== cur && hit.indexOf(r) < 0 ? '' : '<option value="' + x + '"' + (r === cur ? ' selected' : '') + '>' + esc(str(r.name) || '（名前なし）') + '　[' + esc(r.short) + ']' + (empty(r.b05_short) ? '' : '　※登録済み ' + esc(r.b05_short)) + '</option>').join(''); };
+    const info = (n, i) => {
+      if(n.op !== 'attach') return '<div class="muted">master_' + esc(n.master) + ' · ' + (n.op === 'add' ? '行を 追加' : '空欄 補充: ' + esc(n.label)) + ' — ' + esc(n.note || '') + '</div>' + Object.entries(n.op === 'add' ? n.row : n.set).map(([k, v]) => fld(k, v)).join('');
+      return '<div class="muted">選んだ 会社の「B-05略称」の 空欄に「' + esc(n.truck) + '」を 入れます。会社名・short など ほかの 値は 変えません。</div>'
+        + (SIM.isAdmin ? '<label class="sim-am"><input type="radio" name="sim-am' + i + '" value="fill" checked> 既存 会社に 付ける</label><div class="sim-af">' + fld('b05_color', n.set.b05_color).replace('<input ', '<input class="sim-ac" ') + '</div>'
+          + '<label class="sim-am"><input type="radio" name="sim-am' + i + '" value="add"> 新しい 会社として 追加</label><div class="sim-aa">' + Object.keys(n.row).map(k => fld(k, n.row[k])).join('') + '</div>' : ''); };
+    const rowHtml = (n, i) => { const me = mine(n), at = n.op === 'attach', open = me && !at && (n.id.startsWith('xdray:') || n.id.startsWith('xplant:'));
+      return '<div class="sim-rw' + (at && n.pick < 0 ? ' pick' : '') + '" data-i="' + i + '" data-need="' + esc(n.id) + '"' + (at ? ' data-at="1"' : '') + '><div class="sim-rq">' + (me ? '<input type="checkbox" class="sim-rc" title="まとめて 登録する 時に 選ぶ">' : '')
+        + '<b class="sim-qt"></b><span class="sim-rb">' + (me ? '<button class="btn btn-primary btn-sm sim-r1">✓ はい、登録</button>' + (at ? '<button class="btn btn-ghost btn-sm sim-other">別の会社を選ぶ</button>' : '') + '<button class="btn btn-ghost btn-sm sim-i" title="くわしく">ⓘ</button>' : '<button class="btn btn-ghost btn-sm sim-ask">✉ ' + esc(admName()) + ' に 依頼</button>') + '</span></div>'
+        + (at ? '<div class="sim-sel"' + (n.pick < 0 ? '' : ' hidden') + '><input type="text" class="sim-aq" placeholder="🔍 会社名で 絞る"> <select class="sim-as">' + optsOf('', pickOf[i]) + '</select>' + (SIM.isAdmin ? '' : '<button class="btn btn-ghost btn-sm sim-ask">この 中に ない → ' + esc(admName()) + ' に 依頼</button>') + '</div>' : '')
+        + '<div class="sim-inf"' + (open ? '' : ' hidden') + '>' + (me ? info(n, i) : '') + '</div><div class="sim-aw"></div></div>'; };
+    const rest = list.map((n, i) => i), grp = (idx) => { let h = ''; const left = new Set(idx); GROUPS.forEach(([t, f]) => { const L = Array.from(left).filter(i => f(list[i])); if(!L.length) return; L.forEach(i => left.delete(i)); h += '<div class="sim-rg">' + esc(t) + ' <span class="muted">' + L.length + '件</span></div>' + L.map(i => rowHtml(list[i], i)).join(''); }); return h; };
+    const own = rest.filter(i => mine(list[i])), oth = rest.filter(i => !mine(list[i]));
+    ov.innerHTML = '<div class="modal" style="width:820px"><div class="modal-header"><div><div class="modal-title">🗂 マスター登録 — <span id="sim-reg-n"></span></div>'
+      + '<div class="modal-date">1 つずつ 確かめて「はい、登録」を 押してください（対象: TOKYO・YOKOHAMA）</div></div><button class="modal-close" id="sim-reg-x">×</button></div><div class="modal-body">'
+      + (list.length ? '' : '<div class="muted">登録が 要る ものは ありません ✅</div>') + grp(own)
+      + (oth.length ? '<details class="sim-oth"' + (own.length ? '' : ' open') + '><summary>' + esc(admName()) + ' だけが 登録できる もの ' + oth.length + '件</summary>' + grp(oth) + '</details>' : '')
       + '<div id="sim-reg-msg" style="font-size:12px"></div></div>'
-      + '<div class="modal-footer"><button class="btn btn-ghost" id="sim-reg-close">閉じる</button>' + (list.length ? '<button class="btn btn-primary" id="sim-reg-all">✓ 選んだ 行を 登録</button>' : '') + '</div></div>';
+      + '<div class="modal-footer"><button class="btn btn-ghost" id="sim-reg-close">閉じる</button>' + (own.length ? '<button class="btn btn-primary" id="sim-reg-all"></button>' : '') + '</div></div>';
     document.body.appendChild(ov);
-    const close = () => ov.remove();
+    const close = () => ov.remove(), msg = ov.querySelector('#sim-reg-msg'), rowsEl = Array.from(ov.querySelectorAll('.sim-rw')), ab = ov.querySelector('#sim-reg-all');
     ov.querySelector('#sim-reg-x').onclick = close; ov.querySelector('#sim-reg-close').onclick = close;
-    const amode = tr => tr.querySelector('input[type=radio]:checked').value;
+    const amode = tr => { const r = tr.querySelector('input[type=radio]:checked'); return r ? r.value : 'fill'; };
+    const vals = (tr, sel) => { const o = {}; tr.querySelectorAll((sel || '.sim-inf') + ' input[data-k]').forEach(el => { o[el.dataset.k] = el.value.trim(); }); return o; };
     /* その 行の まま 登録 できない 理由 ('' = できる) */
-    const attachNg = tr => { const n = list[+tr.dataset.i];
-      const V = {}; tr.querySelectorAll('.sim-aa input[data-k]').forEach(el => { V[el.dataset.k] = el.value.trim(); });
-      const t = amode(tr) === 'add' ? V.b05_short : n.truck, x = +tr.querySelector('.sim-as').value, r = amode(tr) === 'add' ? null : comps[x];
-      if(amode(tr) === 'fill'){ if(!r) return '会社を 選んで ください'; if(!empty(r.b05_short)) return 'この 会社には もう B-05略称 「' + str(r.b05_short) + '」 が あります — 上書き しません'; }
-      const o = t && comps.find(c => c !== r && str(c.b05_short).trim() === t); return o ? 'B-05略称 「' + t + '」 は もう ' + str(o.name || o.short) + ' に あります — 2 社には 付けられません' : ''; };
-    const paintA = tr => { const add = amode(tr) === 'add', ng = attachNg(tr), x = +tr.querySelector('.sim-as').value, r = !add && comps[x];
-      tr.querySelector('.sim-af').style.display = add ? 'none' : ''; tr.querySelector('.sim-aa').style.display = add ? '' : 'none';
-      tr.querySelector('.sim-r1').disabled = !!ng;
-      tr.querySelector('.sim-aw').textContent = ng ? (add || r ? '⚠ ' + ng : '') : r && empty(r.guid) ? '⚠ この 会社は COMPASS GUID が 空 — 登録しても COMPASS の 行とは 合いません' : ''; };
-    ov.querySelectorAll('tr[data-at]').forEach(tr => { const sel = tr.querySelector('.sim-as'), ck = tr.querySelector('.sim-rc');
-      tr.querySelector('.sim-aq').addEventListener('input', ev => { sel.innerHTML = optsOf(ev.target.value, +sel.value); });
-      tr.addEventListener('change', ev => { if(ev.target === sel || ev.target.type === 'radio') ck.checked = !attachNg(tr); paintA(tr); });
-      tr.querySelector('.sim-aa').addEventListener('input', () => paintA(tr)); paintA(tr); });
-    const collect = tr => { const n = clone(list[+tr.dataset.i]);
+    const rowNg = tr => { const i = +tr.dataset.i, n = list[i];
+      if(n.op !== 'attach') return n.kind === 'ドレー会社' && !vals(tr).name ? '会社名を 入れて ください' : '';
+      const add = amode(tr) === 'add', t = add ? vals(tr, '.sim-aa').b05_short : n.truck, r = add ? null : pickOf[i];
+      if(!add){ if(!r) return '会社を 選んで ください'; if(!empty(r.b05_short)) return 'この 会社には もう B-05略称「' + str(r.b05_short) + '」が あります — 上書き しません'; }
+      const o = t && comps.find(c => c !== r && str(c.b05_short).trim() === t); return o ? 'B-05略称「' + t + '」は もう ' + str(o.name || o.short) + ' に あります — 2 社には 付けられません' : ''; };
+    const paintAll = () => {
+      const left = own.filter(i => !done.has(i)).length, ck = rowsEl.filter(tr => { const c = tr.querySelector('.sim-rc'); return c && c.checked; }).length;
+      ov.querySelector('#sim-reg-n').textContent = '確認 ' + left + '件';
+      if(ab){ ab.textContent = '選んだ ' + ck + '件を 登録'; ab.disabled = busy || !ck; } };
+    const paint = tr => { const i = +tr.dataset.i, n = list[i], q = tr.querySelector('.sim-qt');
+      if(done.has(i)) return;
+      if(!mine(n)){ q.textContent = question(n, n.op === 'add' ? n.row : n.set); return; }
+      const ng = rowNg(tr), c = tr.querySelector('.sim-rc'), r = pickOf[i], add = n.op === 'attach' && amode(tr) === 'add';
+      if(n.op === 'attach'){ q.textContent = add ? '「' + n.truck + '」を 新しい 会社として 追加しますか？' : r ? 'B-05 の「' + n.truck + '」= ' + str(r.name || r.short) + ' ですか？' : 'B-05 の「' + n.truck + '」は どの 会社ですか？';
+        const aa = tr.querySelector('.sim-aa'); if(aa){ aa.hidden = !add; tr.querySelector('.sim-af').hidden = add; } tr.querySelector('.sim-other').hidden = add || !tr.querySelector('.sim-sel').hidden; if(add) tr.querySelector('.sim-sel').hidden = true; else if(!r) tr.querySelector('.sim-sel').hidden = false; }
+      else q.textContent = question(n, Object.assign({}, n.row, n.set, vals(tr)));
+      tr.classList.toggle('pick', n.op === 'attach' && !add && !r);
+      tr.querySelector('.sim-r1').disabled = busy || !!ng; c.disabled = busy || !!ng; if(ng) c.checked = false;
+      tr.querySelector('.sim-aw').textContent = ng ? (n.op !== 'attach' || (!add && !r) ? '' : '⚠ ' + ng) : r && !add && empty(r.guid) ? '⚠ この 会社は COMPASS の 番号が 空 — 登録しても COMPASS の 行とは つながりません' : ''; };
+    const collect = tr => { const i = +tr.dataset.i, n = clone(list[i]);
       if(n.op === 'attach'){
-        const ng = attachNg(tr); if(ng) return {ng:n.truck + ': ' + ng};
-        if(amode(tr) === 'add'){ const o = {}; tr.querySelectorAll('.sim-aa input[data-k]').forEach(el => { o[el.dataset.k] = el.value.trim(); }); return {id:n.id, master:'dray', op:'add', row:o}; }
-        const r = comps[+tr.querySelector('.sim-as').value];
-        return {id:n.id, master:'dray', op:'fill', match:empty(r.guid) ? {short:str(r.short)} : {guid:str(r.guid)}, same:{short:str(r.short), name:str(r.name)}, set:{b05_short:n.truck, b05_color:tr.querySelector('.sim-ac').value.trim()}};
-      }
-      const obj = {}; tr.querySelectorAll('input[data-k]').forEach(el => { obj[el.dataset.k] = el.value.trim(); });
-      if(n.op === 'add') n.row = obj; else n.set = obj; return n; };
-    const run = async (trs) => {
-      const msg = ov.querySelector('#sim-reg-msg');
-      const all1 = trs.map(collect), bad = all1.filter(n => n.ng).map(n => n.ng), items = all1.filter(n => !n.ng);
-      if(!items.length){ msg.textContent = '⚠ ' + bad.join(' / '); return; }
-      const by = {}; items.forEach(n => { (by[n.master] = by[n.master] || []).push(n); });
-      ov.querySelectorAll('button').forEach(b => b.disabled = true);
-      const out = bad.map(x => '⚠ 見送り ' + x); let warn = bad.length > 0;
+        if(SIM.isAdmin && amode(tr) === 'add') return {id:n.id, master:'dray', op:'add', row:vals(tr, '.sim-aa')};
+        const r = pickOf[i], op = {id:n.id, master:'dray', op:'fill', match:empty(r.guid) ? {short:str(r.short)} : {guid:str(r.guid)}, same:{short:str(r.short), name:str(r.name)}, set:{b05_short:n.truck}};
+        if(SIM.isAdmin) op.set.b05_color = tr.querySelector('.sim-ac').value.trim();   /* 色は 管理者 だけ */
+        return op; }
+      if(n.op === 'add') n.row = vals(tr); else n.set = vals(tr); return n; };
+    const askTxt = tr => { const i = +tr.dataset.i, n = list[i], r = pickOf[i];
+      const L = n.op === 'attach' ? (r ? 'B-05 の「' + n.truck + '」= ' + str(r.name || r.short) + ' （B-05略称 を 付ける）' : '運送会社「' + n.truck + '」— マスターに 合う 会社が 見つかりません') : question(n, n.op === 'add' ? n.row : n.set).replace(/ (ですか？|を? ?(追加|登録|表示)しますか？).*$/, '').replace(/ — 会社名は？$/, '') + '（' + n.kind + '）';
+      return '【B-05 SIM マスター登録の お願い】\n' + L + '\n登録を お願いします。'; };
+    const ask = async tr => { const t = askTxt(tr), aw = tr.querySelector('.sim-aw'); let st = 'none';
+      try{ const b6 = SIM.opener && !SIM.opener.closed && SIM.opener.B6SIM; if(b6 && b6.ask) st = await b6.ask(t); }catch(e){ console.warn('[B-05 SIM] 依頼', e); }
+      if(st === 'ok'){ aw.textContent = '✉ B-06 の 窓に 文を 用意しました — 確かめて「送る」を 押してください'; SIM.backToB06(); return; }
+      aw.innerHTML = esc(st === 'off' ? '今 ' + admName() + ' は B-06 を 開いていません（✉ は 開いている 人に だけ 送れます）— 下の 文を コピーして 送ってください' : 'B-06 の ✉ を 開けません — 下の 文を コピーして 送ってください') + '<textarea class="sim-at" rows="3" readonly></textarea>';
+      const a = aw.querySelector('textarea'); a.value = t; a.select(); };
+    const askBtn = (tr, text) => { const aw = tr.querySelector('.sim-aw'); aw.textContent = text + ' '; if(SIM.isAdmin) return; const b = document.createElement('button'); b.className = 'btn btn-ghost btn-sm sim-ask'; b.textContent = '✉ ' + admName() + ' に 依頼'; aw.appendChild(b); };
+    const run = async trs => {
+      if(busy) return; trs = trs.filter(tr => !done.has(+tr.dataset.i) && mine(list[+tr.dataset.i]) && !rowNg(tr)); if(!trs.length) return;
+      const items = trs.map(collect), by = {}, why = {}, deny = {}; items.forEach(n => { (by[n.master] = by[n.master] || []).push(n); });
+      busy = true; rowsEl.forEach(tr => tr.querySelectorAll('button,input,select').forEach(b => b.disabled = true)); paintAll(); msg.textContent = '登録中…';
       for(const name of Object.keys(by)){
-        try{ const r = await masterWrite(name, by[name]); if(!r.added && !r.filled) warn = true; out.push('master_' + name + ': 追加 ' + r.added + '・空欄補充 ' + r.filled + (r.skipped.length ? '・見送り ' + r.skipped.length + ' (' + r.skipped.slice(0, 3).join(' / ') + ')' : '')); }
-        catch(e){ out.push('master_' + name + ': ✖ ' + e.message); }
+        try{ const r = await masterWrite(name, by[name]); Object.assign(why, r.why); }
+        catch(e){ const no = e.code === 403; by[name].forEach(n => { why[n.id] = no ? 'MASTER フォルダの 書き込み権限が ありません' + (SIM.isAdmin ? '' : ' — ' + admName() + ' に 依頼') : e.message; if(no || e.simBlocked || e.deny) deny[n.id] = 1; }); }
       }
       await readMasters(true); apply();
-      try{ render(); }catch(e){}
-      close(); openReg(onlyId && needs().some(n => n.id === onlyId) ? onlyId : null);
-      const m2 = document.getElementById('sim-reg-msg'); if(m2) m2.innerHTML = out.map(esc).join('<br>');
-      toast('マスター登録: ' + out.join(' / '), warn || out.some(s => s.indexOf('✖') >= 0) ? 'err' : 'ok');
+      try{ render(); }catch(e){ console.warn(e); }
+      busy = false;
+      const now = new Set(needs().map(n => n.id)); let ok = 0, ng = 0;
+      const old = pickOf.slice(); comps = SIM.M.dray || [];   /* ほかの 人の 登録も 入った 新しい 一覧で 選び直す */
+      old.forEach((r, i) => { if(r) pickOf[i] = comps.find(c => empty(r.guid) ? empty(c.guid) && str(c.short) === str(r.short) && str(c.name) === str(r.name) : up(c.guid) === up(r.guid)) || null; });
+      const sent = new Map(trs.map((tr, k) => [tr, items[k].id]));
+      rowsEl.forEach(tr => { const i = +tr.dataset.i, id = sent.get(tr); if(done.has(i)) return;
+        tr.querySelectorAll('button,input,select').forEach(b => b.disabled = false);
+        const s = tr.querySelector('.sim-as'); if(s) s.innerHTML = optsOf(tr.querySelector('.sim-aq').value, pickOf[i]);
+        if(id && !why[id] && !now.has(id)){ ok++; done.add(i); tr.classList.add('done'); tr.classList.remove('pick'); tr.querySelectorAll('.sim-sel,.sim-inf').forEach(x => x.hidden = true); tr.querySelector('.sim-rb').innerHTML = '<b class="sim-ok">✓ 登録済</b>'; tr.querySelector('.sim-rc').checked = false; tr.querySelector('.sim-rc').disabled = true; tr.querySelector('.sim-aw').textContent = ''; return; }
+        paint(tr);
+        if(id){ ng++; const w = '✖ ' + (why[id] || '登録を 確認 できません — もう 一度 開いて ください'); if(deny[id]) askBtn(tr, w); else tr.querySelector('.sim-aw').textContent = w; } });
+      msg.textContent = ''; paintAll();
+      toast('マスター登録: ' + ok + '件 登録' + (ng ? '・' + ng + '件 できませんでした' : ''), ng ? 'err' : 'ok');
     };
-    ov.querySelectorAll('.sim-r1').forEach(b => b.onclick = () => run([b.closest('tr')]));
-    const ab = ov.querySelector('#sim-reg-all'); if(ab) ab.onclick = () => { const trs = Array.from(ov.querySelectorAll('tr[data-i]')).filter(tr => tr.querySelector('.sim-rc').checked); if(trs.length) run(trs); };
+    ov.addEventListener('input', ev => { const tr = ev.target.closest('.sim-rw'); if(!tr) return; const i = +tr.dataset.i;
+      if(ev.target.classList.contains('sim-aq')) tr.querySelector('.sim-as').innerHTML = optsOf(ev.target.value, pickOf[i]);
+      else if(ev.target.dataset.k) paint(tr); paintAll(); });
+    ov.addEventListener('change', ev => { const tr = ev.target.closest('.sim-rw'); if(!tr) return;
+      if(ev.target.classList.contains('sim-as')) pickOf[+tr.dataset.i] = comps[+ev.target.value] || null;
+      if(!ev.target.classList.contains('sim-rc')) paint(tr); paintAll(); });
+    ov.addEventListener('click', ev => { const b = ev.target.closest('button'), tr = ev.target.closest('.sim-rw'); if(!b || busy) return;
+      if(b === ab){ run(rowsEl.filter(x => { const c = x.querySelector('.sim-rc'); return c && c.checked; })); return; }
+      if(!tr) return;
+      if(b.classList.contains('sim-r1')) run([tr]);
+      else if(b.classList.contains('sim-other')){ tr.querySelector('.sim-sel').hidden = false; b.hidden = true; tr.querySelector('.sim-aq').focus(); }
+      else if(b.classList.contains('sim-i')) tr.querySelector('.sim-inf').hidden = !tr.querySelector('.sim-inf').hidden;
+      else if(b.classList.contains('sim-ask')) ask(tr); });
+    rowsEl.forEach(paint); paintAll();
   }
   SIM.openReg = openReg;
-  document.addEventListener('click', ev => { const c = ev.target.closest && ev.target.closest('.sim-unreg'); if(!c) return; ev.stopPropagation(); ev.preventDefault(); if(SIM.isAdmin) openReg(c.dataset.need); }, true);
+  document.addEventListener('click', ev => { const c = ev.target.closest && ev.target.closest('.sim-unreg'); if(!c) return; ev.stopPropagation(); ev.preventDefault(); openReg(c.dataset.need); }, true);
 
   /* ══ MASTER へ 書く (追加 と 空欄 補充 だけ) ══ */
   const enc = p => String(p).split('/').map(encodeURIComponent).join('/');
@@ -327,7 +378,7 @@
   const OKMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
   function applyOps(doc, ops, name){
     doc.fields = Array.isArray(doc.fields) ? doc.fields : []; doc.items = Array.isArray(doc.items) ? doc.items : [];
-    const res = {added:0, filled:0, skipped:[], errors:[], names:[], filledKeys:new Map()};
+    const res = {added:0, filled:0, skipped:[], why:{}, errors:[], names:[], filledKeys:new Map()};
     const keyOf = (row) => (doc.unique || []).map(u => str(row[u])).join('|');
     const used = new Set((doc.unique || []).length ? doc.items.map(keyOf) : []);
     /* 同じ B-05略称 を 2 つの 会社に 付けない (ドレー だけ — 品目の 略称は 同じで よい) */
@@ -335,29 +386,30 @@
     const need = new Set();
     ops.forEach(op => Object.keys(op.op === 'add' ? op.row : op.set).forEach(k => need.add(k)));
     need.forEach(k => { if(!doc.fields.some(f => f.key === k)) doc.fields.push({key:k, label:LABEL[k] || k}); });   /* 新しい 欄 = fields の 最後に */
+    const skip = (op, w) => { res.skipped.push(w); if(op.id && !res.why[op.id]) res.why[op.id] = w; };
     ops.forEach(op => {
       if(op.op === 'add'){
         const row = {}; Object.entries(op.row).forEach(([k, v]) => { if(!empty(v)) row[k] = v; });
-        if(!Object.keys(row).length){ res.skipped.push('空の 行'); return; }
+        if(!Object.keys(row).length){ skip(op, '空の 行'); return; }
         doc.fields.forEach(f => {
           const v = str(row[f.key]).trim();
           if(f.required && !v) res.errors.push(f.label + ': 必須項目です');
           if(v && f.type === 'email' && !OKMAIL.test(v)) res.errors.push(f.label + ': メール形式エラー (' + v + ')');
         });
-        if(row.guid && doc.items.some(r => up(r.guid) === up(row.guid) && str(r.kind) === str(row.kind))){ res.skipped.push('GUID が 既に ある ' + str(row.name || row.guid)); return; }
-        if((doc.unique || []).length){ const k = keyOf(row); if(used.has(k)){ res.skipped.push('キー重複 ' + k); return; } used.add(k); }
-        { const o = dupB(row.b05_short); if(o){ res.skipped.push('B-05略称 ' + row.b05_short + ' は もう ' + str(o.name || o.short) + ' に あります'); return; } }
+        if(row.guid && doc.items.some(r => up(r.guid) === up(row.guid) && str(r.kind) === str(row.kind))){ skip(op, 'GUID が 既に ある ' + str(row.name || row.guid)); return; }
+        if((doc.unique || []).length){ const k = keyOf(row); if(used.has(k)){ skip(op, 'キー重複 ' + k); return; } used.add(k); }
+        { const o = dupB(row.b05_short); if(o){ skip(op, 'B-05略称 ' + row.b05_short + ' は もう ' + str(o.name || o.short) + ' に あります'); return; } }
         doc.items.push(row); res.added++; res.names.push(str(row.name || row.short || row.code || row.item_code || row.guid));
       } else {
         const mk = Object.keys(op.match)[0], mv = op.match[mk];
         const idx = doc.items.findIndex(r => (mk === 'guid' ? up(r[mk]) === up(mv) : str(r[mk]).trim() === str(mv).trim()) && (!op.same || Object.keys(op.same).every(k => str(r[k]) === op.same[k])));
-        if(idx < 0){ res.skipped.push('行が 見つからない ' + mv); return; }
+        if(idx < 0){ skip(op, '行が 見つからない ' + mv); return; }
         const r = doc.items[idx]; let n = 0;
         if(name === 'dray' && !empty(op.set.b05_short)){
-          if(!empty(r.b05_short) && str(r.b05_short).trim() !== str(op.set.b05_short).trim()){ res.skipped.push('既に B-05略称 ' + r.b05_short + ' あり ' + str(r.name || r.short)); return; }   /* 色だけ 入れる ことも しない */
-          const o = dupB(op.set.b05_short, r); if(o){ res.skipped.push('B-05略称 ' + op.set.b05_short + ' は もう ' + str(o.name || o.short) + ' に あります'); return; }
+          if(!empty(r.b05_short) && str(r.b05_short).trim() !== str(op.set.b05_short).trim()){ skip(op, '既に B-05略称 ' + r.b05_short + ' あり ' + str(r.name || r.short)); return; }   /* 色だけ 入れる ことも しない */
+          const o = dupB(op.set.b05_short, r); if(o){ skip(op, 'B-05略称 ' + op.set.b05_short + ' は もう ' + str(o.name || o.short) + ' に あります'); return; }
         }
-        Object.entries(op.set).forEach(([k, v]) => { if(!empty(v) && empty(r[k])){ r[k] = v; n++; const s = res.filledKeys.get(idx) || new Set(); s.add(k); res.filledKeys.set(idx, s); } else if(!empty(v)) res.skipped.push('既に 値 あり ' + str(r.name || r.short) + '.' + k); });
+        Object.entries(op.set).forEach(([k, v]) => { if(!empty(v) && empty(r[k])){ r[k] = v; n++; const s = res.filledKeys.get(idx) || new Set(); s.add(k); res.filledKeys.set(idx, s); } else if(!empty(v) && str(r[k]) !== str(v)) skip(k === 'b05_color' ? {} : op, '既に 値 あり ' + str(r.name || r.short) + '.' + k); });
         if(n){ res.filled++; res.names.push(str(r.name || r.short) + '(' + Object.keys(op.set).join('・') + ')'); }
       }
     });
@@ -373,17 +425,23 @@
         if(JSON.stringify(b[k]) !== JSON.stringify(a[k])) throw new Error('既存の 行が 変わります — 中止 (' + k + ')'); });
     });
   }
+  const denyErr = m => { const e = new Error(m); e.deny = true; return e; };
   async function masterWrite(name, ops){
-    if(!SIM.isAdmin || !(await window.__simAdminOk())) throw new Error('管理者 だけ 登録 できます');
+    const adm = SIM.isAdmin && await window.__simAdminOk();
+    if(!adm){   /* 担当・補助 = 既存 会社の B-05略称 の 空欄 だけ (sim-guard.js も 送る 直前に 同じ ことを 確かめる) */
+      if(!SIM.canFill) throw denyErr('管理者 と TOKYO・YOKOHAMA の 担当 だけ 登録 できます');
+      if(name !== 'dray' || !ops.length || !ops.every(o => o.op === 'fill' && Object.keys(o.set).join() === 'b05_short' && !empty(o.set.b05_short))) throw denyErr('これは 管理者 だけ 登録 できます');
+    }
     const p = MASTER_PATH() + '/master_' + name + '.json';
     for(let attempt = 0; attempt < 3; attempt++){
       let cur = await mGet(p);
       if(!cur){
+        if(!adm) throw denyErr('master_' + name + '.json が ありません');
         if(!confirm('master_' + name + '.json が ありません。新しい マスター ファイルを 作りますか？')) throw new Error('作成を 取り消しました');
         cur = {text:null, doc:{title:name, fields:[], unique:[], items:[], history:[]}, etag:null};
       }
       const doc = clone(cur.doc);
-      if(doc.edit_admin === true && !portalAdmin()) throw new Error('この マスターは 管理者 (portal_admin) だけ 編集 できます');
+      if(doc.edit_admin === true && !portalAdmin()) throw denyErr('この マスターは 管理者 (portal_admin) だけ 編集 できます');
       const before = clone(doc.items || []);
       const res = applyOps(doc, ops, name);
       if(res.errors.length) throw new Error(res.errors.slice(0, 3).join(' / '));
@@ -393,7 +451,7 @@
       if(cur.text){   /* 書く 前の 写し */
         const ts = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '_') + '_' + Math.random().toString(36).slice(2, 6);
         const bp = MASTER_PATH() + '/_backup/master_' + name + '_' + ts + '.json';
-        try{ await mPut(bp, cur.text, null); }catch(e){ throw new Error('写し (_backup) を 作れません (' + (e && e.message || e) + ') — 中止'); }
+        try{ await mPut(bp, cur.text, null); }catch(e){ const er = new Error('写し (_backup) を 作れません (' + (e && e.message || e) + ') — 中止'); er.code = e && e.code; er.simBlocked = e && e.simBlocked; throw er; }
       }
       doc.updated_at = jst(); doc.updated_by = who();
       if(!Array.isArray(doc.history)) doc.history = [];
@@ -415,12 +473,27 @@
     const t = SIM.demo ? null : await SIM.loadOrigText();
     SIM.orig0 = SIM.demo ? null : parseOrig(t);
     await readMasters(false);
+    await loadRole();
     apply();
   };
+  /* 担当・補助 か (画面用 — cfg/cols の 権限と 同じ 根拠: 社員マスターの メール → 社員コード → pol_staff の 担当・補助。表に ない 港 = pol "*")。本当の 検査は sim-guard.js */
+  async function loadRole(){
+    SIM.canFill = false; if(SIM.demo || !MKEY) return;
+    try{ if(SIM.opener.B6SIM.adminCode) admCode = str(await SIM.opener.B6SIM.adminCode()); }catch(e){}
+    if(SIM.isAdmin) return;
+    try{
+      const em = str(LEENAI.user && LEENAI.user.email).trim().toLowerCase(), me = em && (SIM.M.staff || []).find(r => r.code && str(r.email).trim().toLowerCase() === em); if(!me) return;
+      const P = (await LEENAI.master.get('pol_staff')) || [], of = p => P.find(r => up(r.pol) === p);
+      SIM.canFill = SIM.PORTS.some(p => { const r = of(p) || of('*'); return !!r && [r.staff, r.assist].some(c => str(c).trim() === str(me.code).trim()); });
+    }catch(e){ console.warn('[B-05 SIM] 担当を 読めません', e); }
+  }
 
   const css = document.createElement('style');
   css.textContent = '.sim-unreg{cursor:pointer;display:inline-block;font-size:9px;font-weight:700;color:#c92a2a;border:1px dashed #c92a2a;border-radius:3px;padding:0 3px;margin:1px 0}.sim-unreg:hover{background:#c92a2a;color:#fff}'
-    + '.sim-regt td{vertical-align:top}.sim-rf{display:inline-flex;flex-direction:column;margin:0 6px 4px 0;font-size:10px;color:var(--text2)}.sim-rf input{font-size:12px;padding:2px 4px;width:150px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:4px}'
+    + '.sim-rf{display:inline-flex;flex-direction:column;margin:0 6px 4px 0;font-size:10px;color:var(--text2)}.sim-rf input{font-size:12px;padding:2px 4px;width:150px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:4px}'
+    + '#sim-reg-ov [hidden]{display:none!important}.sim-rg{font-weight:700;font-size:13px;margin:12px 0 4px}.sim-rw{border:1px solid var(--border);border-radius:6px;padding:7px 10px;margin:0 0 5px}.sim-rw.pick{border-color:#f59f00;background:rgba(245,159,0,.16)}.sim-rw.done{opacity:.5;background:var(--surface2)}'
+    + '.sim-rq{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sim-qt{flex:1 1 300px;font-size:13px;font-weight:600}.sim-rb{display:flex;gap:5px;align-items:center}.sim-rb button:disabled,#sim-reg-all:disabled{opacity:.4;cursor:not-allowed}.sim-ok{color:var(--success,#2b8a3e);font-size:12px}'
+    + '.sim-sel,.sim-inf{margin:6px 0 2px 24px;font-size:11px}.sim-oth{margin-top:14px;font-size:12px}.sim-oth summary{cursor:pointer;color:var(--text2)}.sim-at{display:block;width:100%;margin-top:4px;font-size:12px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:4px}'
     + '.sim-am{display:block;font-size:12px;margin:2px 0}.sim-af,.sim-aa{margin:2px 0 6px 20px}.sim-aq,.sim-as{font-size:12px;padding:3px 6px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:4px;margin:0 4px 4px 0}.sim-aq{width:170px}.sim-as{width:300px}.sim-aw{color:var(--danger);font-size:11px;font-weight:700}';
   document.head.appendChild(css);
 })();
