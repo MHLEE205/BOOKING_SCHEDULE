@@ -1840,7 +1840,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.51', date:'2026-12-28', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.52', date:'2026-12-28', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -9856,6 +9856,13 @@ window.B6SIM = {
     return {cp:true, rows:rows.map(r => ({id:String(r.crcf9_container_informationid).toLowerCase(), made:made.has(String(r.crcf9_container_informationid).toLowerCase()),
       det:str(r['_crcf9_booking_detail_id_value'+FVs]), work_date:str(r.crcf9_work_date).slice(0, 10), dray:str(r._crcf9_dray_id_value).toUpperCase(), dray_name:str(r['_crcf9_dray_id_value'+FVs]),
       dray_sched:str(r._crcf9_dray_schedule_id_value), plant:str(r['_crcf9_parker_plant_id_value'+FVs]), inc:str(r.crcf9_incoterms), einc:effOf(r).v}))};
+  },
+  /* v4.52: QTY は あるが 日付の ない Packer 行 (今 B-06 の 表に 読んで いる ブッキング だけ・港渡し は 除く) — 読み取り だけ */
+  undated(){
+    const out = []; S.bk.forEach(b => { if(b.deleted || b.region!=='KANTO') return; b.rows.forEach(a => {
+      if(a.deleted || blank(a.qty_raw) || (a.slots||[]).some(x => x.d) || slotPort({a:a, b:b})) return;
+      out.push({bookkey:b.bookkey, bkgRaw:firstLine(b.bkgno), port:str(b.port).trim().toUpperCase(), cycut:b.cycut||'', vessel:firstLine(b.vessel), short:packerShort(a.packer)||str(a.packer), hon:honOf(a), qty:firstLine(a.qty_raw)}); }); });
+    return out;
   },
   async b05rows(from, to){ return CFG.DEMO ? S.store.b05(from, to) : []; },   /* デモ の 合成 B-05 (実データ の 時は SIM が 自分で Dataverse を 読む) */
 };

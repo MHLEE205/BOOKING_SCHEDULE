@@ -242,7 +242,7 @@
     if(!api){ SIM.b6 = {ym:ym, slots:[], err:'B-06 の タブが 閉じているため B-06 の ブッキングを 読めません', loading:false}; return; }
     const rg = monthRange(ym), sh = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
     let raw; try{ raw = await SIM.net.cap(api.slots(sh(rg[0], -7), sh(rg[1], 7)), 60e3, 'B-06 の 応答が ありません'); }catch(e){ SIM.net.need.b6 = 1; throw e; }   /* 2次: 月の 前後 7 日 も (±2 日の 候補・月を またぐ ブッキング) */
-    SIM.b6 = {ym:ym, slots:(clone(raw) || []).filter(x => SIM.portOk(x.port)), err:null, loading:false};
+    SIM.b6 = {ym:ym, slots:(clone(raw) || []).filter(x => SIM.portOk(x.port)), err:null, loading:false, undated:(api.undated ? clone(api.undated()) || [] : []).filter(x => SIM.portOk(x.port))};
   }
   const recId = s => s._dvId || s.id;
   const inR = (d, sl) => sl.d2 ? (d >= sl.d && d <= sl.d2) : d === sl.d;
@@ -400,7 +400,7 @@
     if(f) Object.entries(f.doc.sched.del).forEach(([id, d]) => { const o = d.orig || {};
       if(str(o.leenai_scheddate).slice(0, 10) === ds) h += '<div class="sim-ln del" data-b="' + esc(firstLine(o.leenai_bkgno)) + '"><span class="sim-bd del">SIM削除</span><s>' + esc(o.leenai_truck) + ' ' + esc(o.leenai_packer) + ' ' + esc(o.leenai_scheduletime) + ' ' + esc(o.leenai_hon) + '本</s></div>'; });
     M.unarr.filter(x => x.d === ds && (SIM.showPast || !SIM.isPast(x.cycut))).forEach(x => {
-      h += '<div class="sim-unarr" data-b="' + esc(firstLine(x.bkgRaw)) + '" data-slot="' + esc(x.key) + '" title="B-06 に あるが B-05 に 無い — クリックで SIM に 追加">未手配 ' + esc(x.short || x.packer) + ' ' + (x.n == null ? '?' : esc(M.left(x))) + '本' + (x.d2 ? ' (〜' + esc(fmtMD(x.d2)) + ')' : '') + '<br>' + slotInfo(x) + '</div>';
+      h += '<div class="sim-unarr" data-b="' + esc(firstLine(x.bkgRaw)) + '" data-slot="' + esc(x.key) + '" title="" data-tip="">未手配 ' + esc(x.short || x.packer) + ' ' + (x.n == null ? '?' : esc(M.left(x))) + '本' + (x.d2 ? ' (〜' + esc(fmtMD(x.d2)) + ')' : '') + '<br>' + slotInfo(x) + '</div>';
     });
     const chips = SIM.unregChips ? SIM.unregChips(ds) : '';
     return h || chips ? '<div class="sim-sec">' + (h ? '<div class="sim-lbl">🧪 SIM · B-06</div>' : '') + h + chips + '</div>' : '';

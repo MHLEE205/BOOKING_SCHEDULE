@@ -1,4 +1,5 @@
-/* SIM v2.4 (B-06 v4.51 · 2026-12-28): 🔗 を クリック → 同じ ブッキングの 強調を 残し (keep)、強調の 項目が なるべく 全部 見える 所まで 上下に スクロール (fit)・見えない 分は ▲▼ の 件数
+/* SIM v2.5 (B-06 v4.52 · 2026-12-28): 「未手配」 の 項目にも 説明の 小窓 (文は sim-plan.js の SIM.unpTip)
+   v2.4 (B-06 v4.51 · 2026-12-28): 🔗 を クリック → 同じ ブッキングの 強調を 残し (keep)、強調の 項目が なるべく 全部 見える 所まで 上下に スクロール (fit)・見えない 分は ▲▼ の 件数
    v2.3 (B-06 v4.48 · 2026-12-28): 🔗 の 小窓は 強調中の 同じ ブッキングの 項目も 隠さない 所に 出す (tipSpot)
    v2.2 (B-06 v4.46 · 2026-12-28): 🔗・「未」 の 説明 = 自前の 小窓 (#sim-tip)。その 日の 枠の 外の 横に 出して 予定の 行を 隠さない
    v2.1 (v4.45): 🔗 番号を クリック → B-06 の 窓で その ブッキングを 選択 (下の goB06 — 番号を 知らせる だけ)
@@ -121,9 +122,9 @@
   let tipEl = null, tipT = 0;
   const tEsc = s => str(s).replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
   function tipText(el){
-    const L = [el.dataset.tip || ''];
+    const un = el.classList.contains('sim-unarr'), L = [un && SIM.unpTip ? SIM.unpTip(el.dataset.slot) : el.dataset.tip || ''];
     el.querySelectorAll('[title]').forEach(e => { if(!e.classList.contains('sim-cand') && e.title) L.push('⚠ ' + e.title); });
-    if(!el.classList.contains('sim-db')){
+    if(!un && !el.classList.contains('sim-db')){
       const it = el.closest('.sched-item, .sim-ln'), K = new Set(str(it && it.dataset.b).split('\n').map(cpNorm).filter(Boolean));
       if(K.size){ const T = SIM.bkTrucks(b => K.has(cpNorm(b))); L.push('この月 ' + T.n + '台' + (T.days.length ? ' (' + T.days.slice(0, 8).join('·') + (T.days.length > 8 ? '…' : '') + ')' : '')); }
       if(el.dataset.go) L.push('クリック: B-06 で 選択');
@@ -176,9 +177,9 @@
   const tipOver = ev => { ptr.x = ev.clientX; ptr.y = ev.clientY; if(still){ if(Math.abs(ptr.x - still.x) < 3 && Math.abs(ptr.y - still.y) < 3) return; still = null; }
     const t = ev.target.closest ? ev.target : null; if(!t) return;
     if(t.closest('#sim-tip')){ clearTimeout(tipT); tipT = 0; return; }
-    const el = t.closest('#calGrid .sim-cpb, #calGrid .sim-lk, #calGrid .sim-db'); if(!el){ tipSoon(); return; }
+    const el = t.closest('#calGrid .sim-cpb, #calGrid .sim-lk, #calGrid .sim-db, #calGrid .sim-unarr'); if(!el){ tipSoon(); return; }
     clearTimeout(tipT); tipT = 0; if(el === tipEl) return;
-    if(hov) hoverOff(); tipEl = el; if(!el.classList.contains('sim-db')) hoverOn(el); tipShow(el); };
+    if(hov) hoverOff(); tipEl = el; if(!el.matches('.sim-db, .sim-unarr')) hoverOn(el); tipShow(el); };
   document.addEventListener('mouseover', tipOver); document.addEventListener('mousemove', tipOver);   /* mousemove = スクロールで 消えた 後 同じ 行の 上で 動かした 時 */
   document.addEventListener('mouseleave', tipSoon);
   document.addEventListener('scroll', ev => { if(tipEl && !(ev.target.closest && ev.target.closest('#sim-tip'))) tipOff(); }, true);
@@ -197,6 +198,7 @@
     try{ w.postMessage({type:'b05sim-select', id:id, bkg:L[goIx]}, location.origin); }catch(e){ say('B-06 に 知らせられません', 'err'); return; }
     goT = setTimeout(() => { if(id === goId) say('B-06 から 返事が ありません — B-06 を 再読み込み してください'); }, 10e3);
   }
+  SIM.goB06 = goB06; SIM.goYm = go;   /* 上の 「未手配」 の 一覧 (sim-plan.js) も 同じ 道を 使う */
   const GO_TX = {none:'B-06 に この 番号は ありません',
     editing:'B-06 で 入力中です — 入力を 終えてから もう一度', wait:'B-06 は 読み込み中です — 少し 待って もう一度', err:'B-06 で 探せませんでした — もう一度 押してください'};
   window.addEventListener('message', ev => {

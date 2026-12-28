@@ -1,11 +1,12 @@
-/* SIM v1.5 (B-06 v4.32 · 2026-12-24): COMPASS 連結 の 本数も 手配に 数える・窓に 「COMPASS で 連結済」
+/* SIM v1.6 (B-06 v4.52 · 2026-12-28): 右の 「未手配 店頭」 パネル → カレンダーへ (合計・ほかの 日付 = 項目の 小窓 unpTip・カレンダーに 出ない もの = 上の 1 行 paintLine)
+   v1.5 (B-06 v4.32 · 2026-12-24): COMPASS 連結 の 本数も 手配に 数える・窓に 「COMPASS で 連結済」
    v1.4 (v4.31): 作業・ドレー の 渡し条件が ルールと 違う 時は ⚠ 要確認 (chk)
    v1.3 (v4.30): 渡し条件は B-06 の 例外ルールの 後の 扱い (B6SIM の inc・einc)・港渡し の 行は 対象外
    v1.2 (v4.27): 未手配 = CY Cut が 過ぎた 分は ふだん 隠す */
 /* B-05 SIM(TEST) 2次 (B-06 v4.10) — sim-plan.js. sim-layer.js・sim-master.js の 後に 読む。
    ① トラック 登録・編集 窓に 「この トラックの ブッキング」 候補 (同じ 営業所・日付 ±2 日・店頭・残 本数 > 0 — 点数順 3 件 + 他を探す)。
       ★ 自動で 連結 しない: 候補が 1 つ でも 「推奨」 の 印 だけ。担当者が 押して 選び、保存で SIM (sim/b05) の links に 入る。
-   ② 「未手配 店頭」 パネル (カレンダーの 右): トラックが 足りない B-06 店頭 ブッキング (CY Cut の 近い 順)。押すと その日に 追加 窓 (値 + 候補 選択済み)。
+   ② 未手配 店頭: トラックが 足りない B-06 店頭 ブッキング。日付の 欄の 「未手配」 に 出ない もの だけ カレンダーの 上の 1 行に。
    ③ COMPASS プレビュー (書き込み なし): 連結した 予定ごとに、B-06 が 作った 作業・ドレー の 行の どれに ドレー会社・作業日・dray_schedule が 入るか。
    Dataverse・COMPASS への 書き込みは 無い (読み取りは B-06 の B6SIM.ci — 読み取り だけ)。 */
 (function(){
@@ -195,42 +196,67 @@
     finally{ SIM.pendingLink = null; }   /* DV に 送らない 経路 (ローカル だけ) でも 残さない */
   };
 
-  /* ══ 未手配 店頭 パネル ══ */
-  function panelOpen(){ try{ return localStorage.getItem('b05_simUnp') !== '0'; }catch(e){ return true; } }
-  function paintPanel(){
-    const col = document.querySelector('.purchase-col'); if(!col) return;
+  /* ══ 未手配 店頭 (v4.52: 右の パネルは やめた) ══
+     日付の 欄に 「未手配」 が 出て いる ブッキングは そこの 小窓 (unpTip)。出て いない もの だけ 上の 1 行に 分けて 出す:
+     不足 = この月の 日付の 分が 足りない のに 欄に 出ない (候補の 中・本数 だけ 足りない) / 未定 = 日付の ない QTY / 他の月 = 残りは ほかの 月の 日付 */
+  const sp = x => md(x.d) + (x.d2 ? '〜' + md(x.d2) : '') + (x.n != null ? '(' + x.n + ')' : '');
+  const undOf = bk => (SIM.b6.undated || []).filter(u => u.bookkey === bk);
+  /* その ブッキングの 日付 全部: 読んだ 枠 + (行の 日付 — 前後 7 日より 先の 月も) */
+  function allDays(B){
+    const L = B.slots.slice(); (B.slots[0].rows || []).forEach(w => w.ds.forEach(x => { if(!L.some(y => y.d === x.d && str(y.d2) === str(x.d2))) L.push(x); }));
+    return L.sort((a, b) => a.d.localeCompare(b.d));
+  }
+  SIM.unpTip = function(key){
+    const x = (SIM.b6.slots || []).find(s => s.key === key), B = x && books().get(x.bookkey); if(!B) return '';
+    const D = allDays(B), U = undOf(B.bookkey), pk = Array.from(new Set(Array.from(B.rows.values()).map(r => r.short || r.packer))), cy = B.cycut ? days(B.cycut, SIM.today()) : null;
+    return ['必要 ' + B.need + '本 / 手配 ' + B.arranged + '本', 'QTY: ' + D.map(sp).concat(U.map(u => '日付未定 ' + u.qty)).join('・'), pk.length > 1 ? '圧縮場: ' + pk.join('・') : '',
+      cy != null && cy >= 0 && cy <= 3 ? 'CY Cut まで ' + (cy ? cy + '日' : '今日') : '', B.tento === null ? '渡し条件: 不明' : '', 'クリック: トラックを 追加'].filter(Boolean).join('\n');
+  };
+  function sortOut(){
+    const ym = curYm(), [m0, m1] = monthRange(ym), out = {lack:[], und:[], oth:[], past:0}, M = SIM.match; if(SIM.b6.ym !== ym || !M) return out;
+    const inM = x => (x.d2 || x.d) >= m0 && x.d <= m1, BM = books(), card = new Set(M.unarr.filter(x => x.d >= m0 && x.d <= m1).map(x => x.bookkey)), seen = new Set();
+    const hide = cy => SIM.isPast(cy) && (out.past++, !SIM.showPast);
+    BM.forEach(B => {
+      if((B.tento === false && !B.chk) || !(B.remain > 0) || !B.slots.some(inM)) return;
+      seen.add(B.bookkey); if(hide(B.cycut) || card.has(B.bookkey)) return;
+      const D = allDays(B), far = D.filter(x => !inM(x)).concat(D.filter(x => inM(x) && x.d < m0)), here = B.slots.filter(x => x.d >= m0 && x.d <= m1).reduce((t, x) => t + (+x.n || 0), 0);
+      const it = {bk:B.bookkey, no:B.bkgRaw, cycut:B.cycut, vessel:firstLine(B.vessel), pk:Array.from(new Set(Array.from(B.rows.values()).map(r => r.short || r.packer))).join('・'), need:B.need, arr:B.arranged, chk:B.chk, inc:B.tento, q:D.map(sp).concat(undOf(B.bookkey).map(u => '日付未定 ' + u.qty)).join(' ')};
+      if(here > B.arranged) out.lack.push(it);
+      else if(undOf(B.bookkey).length) out.und.push(it);
+      else if(far.length){ const mid = Date.parse(ym + '-15'); it.ym = far.slice().sort((a, b) => Math.abs(Date.parse(a.d) - mid) - Math.abs(Date.parse(b.d) - mid))[0].d.slice(0, 7); out.oth.push(it); }
+      else out.lack.push(it);
+    });
+    /* この月の 枠が ない・日付の ない QTY だけの ブッキング */
+    const G = new Map(); (SIM.b6.undated || []).forEach(u => { if(seen.has(u.bookkey) || (BM.get(u.bookkey) && !(BM.get(u.bookkey).remain > 0))) return; (G.get(u.bookkey) || G.set(u.bookkey, []).get(u.bookkey)).push(u); });
+    G.forEach((L, bk) => { const u = L[0], k = normBkg(u.bkgRaw), need = L.reduce((t, x) => t + (+x.hon || 0), 0), arr = k ? SIM.bkTrucks(b => normBkg(b) === k).n : 0;
+      if((need && arr >= need) || hide(u.cycut)) return;
+      out.und.push({bk:bk, no:u.bkgRaw, cycut:u.cycut, vessel:u.vessel, pk:Array.from(new Set(L.map(x => x.short).filter(Boolean))).join('・'), need:need || '?', arr:arr, chk:'', inc:true, q:L.map(x => '日付未定 ' + x.qty).join(' ')}); });
+    const by = (a, b) => (a.cycut || '9999').localeCompare(b.cycut || '9999') || str(a.no).localeCompare(str(b.no)); [out.lack, out.und, out.oth].forEach(L => L.sort(by));
+    return out;
+  }
+  let lineOpen = '';   /* 開いて いる 月 */
+  function paintLine(){
+    const col = document.querySelector('.calendar-col'); if(!col) return;
     let el = document.getElementById('sim-unp');
     if(!el){
       el = document.createElement('div'); el.id = 'sim-unp'; el.className = 'sim-unp'; col.insertBefore(el, col.firstChild);
       el.addEventListener('click', ev => {
-        if(ev.target.closest('[data-tg]')){ try{ localStorage.setItem('b05_simUnp', panelOpen() ? '0' : '1'); }catch(e){} paintPanel(); return; }
-        const r = ev.target.closest('[data-bk]'); if(r) fromPanel(r.dataset.bk);
+        if(ev.target.closest('[data-tg]')){ lineOpen = lineOpen ? '' : curYm(); paintLine(); return; }
+        const r = ev.target.closest('[data-bk]'); if(!r) return;
+        if(r.dataset.k === 'oth'){ lineOpen = ''; SIM.goYm(r.dataset.ym); } else if(r.dataset.k === 'und') SIM.goB06(r); else { lineOpen = ''; paintLine(); fromPanel(r.dataset.bk); }
       });
       el.addEventListener('change', ev => { if(ev.target.id === 'sim-past'){ SIM.showPast = ev.target.checked; render(); } });
+      document.addEventListener('click', ev => { if(lineOpen && !(ev.target.closest && ev.target.closest('#sim-unp'))){ lineOpen = ''; paintLine(); } }, true);
+      document.addEventListener('keydown', ev => { if(ev.key === 'Escape' && lineOpen && !document.querySelector('.modal-overlay.open')){ lineOpen = ''; paintLine(); } });
     }
-    const ym = curYm(), [m0, m1] = monthRange(ym);
-    const inM = x => (x.d2 || x.d) >= m0 && x.d <= m1;
-    const all = SIM.b6.ym === ym ? Array.from(books().values()).filter(B => (B.tento !== false || B.chk) && B.remain > 0 && B.slots.some(inM))
-      .sort((a, b) => (a.cycut || '9999').localeCompare(b.cycut || '9999') || str(a.bkgRaw).localeCompare(str(b.bkgRaw))) : [];
-    const past = all.filter(B => SIM.isPast(B.cycut)).length, list = SIM.showPast ? all : all.filter(B => !SIM.isPast(B.cycut));
-    SIM.unp = list.map(B => B.bookkey);
-    const op = panelOpen();
-    let h = '<div class="sim-unp-h" data-tg="1" title="押すと 開く・閉じる">🚚 未手配 店頭 <b>' + list.length + '</b> <span class="muted">(B-06 · CY Cut 順)</span><span class="sim-unp-t">' + (op ? '▾' : '▸') + '</span></div>';
-    if(past || SIM.showPast) h += '<label class="muted" style="display:flex;align-items:center;gap:4px;font-size:11px;padding:2px 8px;cursor:pointer" title="CY Cut が 今日より 前の ブッキング（カレンダーの 未手配 も 一緒に — 開き直すと 隠れます）"><input type="checkbox" id="sim-past"' + (SIM.showPast ? ' checked' : '') + '> 過去も表示（CY Cut 済み ' + past + ' 件）</label>';
-    if(op){
-      if(SIM.b6.err) h += '<div class="sim-bkc-none">' + esc(SIM.b6.err) + '</div>';
-      else if(SIM.b6.ym !== ym) h += '<div class="sim-bkc-none">B-06 読込中…</div>';
-      else if(!list.length) h += '<div class="sim-bkc-none">トラックが 足りない 店頭 ブッキングは ありません</div>';
-      h += '<div class="sim-unp-l">' + list.map(B => {
-        const pk = Array.from(new Set(Array.from(B.rows.values()).map(r => r.short || r.packer))).join('・');
-        const q = B.slots.filter(inM).map(x => md(x.d) + (x.n != null ? '(' + x.n + ')' : '')).join(' ');
-        const cyN = B.cycut ? days(B.cycut, SIM.today()) : null;
-        return '<div class="sim-unp-r' + (cyN != null && cyN <= 3 ? ' hot' : '') + '" data-bk="' + esc(B.bookkey) + '" title="押すと その 日付に トラックを 追加（保存は ご自分で）">'
-          + '<div><b>' + esc(B.bkgRaw || '(BKG 未定)') + '</b>' + (B.cycut ? ' <span class="sim-cy">CY ' + esc(md(B.cycut)) + '</span>' : '') + (B.tento === null ? ' <span class="muted">渡し?</span>' : '') + (B.chk ? ' <span class="sim-warn" title="' + esc(B.chk) + '">⚠ 要確認</span>' : '') + '</div>'
-          + '<div class="muted">' + esc(firstLine(B.vessel)) + (B.vessel ? ' · ' : '') + esc(pk) + '</div>'
-          + '<div>必要 <b>' + esc(B.need) + '本</b> / 手配 <b>' + esc(B.arranged) + '本</b> <span class="muted">· QTY ' + esc(q) + '</span></div></div>';
-      }).join('') + '</div>';
-    }
+    const O = sortOut(), K = [['lack', '本数不足', O.lack, '押すと その 日付に トラックを 追加（保存は ご自分で）'], ['oth', '他の月', O.oth, '押すと その 月へ'], ['und', '日付未定', O.und, '押すと B-06 で 選択']].filter(k => k[2].length);
+    if(lineOpen !== curYm() || !K.length) lineOpen = '';
+    el.style.display = K.length || O.past || SIM.showPast ? '' : 'none';
+    let h = '<div class="sim-unp-h">' + (K.length ? '<button type="button" data-tg="1" title="日付の 欄に 出ない 未手配 — 押すと 一覧">未手配: ' + K.map(k => k[1] + ' <b>' + k[2].length + '</b>件').join(' · ') + ' ' + (lineOpen ? '▾' : '▸') + '</button>' : '<span>未手配:</span>')
+      + (O.past || SIM.showPast ? '<label class="muted" title="CY Cut が 今日より 前の ブッキング（日付の 欄の 未手配 も 一緒に — 開き直すと 隠れます）"><input type="checkbox" id="sim-past"' + (SIM.showPast ? ' checked' : '') + '> 過去も表示（CY Cut 済み ' + O.past + ' 件）</label>' : '') + '</div>';
+    if(lineOpen) h += '<div class="sim-unp-l">' + K.map(k => '<div class="sim-unp-g">' + k[1] + ' <span class="muted">' + esc(k[3]) + '</span></div>' + k[2].map(B => { const cyN = B.cycut ? days(B.cycut, SIM.today()) : null;
+      return '<div class="sim-unp-r' + (cyN != null && cyN >= 0 && cyN <= 3 ? ' hot' : '') + '" data-k="' + k[0] + '" data-bk="' + esc(B.bk) + '" data-go="' + esc(B.no) + '" data-ym="' + esc(B.ym || '') + '"><b>' + esc(B.no || '(BKG 未定)') + '</b>' + (B.cycut ? ' <span class="sim-cy">CY ' + esc(md(B.cycut)) + '</span>' : '')
+        + (B.inc === null ? ' <span class="muted">渡し?</span>' : '') + (B.chk ? ' <span class="sim-warn" title="' + esc(B.chk) + '">⚠ 要確認</span>' : '') + ' <span class="muted">' + esc([B.vessel, B.pk].filter(Boolean).join(' · ')) + '</span><br>必要 <b>' + esc(B.need) + '本</b> / 手配 <b>' + esc(B.arr) + '本</b> <span class="muted">· QTY ' + esc(B.q) + '</span></div>'; }).join('')).join('') + '</div>';
     el.innerHTML = h;
   }
   function fromPanel(bk){
@@ -308,7 +334,7 @@
     const info = document.getElementById('sim-info'); w.insertBefore(b, info || null);
   }
   const _render = render;
-  render = function(){ const r = _render.apply(this, arguments); try{ toolbarBtn(); paintPanel(); }catch(e){ console.warn(e); } return r; };
+  render = function(){ const r = _render.apply(this, arguments); try{ toolbarBtn(); paintLine(); }catch(e){ console.warn(e); } return r; };
 
   const css = document.createElement('style');
   css.textContent = '.sim-bkc{margin:6px 0 10px;padding:6px 8px;border:1px dashed #e8590c;border-radius:6px;display:flex;flex-direction:column;gap:4px}'
@@ -319,9 +345,9 @@
     + '.sim-bkc-sel{font-size:11.5px;padding:5px 7px;border-radius:5px;background:rgba(34,197,94,.14);border:1px solid #22c55e}.sim-bkc-sel button{margin-left:6px;font-size:11px;cursor:pointer;border:1px solid var(--border);border-radius:4px;background:var(--surface2);color:var(--text)}'
     + '.sim-bkc-note,.sim-bkc-none{font-size:11px;color:var(--text2)}.sim-bkc-s{display:flex;flex-direction:column;gap:3px}.sim-bkc-s input{font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text)}'
     + '.sim-cpn{color:#4dabf7}[data-theme="light"] .sim-cpn{color:#1864ab}.sim-rem{font-weight:700}.sim-rem.z{color:var(--text3)}.sim-warn{font-size:11.5px;color:#f59f00;margin:2px 0}'
-    + '.sim-unp{border:1px solid #e8590c;border-radius:8px;margin:0 0 8px;background:var(--surface)}.sim-unp-h{font-size:12px;font-weight:700;color:#e8590c;padding:6px 8px;cursor:pointer;display:flex;gap:6px;align-items:center}.sim-unp-t{margin-left:auto}'
-    + '.sim-unp-l{max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:3px;padding:0 6px 6px}.sim-unp-r{font-size:11px;line-height:1.45;padding:4px 6px;border:1px dashed var(--border);border-radius:5px;cursor:pointer}'
-    + '.sim-unp-r:hover{border-color:#e8590c;background:rgba(232,89,12,.08)}.sim-unp-r.hot .sim-cy{color:#f03e3e;font-weight:700}'
+    + '.sim-unp{position:relative;margin:0 0 8px;font-size:12px}.sim-unp-h{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.sim-unp-h button{border:1px solid #e8590c;background:none;color:#e8590c;border-radius:6px;padding:2px 9px;font-size:12px;font-family:inherit;font-weight:700;cursor:pointer}.sim-unp-h label{display:inline-flex;align-items:center;gap:4px;font-size:11px;cursor:pointer}'
+    + '.sim-unp-l{position:absolute;left:0;top:100%;z-index:90;margin-top:4px;width:min(520px,100%);max-height:320px;overflow:auto;box-sizing:border-box;padding:6px;border:1px solid #e8590c;border-radius:8px;background:var(--surface);box-shadow:0 6px 20px rgba(0,0,0,.35)}.sim-unp-g{font-weight:700;color:#e8590c;margin:4px 2px 3px}'
+    + '.sim-unp-r{font-size:11px;line-height:1.5;padding:4px 6px;margin-bottom:3px;border:1px dashed var(--border);border-radius:5px;cursor:pointer}.sim-unp-r:hover{border-color:#e8590c;background:rgba(232,89,12,.08)}.sim-unp-r.hot .sim-cy{color:#f03e3e;font-weight:700}'
     + '.sim-pv-bk{border:1px solid var(--border);border-radius:6px;padding:6px 8px;margin-bottom:8px}.sim-pv-bh{font-size:12.5px;font-weight:700;margin-bottom:4px}'
     + '.sim-pv-r{margin:4px 0 6px 6px}.sim-pv-rh{font-size:12px}.sim-pv-t{width:100%;font-size:11px;margin-top:3px}';
   document.head.appendChild(css);
