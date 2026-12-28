@@ -1,4 +1,5 @@
-/* SIM v1.9 (B-06 v4.43 · 2026-12-28): ✓ の 行は 先に 連結・B-06 の 記入と 違えば 「⚠ B-06 と 違う」・番号 検索 (sim-find.js) 用の data-b
+/* SIM v2.0 (B-06 v4.44 · 2026-12-28): 日付の 見出しに 連結の 印 (✓ 9/9・未 2)・SIM.bkTrucks (同じ ブッキングの 台数 — sim-find.js の hover 用)
+   v1.9 (B-06 v4.43 · 2026-12-28): ✓ の 行は 先に 連結・B-06 の 記入と 違えば 「⚠ B-06 と 違う」・番号 検索 (sim-find.js) 用の data-b
    v1.8 (B-06 v4.42 · 2026-12-28): 連結済の 予定は SIM · B-06 の 一覧に 出さない (畳む 行は やめた)・COMPASS の 行と 一覧の 判断を 揃えた (cpPairs)
    v1.7 (B-06 v4.41 · 2026-12-28): カレンダーの COMPASS ✓ の 行に 🔗 Booking no.・全部 連結済の 日の SIM · B-06 は 1 行に 畳む (表示 だけ)
    v1.5 (B-06 v4.32 · 2026-12-24): COMPASS 作業・ドレー と ✓ の 予定は その ブッキングと 自動 連結 表示 (保存しない)
@@ -427,10 +428,37 @@
       const tip = '本船: ' + (firstLine(x.vessel) || '—') + '\nCY Cut: ' + (fmtMD(x.cycut) || '—') + '\n搬入先: ' + (firstLine(x.delivery) || '—') + (q ? '\n? = B-05 の どの 予定の 行か 決められません（同じ 日・ドレーに 似た 予定が 複数）' : '');
       return t.slice(0, -6) + '<span class="sim-cpb" title="' + esc(tip) + '">🔗 ' + esc(firstLine(x.bkgRaw) || no || '(BKG 未定)') + (q ? ' <b>?</b>' : '') + '</span></div>'; });
   }
+  /* v4.44: その 日の 連結の 印。対象 = TOKYO・YOKOHAMA の 予定 (上の 絞り込みに 関係なく その 日 全部)。連結 = linkedOk (一覧から 消える もの と 同じ)。B-06 を 読めて いない 間は 出さない */
+  function dayBadge(ds, sun){
+    const M = SIM.match; if(!M || SIM.b6.ym !== M.ym || SIM.b6.err || SIM.b6.loading || !ds.startsWith(M.ym)) return '';
+    const N = {}, add = k => { N[k] = (N[k] || 0) + 1; }; let all = 0, ok = 0;
+    (S.schedules || []).forEach(r => { if(r.date !== ds || !SIM.schedOk(r)) return; all++;
+      const m = M.res.get(recId(r));
+      if(linkedOk(m)) ok++;
+      else add(!m ? '未連結' : m.cands ? '候補' : m.cp ? (m.cp.some(e => !e.slot) ? 'B-06 に ブッキングなし' : '⚠') : m.how === '選択' ? '⚠' : 'COMPASS 未入力（B-06 と 自動一致）'); });
+    M.unarr.forEach(x => { if(x.d === ds && (SIM.showPast || !SIM.isPast(x.cycut))) add('未手配'); });
+    const left = Object.values(N).reduce((t, n) => t + n, 0); if(!all && !left) return '';
+    const tip = left ? '残り ' + left + ' 件\n' + Object.keys(N).map(k => k + ' ' + N[k]).join('\n') + (all ? '\n連結済 ' + ok + '/' + all : '') : '予定 ' + all + ' 件 全部 連結済';
+    return '<span class="cell-badge sim-db ' + (left ? 'ng' : 'ok') + (sun ? ' sun' : '') + '" title="' + esc(tip) + '">' + (left ? '未 ' + left : '✓ ' + ok + '/' + all) + '</span>';
+  }
+  /* 同じ ブッキングの この月の 台数と 日付: COMPASS の 行 (1 行 = 1 台) + まだ COMPASS に ない 分の 予定。same(番号) = 同じ ブッキングか */
+  SIM.bkTrucks = function(same){
+    const M = SIM.match, D = new Set(); let n = 0; if(!M) return {n:0, days:[]};
+    const put = (d, k) => { if(k > 0){ n += k; D.add(d); } };
+    (S.compassSchedules || []).forEach(c => { if(str(c.date).startsWith(M.ym) && (!str(c.pol).trim() || SIM.portOk(c.pol)) && same(firstLine(c.bkgNo))) put(c.date, 1); });
+    (S.schedules || []).forEach(r => { if(!str(r.date).startsWith(M.ym) || !SIM.schedOk(r)) return;
+      const L = M.cp.get(recId(r)), m = M.res.get(recId(r)), b = L ? L.map(e => e.bkg) : recBkgs(r, m).split('\n');
+      if(b.some(same)) put(r.date, recHon(r) - (L ? L.reduce((t, e) => t + e.n, 0) : 0)); });
+    return {n:n, days:Array.from(D).sort().map(fmtMD)};
+  };
   const _bch = buildCellHTML;
   buildCellHTML = function(date, ds, slots, dayScheds, fulfillment, compassDay){
     let html = _bch.apply(this, arguments);
     try{ html = cpLineBkg(html, ds, dayScheds, compassDay); }catch(e){ console.warn('[B-05 SIM] 🔗BKG', e); }
+    try{   /* 平日・土 = 元の 印の 左・日曜 = 列が 細い ので 見出しの 下 */
+      const sun = date.getDay() === 0, b = dayBadge(ds, sun), at = '<span style="display:flex;gap:2px;">';
+      if(b) html = sun ? html.replace(/(<div class="cell-header">[\s\S]*?<\/div>)/, (t) => t + b) : html.replace(at, () => '<span class="sim-hb" style="display:flex;gap:2px;">' + b);
+    }catch(e){ console.warn('[B-05 SIM] 連結の 印', e); }
     const sec = cellSection(ds, dayScheds);
     if(sec){ const i = html.lastIndexOf('<div class="sched-section">'); html = i >= 0 ? html.slice(0, i) + sec + html.slice(i) : html + sec; }
     return html;
@@ -684,6 +712,8 @@
     + '.sim-ln{font-size:10px;line-height:1.35;color:var(--text2);margin:1px 0}.sim-ln.add{color:var(--text)}.sim-ln.del{opacity:.7}.sim-who{color:var(--text)}'
     + '.sim-bd{display:inline-block;font-size:9px;font-weight:700;padding:0 3px;border-radius:3px;margin-right:3px;background:var(--surface2);border:1px solid var(--border)}'
     + '.sim-bd.add{background:#e8590c;color:#fff;border-color:#e8590c}.sim-bd.mod{background:#f59f00;color:#000;border-color:#f59f00}.sim-bd.del{background:#868e96;color:#fff;border-color:#868e96}'
+    + '.sim-db{white-space:nowrap}.sim-db.ok{background:rgba(34,197,94,.2);color:var(--ok)}.sim-db.ng{background:#d6121f;color:#fff}.sim-db.sun{align-self:center;margin-top:3px;font-size:9px;line-height:1.25;padding:1px 3px;max-width:100%;white-space:normal;text-align:center}'
+    + '.sim-hb{flex-wrap:wrap;justify-content:flex-end}.sim-hb .cell-badge{white-space:nowrap}'
     + '.sim-ng{color:#f59f00;font-weight:700}[data-theme="light"] .sim-ng{color:#b45309}'
     + '.sim-cpb{display:inline-block;font-size:9px;font-weight:400;color:#4dabf7;margin-left:4px;white-space:nowrap}[data-theme="light"] .sim-cpb{color:#1864ab}'
     + '.sim-lk{font-size:10px}.sim-cp{color:#4dabf7}[data-theme="light"] .sim-cp{color:#1864ab}.sim-no{font-size:9px;color:var(--text3)}'

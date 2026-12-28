@@ -1,4 +1,5 @@
-/* SIM v1.9 (B-06 v4.43 · 2026-12-28): Booking 番号 検索 (見た目 だけ・書き込み なし)。
+/* SIM v2.0 (B-06 v4.44 · 2026-12-28): 🔗 番号に マウスを のせると この月の 同じ ブッキングを 強調 (下の hover)
+   v1.9 (v4.43): Booking 番号 検索 (見た目 だけ・書き込み なし)。
    カレンダーの 行 (sim-layer.js が 付けた data-b = その 行の Booking no.) の うち 合う もの = 赤い 太字・ほかは 薄く。
    比べ方は B-06 の 検索と 同じ cpNorm (全角・大小文字・記号・空白を 無視)・部分一致。ほかの 月は B-06 の QTY の 日付で 前後 3 か月を 調べる (読む だけ) */
 (function(){
@@ -54,9 +55,24 @@
     document.addEventListener('keydown', ev => { if(ev.key !== 'Escape' || ev.isComposing || !box().value || document.querySelector('.modal-overlay.open, #sim-pick')) return; ev.preventDefault(); clear(); });
   }
 
+  /* 🔗 番号 (COMPASS の 行・SIM の 一覧) に マウス → 同じ 番号の 項目 = 枠 + 地の 色・ほかは 少し 薄く。検索中は 枠 だけ (検索の 見た目が 先) */
+  let hov = null;
+  function hoverOff(){ const g = document.getElementById('calGrid'); hov = null; if(!g) return; g.classList.remove('sim-hovon'); g.querySelectorAll('.sim-hov').forEach(e => e.classList.remove('sim-hov')); }
+  function hoverOn(el){
+    const g = document.getElementById('calGrid'), it = el.closest('.sched-item, .sim-ln'), K = new Set(str(it && it.dataset.b).split('\n').map(cpNorm).filter(Boolean)); hoverOff(); hov = el; if(!K.size) return;
+    const same = b => K.has(cpNorm(b));
+    g.querySelectorAll('.sched-item, .sim-ln, .sim-unarr').forEach(e => { if(str(e.dataset.b).split('\n').some(same)) e.classList.add('sim-hov'); });
+    g.classList.add('sim-hovon');
+    if(el.dataset.t0 == null) el.dataset.t0 = el.title;
+    const T = SIM.bkTrucks(same); el.title = (el.dataset.t0 ? el.dataset.t0 + '\n' : '') + 'この月 ' + T.n + '台' + (T.days.length ? ' (' + T.days.slice(0, 8).join('·') + (T.days.length > 8 ? '…' : '') + ')' : '');
+  }
+  document.addEventListener('mouseover', ev => { const el = ev.target.closest && ev.target.closest('#calGrid .sim-cpb, #calGrid .sim-lk'); if(el === hov) return; if(el) hoverOn(el); else if(hov) hoverOff(); });
+  document.addEventListener('mouseleave', () => { if(hov) hoverOff(); });
+
   const _rc = renderCalendar;
   let ym0 = '';
   renderCalendar = function(){
+    hoverOff();
     const r = _rc.apply(this, arguments);
     try{ setup(); const ym = curYm(); if(ym !== ym0){ ym0 = ym; if(q()) soon(0); } paint(); }catch(e){ console.warn('[B-05 SIM] 検索', e); }
     return r;
@@ -69,6 +85,8 @@
     + '#sim-q-r{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--text2);flex-wrap:wrap}'
     + '.sim-q-go{border:1px solid var(--accent);background:none;color:var(--accent);border-radius:6px;font-size:11px;font-weight:700;padding:2px 7px;cursor:pointer;font-family:inherit}.sim-q-go:hover{background:var(--accent);color:#fff}'
     + '.sim-find .sched-item:not(.sim-hit),.sim-find .sim-ln:not(.sim-hit),.sim-find .sim-unarr:not(.sim-hit),.sim-find .kari-section,.sim-find .sim-unreg{opacity:.3;filter:grayscale(1)}'
+    + '.sim-cpb,.sim-lk{cursor:help}.sim-hov{outline:2px solid #f59f00;outline-offset:-1px;border-radius:3px}#calGrid.sim-hovon:not(.sim-find) .sim-hov{background:rgba(245,159,0,.28)!important}'
+    + '#calGrid.sim-hovon:not(.sim-find) :is(.sched-item,.sim-ln,.sim-unarr):not(.sim-hov){opacity:.5}'
     + '.sim-hit,.sim-hit *:not(.sim-bd):not(.match-badge){color:#ff6b6b!important;font-weight:700!important}[data-theme]:not([data-theme="dark"]) .sim-hit,[data-theme]:not([data-theme="dark"]) .sim-hit *:not(.sim-bd):not(.match-badge){color:#d6121f!important}';
   document.head.appendChild(css);
 })();
