@@ -184,7 +184,7 @@
     var url = '../' + (SIM.demo ? '?demo=1' : '');
     var w = null; try{ w = window.open('', 'LEENAI_B06'); }catch(e){}
     if(!w){ window.open(url, '_blank'); return; }
-    try{ if(w.location.href === 'about:blank') w.location.href = new URL(url, location.href).href; }catch(e){}
+    try{ if(w.location.href === 'about:blank') w.location.href = new URL(url, location.href).href; SIM.opener = w; }catch(e){}   /* v4.45: 開き直した B-06 と つなぐ (🔗 クリック・ログイン) */
     try{ w.focus(); }catch(e){}
   }
   SIM.backToB06 = backToB06;

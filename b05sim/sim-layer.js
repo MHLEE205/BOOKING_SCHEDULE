@@ -1,4 +1,5 @@
-/* SIM v2.0 (B-06 v4.44 · 2026-12-28): 日付の 見出しに 連結の 印 (✓ 9/9・未 2)・SIM.bkTrucks (同じ ブッキングの 台数 — sim-find.js の hover 用)
+/* SIM v2.1 (B-06 v4.45 · 2026-12-28): 🔗 に data-go = B-06 の Booking no. (クリック → B-06 で 選択 — sim-find.js)
+   v2.0 (B-06 v4.44 · 2026-12-28): 日付の 見出しに 連結の 印 (✓ 9/9・未 2)・SIM.bkTrucks (同じ ブッキングの 台数 — sim-find.js の hover 用)
    v1.9 (B-06 v4.43 · 2026-12-28): ✓ の 行は 先に 連結・B-06 の 記入と 違えば 「⚠ B-06 と 違う」・番号 検索 (sim-find.js) 用の data-b
    v1.8 (B-06 v4.42 · 2026-12-28): 連結済の 予定は SIM · B-06 の 一覧に 出さない (畳む 行は やめた)・COMPASS の 行と 一覧の 判断を 揃えた (cpPairs)
    v1.7 (B-06 v4.41 · 2026-12-28): カレンダーの COMPASS ✓ の 行に 🔗 Booking no.・全部 連結済の 日の SIM · B-06 は 1 行に 畳む (表示 だけ)
@@ -385,8 +386,8 @@
       const id = recId(s), st = stateOf(id), m = M.res.get(id);
       const badge = st === 'add' ? '<span class="sim-bd add">SIM新規</span>' : st === 'mod' ? '<span class="sim-bd mod">SIM変更</span>' : '';
       let link;
-      if(m && m.cp) link = '<span class="sim-lk sim-cp" title="COMPASS 作業・ドレー の 行と 一致（日付 + ドレー + 時間）' + (m.slot ? '' : ' — B-06 の この 月の 対象に この ブッキングは ありません') + '">🔗 <b>' + esc(cpTxt(m.cp, s.hon)) + '</b>（COMPASS）' + (m.slot && m.slot.chk ? ' <span style="color:#f59f00;font-weight:700" title="' + esc(m.slot.chk) + '">⚠ 要確認</span>' : '') + (m.ng.length ? ' <span class="sim-ng">⚠ B-06 と 違う: ' + esc(m.ng.join('、')) + '</span>' : '') + '</span>';
-      else if(m && m.slot) link = '<span class="sim-lk" title="B-06 と 連結 (' + esc(m.how) + ')">🔗 ' + slotInfo(m.slot) + (m.how === '選択' ? ' <span class="sim-cand" data-rec="' + esc(id) + '" title="選び直す">✎</span>' : '') + (m.cpNg ? ' <span style="color:#f59f00;font-weight:700" title="COMPASS: ' + esc(m.cpNg) + '">COMPASS と 違う ⚠</span>' : '') + '</span>';
+      if(m && m.cp) link = '<span class="sim-lk sim-cp" data-go="' + esc(goBkgs(m.cp.map(e => (e.slot ? firstLine(e.slot.bkgRaw) : '') || e.bkg))) + '" title="COMPASS 作業・ドレー の 行と 一致（日付 + ドレー + 時間）' + (m.slot ? '' : ' — B-06 の この 月の 対象に この ブッキングは ありません') + '">🔗 <b>' + esc(cpTxt(m.cp, s.hon)) + '</b>（COMPASS）' + (m.slot && m.slot.chk ? ' <span style="color:#f59f00;font-weight:700" title="' + esc(m.slot.chk) + '">⚠ 要確認</span>' : '') + (m.ng.length ? ' <span class="sim-ng">⚠ B-06 と 違う: ' + esc(m.ng.join('、')) + '</span>' : '') + '</span>';
+      else if(m && m.slot) link = '<span class="sim-lk" data-go="' + esc(goBkgs([firstLine(m.slot.bkgRaw)])) + '" title="B-06 と 連結 (' + esc(m.how) + ')">🔗 ' + slotInfo(m.slot) + (m.how === '選択' ? ' <span class="sim-cand" data-rec="' + esc(id) + '" title="選び直す">✎</span>' : '') + (m.cpNg ? ' <span style="color:#f59f00;font-weight:700" title="COMPASS: ' + esc(m.cpNg) + '">COMPASS と 違う ⚠</span>' : '') + '</span>';
       else if(m && m.cands) link = '<span class="sim-cand" data-rec="' + esc(id) + '">候補 ' + m.cands.length + '</span>';
       else link = M.slots.length || SIM.b6.ym === M.ym ? '<span class="sim-no">B-06 未連結</span>' : '';
       if(!badge && linkedOk(m)) return;   /* v4.42: 連結済 は 出さない — 見る ものだけ */
@@ -403,6 +404,7 @@
     const chips = SIM.unregChips ? SIM.unregChips(ds) : '';
     return h || chips ? '<div class="sim-sec">' + (h ? '<div class="sim-lbl">🧪 SIM · B-06</div>' : '') + h + chips + '</div>' : '';
   }
+  const goBkgs = a => Array.from(new Set(a.filter(Boolean))).join('\n');
   /* 番号 検索 (sim-find.js) 用: この 予定に つながる Booking no. (複数は 改行) */
   const recBkgs = (s, m) => (m && m.cp ? m.cp.map(e => e.bkg).concat(m.cp.map(e => e.slot ? firstLine(e.slot.bkgRaw) : '')) : m && m.slot ? [firstLine(m.slot.bkgRaw)] : [firstLine(s.leenai_bkgno || s.bkgno)]).filter(Boolean).join('\n');
   /* COMPASS (B-06 の ブッキングが 分かる もの だけ) か 人の 連結 で、⚠ が ない */
@@ -426,7 +428,7 @@
       const bk = cpBook({guid:str(c.bkgGuid).toLowerCase(), bkg:no}, M.slots); if(!bk) return t;
       const x = M.slots.filter(y => y.bookkey === bk).sort((a, b) => inR(ds, b) - inR(ds, a) || Math.abs(Date.parse(a.d) - Date.parse(ds)) - Math.abs(Date.parse(b.d) - Date.parse(ds)))[0];
       const tip = '本船: ' + (firstLine(x.vessel) || '—') + '\nCY Cut: ' + (fmtMD(x.cycut) || '—') + '\n搬入先: ' + (firstLine(x.delivery) || '—') + (q ? '\n? = B-05 の どの 予定の 行か 決められません（同じ 日・ドレーに 似た 予定が 複数）' : '');
-      return t.slice(0, -6) + '<span class="sim-cpb" title="' + esc(tip) + '">🔗 ' + esc(firstLine(x.bkgRaw) || no || '(BKG 未定)') + (q ? ' <b>?</b>' : '') + '</span></div>'; });
+      return t.slice(0, -6) + '<span class="sim-cpb" data-go="' + esc(goBkgs([firstLine(x.bkgRaw) || no])) + '" title="' + esc(tip) + '">🔗 ' + esc(firstLine(x.bkgRaw) || no || '(BKG 未定)') + (q ? ' <b>?</b>' : '') + '</span></div>'; });
   }
   /* v4.44: その 日の 連結の 印。対象 = TOKYO・YOKOHAMA の 予定 (上の 絞り込みに 関係なく その 日 全部)。連結 = linkedOk (一覧から 消える もの と 同じ)。B-06 を 読めて いない 間は 出さない */
   function dayBadge(ds, sun){

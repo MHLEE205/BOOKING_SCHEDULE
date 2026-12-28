@@ -1,4 +1,5 @@
-/* SIM v2.0 (B-06 v4.44 · 2026-12-28): 🔗 番号に マウスを のせると この月の 同じ ブッキングを 強調 (下の hover)
+/* SIM v2.1 (B-06 v4.45 · 2026-12-28): 🔗 番号を クリック → B-06 の 窓で その ブッキングを 選択 (下の goB06 — 番号を 知らせる だけ)
+   v2.0 (v4.44): 🔗 番号に マウスを のせると この月の 同じ ブッキングを 強調 (下の hover)
    v1.9 (v4.43): Booking 番号 検索 (見た目 だけ・書き込み なし)。
    カレンダーの 行 (sim-layer.js が 付けた data-b = その 行の Booking no.) の うち 合う もの = 赤い 太字・ほかは 薄く。
    比べ方は B-06 の 検索と 同じ cpNorm (全角・大小文字・記号・空白を 無視)・部分一致。ほかの 月は B-06 の QTY の 日付で 前後 3 か月を 調べる (読む だけ) */
@@ -64,10 +65,34 @@
     g.querySelectorAll('.sched-item, .sim-ln, .sim-unarr').forEach(e => { if(str(e.dataset.b).split('\n').some(same)) e.classList.add('sim-hov'); });
     g.classList.add('sim-hovon');
     if(el.dataset.t0 == null) el.dataset.t0 = el.title;
-    const T = SIM.bkTrucks(same); el.title = (el.dataset.t0 ? el.dataset.t0 + '\n' : '') + 'この月 ' + T.n + '台' + (T.days.length ? ' (' + T.days.slice(0, 8).join('·') + (T.days.length > 8 ? '…' : '') + ')' : '');
+    const T = SIM.bkTrucks(same); el.title = (el.dataset.t0 ? el.dataset.t0 + '\n' : '') + 'この月 ' + T.n + '台' + (T.days.length ? ' (' + T.days.slice(0, 8).join('·') + (T.days.length > 8 ? '…' : '') + ')' : '') + (el.dataset.go ? '\nクリック: B-06 で 選択' : '');
   }
   document.addEventListener('mouseover', ev => { const el = ev.target.closest && ev.target.closest('#calGrid .sim-cpb, #calGrid .sim-lk'); if(el === hov) return; if(el) hoverOn(el); else if(hov) hoverOff(); });
   document.addEventListener('mouseleave', () => { if(hov) hoverOff(); });
+
+  /* 🔗 番号を クリック → この SIM を 開いた B-06 に 番号だけ 知らせる (postMessage)。B-06 の 窓は 前に 出さない・予定の 窓も 開かない。
+     番号が 2 つ以上の 行は 押す たびに 次の 番号。B-06 は 結果を 返す (state) — 返事が なければ 古い 版 */
+  let goId = 0, goT = 0, goLast = '', goIx = 0;
+  const say = (m, t) => toast(m, t || 'info');
+  function goB06(el){
+    const L = str(el.dataset.go).split('\n').filter(Boolean); if(!L.length){ say('Booking 番号が まだ ないので B-06 で 選べません'); return; }
+    goIx = goLast === el.dataset.go ? (goIx + 1) % L.length : 0; goLast = el.dataset.go;
+    const w = SIM.opener; let ok = false; try{ ok = !!w && !w.closed && !!w.B6SIM; }catch(e){}
+    if(!ok){ say('B-06 が 開いていません — 上の「← B-06」で 開けます'); return; }
+    const id = ++goId; clearTimeout(goT);
+    try{ w.postMessage({type:'b05sim-select', id:id, bkg:L[goIx]}, location.origin); }catch(e){ say('B-06 に 知らせられません', 'err'); return; }
+    goT = setTimeout(() => { if(id === goId) say('B-06 から 返事が ありません — B-06 を 再読み込み してください'); }, 10e3);
+  }
+  const GO_TX = {hidden:'B-06 の 絞り込みで 見えません — B-06 の 案内の「解除」で 表示', range:'B-06 の Cut の 期間の 外です — B-06 の 案内の「解除」で 表示', none:'B-06 に この 番号は ありません',
+    editing:'B-06 で 入力中です — 入力を 終えてから もう一度', wait:'B-06 は 読み込み中です — 少し 待って もう一度', err:'B-06 で 探せませんでした — もう一度 押してください'};
+  window.addEventListener('message', ev => {
+    const d = ev.data; if(ev.origin !== location.origin || ev.source !== SIM.opener || !d || d.type !== 'b05sim-select-r' || d.id !== goId) return;
+    clearTimeout(goT); if(Object.prototype.hasOwnProperty.call(GO_TX, d.state)) say(GO_TX[d.state]);
+  });
+  document.addEventListener('click', ev => {
+    const t = ev.target.closest ? ev.target : null, el = t && !t.closest('.sim-cand') && t.closest('#calGrid .sim-cpb, #calGrid .sim-lk'); if(!el) return;
+    ev.stopPropagation(); ev.preventDefault(); goB06(el);
+  }, true);
 
   const _rc = renderCalendar;
   let ym0 = '';
@@ -85,7 +110,7 @@
     + '#sim-q-r{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--text2);flex-wrap:wrap}'
     + '.sim-q-go{border:1px solid var(--accent);background:none;color:var(--accent);border-radius:6px;font-size:11px;font-weight:700;padding:2px 7px;cursor:pointer;font-family:inherit}.sim-q-go:hover{background:var(--accent);color:#fff}'
     + '.sim-find .sched-item:not(.sim-hit),.sim-find .sim-ln:not(.sim-hit),.sim-find .sim-unarr:not(.sim-hit),.sim-find .kari-section,.sim-find .sim-unreg{opacity:.3;filter:grayscale(1)}'
-    + '.sim-cpb,.sim-lk{cursor:help}.sim-hov{outline:2px solid #f59f00;outline-offset:-1px;border-radius:3px}#calGrid.sim-hovon:not(.sim-find) .sim-hov{background:rgba(245,159,0,.28)!important}'
+    + '.sim-cpb,.sim-lk{cursor:pointer}.sim-cpb:hover,.sim-lk:hover{text-decoration:underline}.sim-hov{outline:2px solid #f59f00;outline-offset:-1px;border-radius:3px}#calGrid.sim-hovon:not(.sim-find) .sim-hov{background:rgba(245,159,0,.28)!important}'
     + '#calGrid.sim-hovon:not(.sim-find) :is(.sched-item,.sim-ln,.sim-unarr):not(.sim-hov){opacity:.5}'
     + '.sim-hit,.sim-hit *:not(.sim-bd):not(.match-badge){color:#ff6b6b!important;font-weight:700!important}[data-theme]:not([data-theme="dark"]) .sim-hit,[data-theme]:not([data-theme="dark"]) .sim-hit *:not(.sim-bd):not(.match-badge){color:#d6121f!important}';
   document.head.appendChild(css);

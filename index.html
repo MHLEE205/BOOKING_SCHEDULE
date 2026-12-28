@@ -1475,6 +1475,8 @@ html.b6-emb .b6-sum{font-size:11px;gap:8px}
 .b6-t tr.b6-rohit.top.bot>td{box-shadow:inset 0 2px 0 #e8590c,inset 0 -2px 0 #e8590c}
 .b6-t tr.b6-roflash>td{animation:b6roflash .45s ease-in-out 4}
 @keyframes b6roflash{50%{background-color:rgba(232,89,12,.45)}}
+#b6-simnote{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9000;display:flex;align-items:center;gap:10px;max-width:92vw;padding:8px 12px;border-radius:10px;background:var(--surface2);color:var(--text);border:1px solid #e8590c;box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:13px}
+#b6-simnote button{border:1px solid var(--border);background:none;color:var(--text);border-radius:6px;padding:3px 10px;cursor:pointer;font:inherit}#b6-simnote button.go{background:#e8590c;border-color:#e8590c;color:#fff;font-weight:700}
 </style>
 </head>
 <body>
@@ -1834,7 +1836,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.44', date:'2026-12-28', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.45', date:'2026-12-28', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -9837,6 +9839,70 @@ window.B6SIM = {
   },
   async b05rows(from, to){ return CFG.DEMO ? S.store.b05(from, to) : []; },   /* デモ の 合成 B-05 (実データ の 時は SIM が 自分で Dataverse を 読む) */
 };
+/* v4.45: B-05 SIM で 🔗 番号を 押した → この 表で その ブッキングを 選ぶ (表示・選択 だけ)。受け取る のは 同じ 出所の 番号 (文字) だけ。
+   絞り込み・期間で 見えない 時は 勝手に 変えず 「解除」 の 案内 (港の タブ だけは 切り替える)。同じ 番号が 複数 = 押す たびに 次へ */
+let simSelSeq = 0;
+const simPort = b => str(b.port).trim().toUpperCase();
+const SIM_FLT = [['担当', () => S.staff, v => { S.staff = v || ''; }]].concat([['承認', '#f-appr'], ['表示', '#f-view'], ['Packer', '#f-packer'], ['検索', '#f-q']].map(([n, q]) => [n, () => $(q).value, v => { $(q).value = v || ''; }]),
+  [['Packer 未割当', '#f-nopk'], ['削除済み', '#f-del']].map(([n, q]) => [n, () => $(q).checked, v => { $(q).checked = !!v; }]));
+/* b を 隠して いる 絞り込み (1 つずつ だけ かけて 調べ、元に 戻す) */
+function simBlock(b){
+  const old = SIM_FLT.map(f => f[1]()), pt = S.port, rg = S.region, out = [];
+  try{ S.port = ''; S.region = 'ALL'; SIM_FLT.forEach(f => f[2]('')); SIM_FLT.forEach((f, i) => { if(!old[i]) return; f[2](old[i]); if(!visibleBookings().includes(b)) out.push(f); f[2](''); }); }
+  finally{ SIM_FLT.forEach((f, i) => f[2](old[i])); S.port = pt; S.region = rg; visibleBookings(); }
+  if(isHidBk(b) && !S.showHid) out.push(['🙈 非表示', null, () => { S.showHid = true; }]);
+  return out;
+}
+function simNote(tx, go){
+  const o = document.getElementById('b6-simnote'); if(o) o.remove(); if(!tx) return;
+  const d = document.createElement('div'); d.id = 'b6-simnote'; d.setAttribute('role', 'status'); d.innerHTML = '<span>'+esc(tx)+'</span><button class="go">解除</button><button class="x" title="閉じる">✕</button>';
+  d.querySelector('.go').addEventListener('click', () => { if(S.editing){ toast('入力を 終えてから 押してください', 'warn'); return; } d.remove(); go(); }); d.querySelector('.x').addEventListener('click', () => d.remove());
+  document.body.appendChild(d);
+}
+function simShow(b, draw){
+  const p = simPort(b), sw = (S.region!=='ALL' && b.region!==S.region) || (!!S.port && S.port!==(p || '__blank'));
+  if(S.editing && (sw || draw)) return 'editing';
+  const tb = document.querySelector('.b6-tab[data-tab="board"]'); if(tb && !tb.classList.contains('on')) tb.click();
+  if(sw){ S.port = p; S.region = 'ALL'; }
+  if(sw || draw){ renderBoard(); memoFollow(); }
+  const trs = $$('#b6-board tr[data-k="'+CSS.escape(b.bookkey)+'"]'); if(!trs.length) return 'none';
+  selectBooking(b.bookkey);
+  trs[0].scrollIntoView({block:'center', inline:'nearest'});
+  trs.forEach(tr => { tr.classList.remove('b6-roflash'); void tr.offsetWidth; tr.classList.add('b6-roflash'); setTimeout(() => tr.classList.remove('b6-roflash'), 2000); });
+  return 'ok';
+}
+async function simSelect(raw){
+  const seq = ++simSelSeq, key = cpNorm(raw); simNote(''); if(!key) return 'none'; if(!S.ready) return 'wait';
+  const same = b => !b.deleted && str(b.bkgno).split(/\r?\n/).some(x => cpNorm(x)===key);
+  const L = Array.from(S.bk.values()).filter(same).sort(cutCmp);
+  if(!L.length){   /* 表の 期間 (Cut) の 外 か */
+    let F; try{ F = (await S.store.searchBookings(raw.trim())).filter(same).sort(cutCmp); }catch(e){ return 'err'; }
+    if(seq!==simSelSeq) return 'old'; if(!F.length) return 'none';
+    const x = F[0];
+    simNote('「'+raw.trim()+'」は フィルターで非表示 — Cut の 期間の 外（'+(x.cycut ? 'Cut '+x.cycut.slice(5).replace('-', '/') : 'Cut 未定')+'）', async () => {   /* 今だけ 広げる (覚えて いる 期間は 変えない) */
+      clearTimeout(S.rangeT); S.rangeT = null; S.rangeD = false;
+      if(!x.cycut) $('#f-noetd').checked = true; else { $('#f-from').value = x.cycut < S.range.from ? x.cycut : S.range.from; $('#f-to').value = x.cycut > S.range.to ? x.cycut : S.range.to; }
+      await loadBoard(); const b = S.bk.get(x.bookkey); if(!b || S.editing || seq!==simSelSeq) return;
+      const w = simBlock(b); w.forEach(f => f[2]('')); simShow(b, w.length > 0); });
+    return 'range';
+  }
+  const at = L.findIndex(b => b.bookkey===S.selBk), blk = new Map(L.map(b => [b, simBlock(b)])), V = L.filter(b => !blk.get(b).length);
+  if(!V.length){
+    const b = L[0], w = blk.get(b);
+    simNote('「'+raw.trim()+'」は フィルターで非表示 — '+w.map(f => f[0]).join('・'), () => { if(S.bk.get(b.bookkey)!==b){ simSelect(raw); return; } w.forEach(f => f[2]('')); simShow(b, true); });
+    return 'hidden';
+  }
+  const b = at < 0 ? V[0] : V.find(x => L.indexOf(x) > at) || V[0], r = simShow(b);
+  if(r==='ok' && L.length > 1) toast('同じ Booking no. が '+L.length+' 件 — もう一度 押すと 次へ（'+cpPairTxt(b.bkgno, b.invoiceno)+'）', 'info');
+  return r;
+}
+window.addEventListener('message', async ev => {
+  if(ev.origin!==location.origin || !ev.source || ev.source===window) return;
+  const d = ev.data; if(!d || typeof d!=='object' || d.type!=='b05sim-select' || typeof d.bkg!=='string' || !d.bkg.trim() || d.bkg.length > 60 || !Number.isInteger(d.id)) return;
+  if(RO.on || B6_PARKED || S.lender) return;
+  let st = 'err'; try{ st = await simSelect(d.bkg); }catch(e){ console.warn('[B-06] SIM からの 選択', e); }
+  if(st!=='old') try{ ev.source.postMessage({type:'b05sim-select-r', id:d.id, state:st}, location.origin); }catch(e){}
+});
 let b05SimWin = null;
 function openB05Sim(){
   if(b05SimWin && !b05SimWin.closed){ try{ b05SimWin.focus(); }catch(e){} return; }
