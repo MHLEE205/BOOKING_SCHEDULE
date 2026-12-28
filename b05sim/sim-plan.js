@@ -66,6 +66,7 @@
     if(a.length < 2) return false;
     return (b.length >= 2 && (b.includes(a) || a.includes(b))) || (c.length >= 2 && (a.includes(c) || c.includes(a)));
   }
+  SIM.pkHit = pkHit;
   const dd = (ds, x) => x.d2 ? (ds >= x.d && ds <= x.d2 ? 0 : Math.min(Math.abs(days(ds, x.d)), Math.abs(days(ds, x.d2)))) : Math.abs(days(ds, x.d));
 
   /* 候補 — 点数: 日付 (同じ日 +40・1 日差 +15・2 日差 −10)・残 本数が この トラックの 本数 以上 +10・
