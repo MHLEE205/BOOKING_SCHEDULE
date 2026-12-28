@@ -1475,6 +1475,10 @@ html.b6-emb .b6-sum{font-size:11px;gap:8px}
 .b6-t tr.b6-rohit.top.bot>td{box-shadow:inset 0 2px 0 #e8590c,inset 0 -2px 0 #e8590c}
 .b6-t tr.b6-roflash>td{animation:b6roflash .45s ease-in-out 4}
 @keyframes b6roflash{50%{background-color:rgba(232,89,12,.45)}}
+.b6-t tr.b6-simflash>td{animation:b6roflash .45s ease-in-out var(--fd,0s) 2}
+.b6-t tr.b6-simpin>td{background-image:linear-gradient(rgba(232,89,12,.10),rgba(232,89,12,.10))}
+.b6-simtag{display:block;font-weight:700;font-size:10px;line-height:1.25;color:#e8590c;white-space:nowrap}.b6-t tr.bsel .b6-simtag{color:#fff}
+.b6-simtag button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0 0 0 3px}
 #b6-simnote{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9000;display:flex;align-items:center;gap:10px;max-width:92vw;padding:8px 12px;border-radius:10px;background:var(--surface2);color:var(--text);border:1px solid #e8590c;box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:13px}
 #b6-simnote button{border:1px solid var(--border);background:none;color:var(--text);border-radius:6px;padding:3px 10px;cursor:pointer;font:inherit}#b6-simnote button.go{background:#e8590c;border-color:#e8590c;color:#fff;font-weight:700}
 </style>
@@ -1836,7 +1840,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.50', date:'2026-12-28', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.51', date:'2026-12-28', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -2561,13 +2565,16 @@ function visibleBookings(){
     if(!Q.dates.length) return T.some(v => v.includes(F.q));
     /* 12-13 の 形は 番号の 一部 かも しれない → 今まで通り 文字でも */
     return Q.dates.every(D => qdBk(b, D) || (D.hy && T.some(v => v.includes(D.raw)))) && (!Q.rest || T.some(v => v.includes(Q.rest))); });
-  if(F.sort==='seq') list.sort((a,b)=>(a.seq||0)-(b.seq||0));
-  else if(F.sort==='cut') list.sort(cutCmp);
-  else list.sort((a,b)=> (a.etd||'9999-99-99').localeCompare(b.etd||'9999-99-99') || (a.seq||0)-(b.seq||0));
+  /* v4.51: B-05 SIM の 🔗 から 来た 1 件は 絞り込みに かかって いても 出す (S.simPin・元の 並びの 所) */
+  const pin = S.simPin && S.bk.get(S.simPin.k), pinIn = !!pin && !pin.deleted && !list.includes(pin); if(pinIn) list.push(pin);
+  if(S.simPin) S.simPin.extra = pinIn || !!(pin && pin._simOos);
+  const cmp = F.sort==='seq' ? (a,b)=>(a.seq||0)-(b.seq||0) : F.sort==='cut' ? cutCmp : (a,b)=> (a.etd||'9999-99-99').localeCompare(b.etd||'9999-99-99') || (a.seq||0)-(b.seq||0);
+  list.sort(cmp);
   /* Cut・ETD を書き換えた直後は 行を動かさない (急に行が飛んでいた — ユーザー 2026-11-16)。「↕ 並べ替える」で並べ直す */
   if(S.keepOrder && S.keepOrder.sort===F.sort){
     const ix = S.keepOrder.idx, big = 1e9;
     list.sort((a, b) => (ix.has(a.bookkey) ? ix.get(a.bookkey) : big) - (ix.has(b.bookkey) ? ix.get(b.bookkey) : big));
+    if(pinIn && !ix.has(pin.bookkey)){ list.splice(list.indexOf(pin), 1); const i = list.findIndex(x => cmp(x, pin) > 0); list.splice(i < 0 ? list.length : i, 0, pin); }
   } else if(S.keepOrder) resortNow(true);
   return list;
 }
@@ -2990,13 +2997,14 @@ function renderBoard(){
   S._dupRev = (S._dupRev || 0) + 1;   /* 重複 Booking no. の索引を 描くたびに 1 回だけ作り直す */
   if(S.editing || CRZ){ S.renderPending = true; return; }   /* 列の 幅を ドラッグ中は 終わってから 描く (v3.46) */
   crzClear();
+  simPinCheck();
   const F = filt();
   renderChips();
-  const list = visibleBookings();
+  const list = visibleBookings(), cnt = list.filter(b => !simExtra(b));   /* cnt = 件数・本数 (📌 B-05 の 臨時の 行は 数えない) */
   /* 要約 */
   let unap=0, nopk=0, hon=0;
-  list.forEach(b => { if(b.deleted) return; if((b.approval||'NONE')==='NONE') unap++; if(noPacker(b)) nopk++; b.rows.forEach(a => { if(!a.deleted) hon += honOf(a); }); });
-  $('#b6-sum').innerHTML = '<span>ブッキング <b>'+list.filter(b=>!b.deleted).length+'</b></span><span class="warn">未承認 <b>'+unap+'</b></span><span class="warn">Packer未割当 <b>'+nopk+'</b></span><span>本数 <b>'+hon+'</b></span>';
+  cnt.forEach(b => { if(b.deleted) return; if((b.approval||'NONE')==='NONE') unap++; if(noPacker(b)) nopk++; b.rows.forEach(a => { if(!a.deleted) hon += honOf(a); }); });
+  $('#b6-sum').innerHTML = '<span>ブッキング <b>'+cnt.filter(b=>!b.deleted).length+'</b></span><span class="warn">未承認 <b>'+unap+'</b></span><span class="warn">Packer未割当 <b>'+nopk+'</b></span><span>本数 <b>'+hon+'</b></span>';
   if(!list.length){ $('#b6-board').innerHTML = '<div class="b6-empty">表示するブッキングがありません（ETD 期間・フィルターを確認してください）</div>'; return; }
   /* 全地域: 地域ごとに表を分ける (地域で列が違うため) */
   const groups = S.region==='ALL'
@@ -3012,8 +3020,8 @@ function renderBoard(){
     pts.forEach(p => {
       const all = g.list.filter(b => str(b.port).trim().toUpperCase()===p);
       /* 個別の非表示 (人ごと — ユーザー 2026-11-19): 隠したブッキングは 数だけ見出しに出す。「表示」を押すと薄く出す */
-      const hid = all.filter(b => isHidBk(b)).length;
-      tabs.push({r:g.r, p:p, k:g.r.code+':'+p, hid:hid, sub:all, nShow:S.showHid ? all.length : all.length - hid});
+      const hid = all.filter(b => isHidBk(b) && !simExtra(b)).length, pinH = all.some(b => isHidBk(b) && isSimPin(b) && !simExtra(b)) ? 1 : 0;
+      tabs.push({r:g.r, p:p, k:g.r.code+':'+p, hid:hid, sub:all, nShow:S.showHid ? all.length : all.length - hid + pinH});
     });
   });
   /* 表の順番: どの港の表にも ▲▼ (ユーザー 2026-11-18)。並べ替えた順は人ごとに記憶、まだ並べ替えていない表は地域の順 */
@@ -3025,7 +3033,7 @@ function renderBoard(){
   tabs.forEach((t, ti) => {
     const p = t.p;
     const badge = p ? '<span class="rhp"'+scStyle(portColor(p))+' title="'+esc(portStaff(p).map(staffName).join(' ／ '))+'">'+esc(p)+'</span>' : '<span class="rhp" style="--sc:#868e96">港未入力</span>';
-    if(S.region==='ALL' || tabs.length>1) h += '<div class="b6-rhd" data-tk="'+esc(t.k)+'">'+badge+'<span class="rht">'+esc(t.r.tab)+'</span><span class="n">'+t.sub.filter(b=>!b.deleted && !isHidBk(b)).length+' 件</span>'
+    if(S.region==='ALL' || tabs.length>1) h += '<div class="b6-rhd" data-tk="'+esc(t.k)+'">'+badge+'<span class="rht">'+esc(t.r.tab)+'</span><span class="n">'+t.sub.filter(b=>!b.deleted && !isHidBk(b) && !simExtra(b)).length+' 件</span>'
       + (tabs.length>1 ? '<span class="rmv"><button data-rmv="-1" title="この表を上へ"'+(ti===0?' disabled':'')+'>▲</button><button data-rmv="1" title="この表を下へ"'+(ti===tabs.length-1?' disabled':'')+'>▼</button></span>' : '')
       + hidChip(t.hid) + '</div>';
     else h += '<div class="b6-rhd">'+hidChip(t.hid)+'</div>';
@@ -3036,6 +3044,7 @@ function renderBoard(){
   S.renderPending = false;
   allocLinkPlace();
   if(RO.hit) roPaint(false);
+  if(S._simFl) simFlash();
 }
 /* ══════════ 割り当て (CLEARANCE_COMPASS の「割り当て」タブ) を右半分に — 販売契約の残を見ながら販売先を考える (ユーザー 2026-11-17)
    同じサイト (mhlee205.github.io) なので iframe の中に B-06 のログイン (トークン) を貸して、ログイン画面なしで「割り当て」を開く ══════════ */
@@ -3665,9 +3674,11 @@ function boardTable(region, list, F, port){
   list.forEach(b => {
     const rows = visRows(b, F.del); if(!rows.length) return;
     const n = rows.length;
-    const noTxt = b.deleted ? '<span class="b6-delbdg" title="'+esc(delWho(b))+'">ブッキング削除</span>' : String(++no);
+    const pin = isSimPin(b);
+    const noTxt = (b.deleted ? '<span class="b6-delbdg" title="'+esc(delWho(b))+'">ブッキング削除</span>' : simExtra(b) ? '' : String(++no))
+      + (pin ? '<span class="b6-simtag" title="'+esc('B-05 SIM から 選んだ ブッキング — '+S.simPin.why+' に かかって いますが 今だけ 表示中（✕・Esc・絞り込みを 変える と 消えます）')+'">📌 B-05<button data-simx="1" title="臨時の 表示を やめる">✕</button></span>' : '');
     /* 非表示のブッキング: 番号は数えたまま 行を出さない (2 番を隠すと 1・3 — ユーザー 2026-11-19) */
-    const hid = isHidBk(b); if(hid && !S.showHid) return;
+    const hid = isHidBk(b); if(hid && !S.showHid && !pin) return;
     const merged = {};
     const rdAny = !b.deleted && rows.some(a => a.deleted);   /* 行だけ 削除が 見える 時は 結合しない (消えた 行の 値が ブッキング全体に 見えないように — v3.64) */
     span.forEach(k => { merged[k] = n>1 && !rdAny && rows.slice(1).every(a => blank(a[k])); });
@@ -3675,7 +3686,7 @@ function boardTable(region, list, F, port){
     const cuRow = rows.find(a => !a.deleted && !blank(a.customs)) || rows.find(a => !a.deleted) || rows[0];
     if(span.includes('customs') && n>1) merged.customs = true;
     rows.forEach((a, i) => {
-      const cls = [i===0?'bk-first':'', b.deleted?'del':(a.deleted?'rdel':''), S.hl===b.bookkey?'hl':'', S.selBk===b.bookkey?'bsel':'', i===n-1?'bk-last':'', isHidBk(b)?'bk-hid':'', S.keepOrder && S.keepOrder.moved.has(b.bookkey)?'moved':'', cpNewMs(b) > 0 ? 'cpnew' : ''].join(' ');
+      const cls = [i===0?'bk-first':'', b.deleted?'del':(a.deleted?'rdel':''), S.hl===b.bookkey?'hl':'', S.selBk===b.bookkey?'bsel':'', i===n-1?'bk-last':'', isHidBk(b)?'bk-hid':'', S.keepOrder && S.keepOrder.moved.has(b.bookkey)?'moved':'', cpNewMs(b) > 0 ? 'cpnew' : '', pin ? 'b6-simpin' : ''].join(' ');
       h += '<tr class="'+cls+'" data-k="'+esc(b.bookkey)+'" data-a="'+esc(a.id)+'">';
       if(i===0) h += '<td class="no" rowspan="'+n+'" title="クリックでこのブッキングを選択（航路を表示・Ctrl+C でコピー・Esc で解除）">'
         + (b.deleted ? '' : '<button class="hb" data-hb="1" title="'+(hid ? '再表示する' : 'このブッキングを非表示（自分の画面だけ）')+'">'+(hid ? '+' : '−')+'</button>') + noTxt+'</td>';
@@ -3702,7 +3713,7 @@ function boardTable(region, list, F, port){
 }
 /* 担当・地域/港チップ (件数は削除済みを除く) — 担当 1 行 + 地域ごとに港をまとめた 1 行 */
 function renderChips(){
-  const M = S.masters, all = Array.from(S.bk.values()).filter(b => !b.deleted);
+  const M = S.masters, all = Array.from(S.bk.values()).filter(b => !b.deleted && !b._simOos);
   /* 担当 */
   let sh = '';
   if(M.staffOrder && M.staffOrder.length){
@@ -4437,7 +4448,7 @@ function renderMap(){
   if(sb){ renderRoute(el, sb); return; }
   const path = pts => 'M'+pts.map(([lo,la]) => jpXY(lo,la).map(v=>v.toFixed(1)).join(',')).join('L')+'Z';
   /* 件数 (担当で絞った削除済み以外) */
-  const cnt = {}; S.bk.forEach(b => { if(!b.deleted && staffMatch(b) && !blank(b.port)){ const p = str(b.port).trim().toUpperCase(); cnt[p] = (cnt[p]||0)+1; } });
+  const cnt = {}; S.bk.forEach(b => { if(!b.deleted && !b._simOos && staffMatch(b) && !blank(b.port)){ const p = str(b.port).trim().toUpperCase(); cnt[p] = (cnt[p]||0)+1; } });
   let dots = '', label = '';
   Object.keys(JP_MAP.PORTS).forEach(p => {
     const [x, y] = jpXY(...JP_MAP.PORTS[p]);
@@ -9849,59 +9860,82 @@ window.B6SIM = {
   async b05rows(from, to){ return CFG.DEMO ? S.store.b05(from, to) : []; },   /* デモ の 合成 B-05 (実データ の 時は SIM が 自分で Dataverse を 読む) */
 };
 /* v4.45: B-05 SIM で 🔗 番号を 押した → この 表で その ブッキングを 選ぶ (表示・選択 だけ)。受け取る のは 同じ 出所の 番号 (文字) だけ。
-   絞り込み・期間で 見えない 時は 勝手に 変えず 「解除」 の 案内 (港の タブ だけは 切り替える)。同じ 番号が 複数 = 押す たびに 次へ */
+   v4.51: 絞り込み・🙈・Cut の 期間に かかって 見えない 時は 絞り込みは そのまま・その 1 件だけ 臨時に 出す (S.simPin = {k, why, sig, extra}・「📌 B-05」)。
+   期間の 外 = その 1 件だけ 読む (b._simOos)。次の 🔗・✕・Esc・絞り込みの 変更で 消える。覚える ものは ない (港の タブ だけは 切り替える)。同じ 番号が 複数 = 押す たびに 次へ */
 let simSelSeq = 0;
 const simPort = b => str(b.port).trim().toUpperCase();
 const SIM_FLT = [['担当', () => S.staff, v => { S.staff = v || ''; }]].concat([['承認', '#f-appr'], ['表示', '#f-view'], ['Packer', '#f-packer'], ['検索', '#f-q']].map(([n, q]) => [n, () => $(q).value, v => { $(q).value = v || ''; }]),
   [['Packer 未割当', '#f-nopk'], ['削除済み', '#f-del']].map(([n, q]) => [n, () => $(q).checked, v => { $(q).checked = !!v; }]));
-/* b を 隠して いる 絞り込み (1 つずつ だけ かけて 調べ、元に 戻す) */
+const simSig = () => JSON.stringify([S.port, S.region, !!S.showHid, S.range && [S.range.from, S.range.to, S.range.noEtd]].concat(SIM_FLT.map(f => f[1]())));
+function isSimPin(b){ return !!S.simPin && S.simPin.k===b.bookkey; }
+function simExtra(b){ return isSimPin(b) && !!S.simPin.extra; }   /* 絞り込みの 外から 足した 行 (件数に 入れない) */
+/* 臨時の 表示を やめる。draw = 表も 描き直す */
+function simUnpin(draw){
+  const p = S.simPin; if(!p) return; S.simPin = null; simNote('');
+  const b = S.bk.get(p.k), c = b && b.cycut, R = S.range || {};
+  if(b && b._simOos){ if(c ? (!R.from || c >= R.from) && (!R.to || c <= R.to) : R.noEtd) delete b._simOos; else S.bk.delete(p.k); }   /* 今は 期間の 中に なった もの は 残す */
+  if(S.selBk===p.k){ if(draw) selectBooking(null); else S.selBk = null; }
+  if(draw) renderBoard();
+}
+/* 描く 前に: 絞り込み・期間が 変わった / 読み直して なくなった → やめる */
+function simPinCheck(){ const p = S.simPin; if(p && (!S.bk.has(p.k) || (p.sig && p.sig!==simSig()))) simUnpin(false); }
+document.addEventListener('keydown', ev => {
+  if(ev.key!=='Escape' || !S.simPin || S.editing || S.cellCut || ev.defaultPrevented || ev.isComposing || document.querySelector('.b6-modal-bg, #b6-menu')) return;
+  const t = ev.target; if(t && t.nodeType===1 && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+  simUnpin(true);
+});
+/* b を 隠して いる 絞り込みの 名前 (1 つずつ だけ かけて 調べ、元に 戻す) */
 function simBlock(b){
-  const old = SIM_FLT.map(f => f[1]()), pt = S.port, rg = S.region, out = [];
-  try{ S.port = ''; S.region = 'ALL'; SIM_FLT.forEach(f => f[2]('')); SIM_FLT.forEach((f, i) => { if(!old[i]) return; f[2](old[i]); if(!visibleBookings().includes(b)) out.push(f); f[2](''); }); }
-  finally{ SIM_FLT.forEach((f, i) => f[2](old[i])); S.port = pt; S.region = rg; visibleBookings(); }
-  if(isHidBk(b) && !S.showHid) out.push(['🙈 非表示', null, () => { S.showHid = true; }]);
+  const old = SIM_FLT.map(f => f[1]()), pt = S.port, rg = S.region, pin = S.simPin, out = [];
+  try{ S.simPin = null; S.port = ''; S.region = 'ALL'; SIM_FLT.forEach(f => f[2]('')); SIM_FLT.forEach((f, i) => { if(!old[i]) return; f[2](old[i]); if(!visibleBookings().includes(b)) out.push(f[0]); f[2](''); }); }
+  finally{ SIM_FLT.forEach((f, i) => f[2](old[i])); S.port = pt; S.region = rg; S.simPin = pin; visibleBookings(); }
+  if(isHidBk(b) && !S.showHid) out.push('🙈 非表示');
   return out;
 }
-function simNote(tx, go, lb){
-  const o = document.getElementById('b6-simnote'); if(o) o.remove(); if(!tx) return;
-  const d = document.createElement('div'); d.id = 'b6-simnote'; d.setAttribute('role', 'status'); d.innerHTML = '<span>'+esc(tx)+'</span><button class="go">'+(lb || '解除')+'</button><button class="x" title="閉じる">✕</button>';
-  d.querySelector('.go').addEventListener('click', () => { if(S.editing && !lb){ toast('入力を 終えてから 押してください', 'warn'); return; } d.remove(); go(); }); d.querySelector('.x').addEventListener('click', () => d.remove());
-  document.body.appendChild(d);
+/* 上の 案内。go = ボタン (lb = ボタンの 文字)・ms = その 後 自動で 消える */
+let simNoteT = 0;
+function simNote(tx, go, lb, ms){
+  clearTimeout(simNoteT); const o = document.getElementById('b6-simnote'); if(o) o.remove(); if(!tx) return;
+  const d = document.createElement('div'); d.id = 'b6-simnote'; d.setAttribute('role', 'status'); d.innerHTML = '<span>'+esc(tx)+'</span>'+(go ? '<button class="go">'+esc(lb)+'</button>' : '')+'<button class="x" title="閉じる">✕</button>';
+  if(go) d.querySelector('.go').addEventListener('click', () => { d.remove(); go(); }); d.querySelector('.x').addEventListener('click', () => d.remove());
+  document.body.appendChild(d); if(ms) simNoteT = setTimeout(() => d.remove(), ms);
 }
-function simShow(b, draw){
+/* 2 回 (0.9 秒) 点滅。途中で 表が 描き直されても 続きから (renderBoard が 呼ぶ) */
+function simFlash(){
+  const f = S._simFl; if(!f) return; const t = performance.now() - f.at; if(t >= 900){ S._simFl = null; return; }
+  $$('#b6-board tr[data-k="'+CSS.escape(f.k)+'"]').forEach(tr => { tr.style.setProperty('--fd', (-t / 1000).toFixed(3)+'s'); tr.classList.add('b6-simflash'); setTimeout(() => tr.classList.remove('b6-simflash'), 920 - t); });
+}
+/* why = 隠して いる 理由の 名前 (空 = ふつうに 見える) */
+function simShow(b, why){
   const p = simPort(b), sw = (S.region!=='ALL' && b.region!==S.region) || (!!S.port && S.port!==(p || '__blank'));
-  if(S.editing && (sw || draw)) return 'editing';
   const tb = document.querySelector('.b6-tab[data-tab="board"]'); if(tb && !tb.classList.contains('on')) tb.click();
   if(sw){ S.port = p; S.region = 'ALL'; }
-  if(sw || draw){ renderBoard(); memoFollow(); }
-  const trs = $$('#b6-board tr[data-k="'+CSS.escape(b.bookkey)+'"]'); if(!trs.length) return 'none';
+  if(why.length) S.simPin = {k:b.bookkey, why:why.join('・'), sig:'', extra:false};
+  renderBoard(); if(sw) memoFollow();
+  if(S.simPin) S.simPin.sig = simSig();
+  const trs = $$('#b6-board tr[data-k="'+CSS.escape(b.bookkey)+'"]'); if(!trs.length){ simUnpin(true); return 'none'; }
   selectBooking(b.bookkey);
   trs[0].scrollIntoView({block:'center', inline:'nearest'});
-  trs.forEach(tr => { tr.classList.remove('b6-roflash'); void tr.offsetWidth; tr.classList.add('b6-roflash'); setTimeout(() => tr.classList.remove('b6-roflash'), 2000); });
+  $$('#b6-board tr.b6-simflash').forEach(tr => tr.classList.remove('b6-simflash')); void trs[0].offsetWidth; S._simFl = {k:b.bookkey, at:performance.now()}; simFlash();
+  if(why.length) simNote('フィルター中ですが 表示しています', null, '', 3000);
   return 'ok';
 }
 async function simSelect(raw){
-  const seq = ++simSelSeq, key = cpNorm(raw); simNote(''); if(!key) return 'none'; if(!S.ready) return 'wait';
-  const same = b => !b.deleted && str(b.bkgno).split(/\r?\n/).some(x => cpNorm(x)===key);
-  const L = Array.from(S.bk.values()).filter(same).sort(cutCmp);
-  if(!L.length){   /* 表の 期間 (Cut) の 外 か */
-    let F; try{ F = (await S.store.searchBookings(raw.trim())).filter(same).sort(cutCmp); }catch(e){ return 'err'; }
-    if(seq!==simSelSeq) return 'old'; if(!F.length) return 'none';
-    const x = F[0];
-    simNote('「'+raw.trim()+'」は フィルターで非表示 — Cut の 期間の 外（'+(x.cycut ? 'Cut '+x.cycut.slice(5).replace('-', '/') : 'Cut 未定')+'）', async () => {   /* 今だけ 広げる (覚えて いる 期間は 変えない) */
-      clearTimeout(S.rangeT); S.rangeT = null; S.rangeD = false;
-      if(!x.cycut) $('#f-noetd').checked = true; else { $('#f-from').value = x.cycut < S.range.from ? x.cycut : S.range.from; $('#f-to').value = x.cycut > S.range.to ? x.cycut : S.range.to; }
-      await loadBoard(); const b = S.bk.get(x.bookkey); if(!b || S.editing || seq!==simSelSeq) return;
-      const w = simBlock(b); w.forEach(f => f[2]('')); simShow(b, w.length > 0); });
-    return 'range';
+  const seq = ++simSelSeq, key = cpNorm(raw); if(!key) return 'none'; if(!S.ready) return 'wait'; if(S.editing) return 'editing';
+  const same = b => !b.deleted && str(b.bkgno).split(/\r?\n/).some(x => cpNorm(x)===key), sel = S.selBk;
+  const next = (A, V) => { const at = A.findIndex(b => b.bookkey===sel); return at < 0 ? (V && V[0]) || A[0] : A[(at + 1) % A.length]; };
+  let L = Array.from(S.bk.values()).filter(b => same(b) && !b._simOos).sort(cutCmp), b, why;
+  if(L.length){
+    const W = new Map(L.map(x => [x, simBlock(x)])); b = next(L, L.filter(x => !W.get(x).length)); why = W.get(b); simUnpin(false);
+  } else {   /* 表の 期間 (Cut) の 外 → その 1 件だけ 読む (期間の 設定は 変えない) */
+    let as; try{ L = (await S.store.searchBookings(raw.trim())).filter(same).sort(cutCmp); if(seq!==simSelSeq) return 'old';
+      if(L.length){ b = next(L); as = await S.store.loadAssignments([b.bookkey], true); } }catch(e){ return seq===simSelSeq ? 'err' : 'old'; }
+    if(seq!==simSelSeq) return 'old'; if(S.editing) return 'editing';
+    simUnpin(false); if(!L.length){ renderBoard(); return 'none'; }
+    if(S.bk.has(b.bookkey)){ b = S.bk.get(b.bookkey); why = simBlock(b); }   /* 待つ 間に 表に 入った */
+    else { b.rows = as.filter(a => a.bookkey===b.bookkey); b._simOos = true; sortRows(b); S.bk.set(b.bookkey, b); why = ['Cut の 期間の 外'].concat(simBlock(b)); }
   }
-  const at = L.findIndex(b => b.bookkey===S.selBk), blk = new Map(L.map(b => [b, simBlock(b)])), V = L.filter(b => !blk.get(b).length);
-  if(!V.length){
-    const b = L[0], w = blk.get(b);
-    simNote('「'+raw.trim()+'」は フィルターで非表示 — '+w.map(f => f[0]).join('・'), () => { if(S.bk.get(b.bookkey)!==b){ simSelect(raw); return; } w.forEach(f => f[2]('')); simShow(b, true); });
-    return 'hidden';
-  }
-  const b = at < 0 ? V[0] : V.find(x => L.indexOf(x) > at) || V[0], r = simShow(b);
+  const r = simShow(b, why); if(b._simOos && r==='ok') memoFillBodies();
   if(r==='ok' && L.length > 1) toast('同じ Booking no. が '+L.length+' 件 — もう一度 押すと 次へ（'+cpPairTxt(b.bkgno, b.invoiceno)+'）', 'info');
   return r;
 }
@@ -15322,6 +15356,7 @@ function initUI(){
     /* No. だけでブッキングを選択 (もう一度で解除)。ほかのセルを押しても選択は変えない */
     const trk = ev.target.closest('tr[data-k]');
     if(ev.target.closest('[data-hb]') && trk){ const b = S.bk.get(trk.dataset.k); if(b) setHidBk(b, !isHidBk(b)); return; }
+    if(ev.target.closest('[data-simx]')){ simUnpin(true); return; }
     if(ev.target.closest('td.no') && trk){ selectBooking(S.selBk===trk.dataset.k ? null : trk.dataset.k); return; }
     const ob = ev.target.closest('.ob');
     if(ob){
@@ -15570,7 +15605,7 @@ function initUI(){
     const ae = document.activeElement;
     if(ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable)) return;
     if(document.querySelector('.b6-modal-bg')) return;
-    if(ev.key==='Escape'){ selectBooking(null); return; }
+    if(ev.key==='Escape'){ selectBooking(null); return; }   /* 📌 B-05 は 下の 別の 受け口 (選択が なくても 消す) */
     if((ev.ctrlKey || ev.metaKey) && (ev.key==='c' || ev.key==='C')){
       if(ev.defaultPrevented || S.cellSel) return;   /* セルを選んでいる時は セルのコピー */
       const sel = getSelection(); if(sel && !sel.isCollapsed) return;

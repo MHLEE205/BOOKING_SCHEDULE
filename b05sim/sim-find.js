@@ -1,4 +1,5 @@
-/* SIM v2.3 (B-06 v4.48 · 2026-12-28): 🔗 の 小窓は 強調中の 同じ ブッキングの 項目も 隠さない 所に 出す (tipSpot)
+/* SIM v2.4 (B-06 v4.51 · 2026-12-28): 🔗 を クリック → 同じ ブッキングの 強調を 残し (keep)、強調の 項目が なるべく 全部 見える 所まで 上下に スクロール (fit)・見えない 分は ▲▼ の 件数
+   v2.3 (B-06 v4.48 · 2026-12-28): 🔗 の 小窓は 強調中の 同じ ブッキングの 項目も 隠さない 所に 出す (tipSpot)
    v2.2 (B-06 v4.46 · 2026-12-28): 🔗・「未」 の 説明 = 自前の 小窓 (#sim-tip)。その 日の 枠の 外の 横に 出して 予定の 行を 隠さない
    v2.1 (v4.45): 🔗 番号を クリック → B-06 の 窓で その ブッキングを 選択 (下の goB06 — 番号を 知らせる だけ)
    v2.0 (v4.44): 🔗 番号に マウスを のせると この月の 同じ ブッキングを 強調 (下の hover)
@@ -55,18 +56,67 @@
     box().addEventListener('input', () => { soon(400); paint(); });
     document.getElementById('sim-q-x').addEventListener('click', () => { clear(); box().focus(); });
     w.addEventListener('click', ev => { const b = ev.target.closest('.sim-q-go'); if(b) go(b.dataset.ym); });
-    document.addEventListener('keydown', ev => { if(ev.key !== 'Escape' || ev.isComposing || !box().value || document.querySelector('.modal-overlay.open, #sim-pick')) return; ev.preventDefault(); clear(); });
+    document.addEventListener('keydown', ev => { if(ev.key === 'Escape' && keep && !document.querySelector('.modal-overlay.open, #sim-pick')){ keepOff(); return; }
+      if(ev.key !== 'Escape' || ev.isComposing || !box().value || document.querySelector('.modal-overlay.open, #sim-pick')) return; ev.preventDefault(); clear(); });
   }
 
   /* 🔗 番号 (COMPASS の 行・SIM の 一覧) に マウス → 同じ 番号の 項目 = 枠 + 地の 色・ほかは 少し 薄く。検索中は 枠 だけ (検索の 見た目が 先) */
   let hov = null;
-  function hoverOff(){ const g = document.getElementById('calGrid'); hov = null; if(!g) return; g.classList.remove('sim-hovon'); g.querySelectorAll('.sim-hov').forEach(e => e.classList.remove('sim-hov')); }
-  function hoverOn(el){
-    const g = document.getElementById('calGrid'), it = el.closest('.sched-item, .sim-ln'), K = new Set(str(it && it.dataset.b).split('\n').map(cpNorm).filter(Boolean)); hoverOff(); hov = el; if(!K.size) return;
-    const same = b => K.has(cpNorm(b));
-    g.querySelectorAll('.sched-item, .sim-ln, .sim-unarr').forEach(e => { if(str(e.dataset.b).split('\n').some(same)) e.classList.add('sim-hov'); });
-    g.classList.add('sim-hovon');
+  const keysOf = el => { const it = el.closest('.sched-item, .sim-ln'); return new Set(str(it && it.dataset.b).split('\n').map(cpNorm).filter(Boolean)); };
+  function mark(K){   /* K の 番号の 項目 だけ 強調 (空 = 消す) */
+    const g = document.getElementById('calGrid'); if(!g) return; const on = !!K && K.size > 0, same = b => K.has(cpNorm(b));
+    g.querySelectorAll('.sched-item, .sim-ln, .sim-unarr').forEach(e => e.classList.toggle('sim-hov', on && str(e.dataset.b).split('\n').some(same))); g.classList.toggle('sim-hovon', on);
   }
+  function hoverOff(){ hov = null; mark(keep && keep.K); }   /* クリックで 残した 強調が あれば それに 戻す */
+  function hoverOn(el){ hov = el; mark(keysOf(el)); }
+
+  /* クリックした 強調を 残す: 次の クリック・Esc・何も ない 所の クリック まで。keep = {K} */
+  let keep = null, still = null, edgeT = 0;   /* still = 自動の スクロールの 後 マウスが 本当に 動く まで 小窓を 出さない (その 場所) */
+  const scroller = () => document.querySelector('.calendar-col');
+  function keepOff(){ if(!keep) return; keep = null; if(!hov) mark(null); edges(); }
+  /* 残した 強調の 項目 (入れ子は 外側 だけ) の 位置 = スクロールの 中身の 座標 */
+  function spots(){
+    const sc = scroller(), g = document.getElementById('calGrid'); if(!sc || !g || !keep) return []; const t0 = sc.getBoundingClientRect().top + sc.clientTop - sc.scrollTop;
+    return Array.from(g.querySelectorAll('.sched-item, .sim-ln, .sim-unarr')).filter(e => str(e.dataset.b).split('\n').some(b => keep.K.has(cpNorm(b)))).filter((e, i, A) => !A.some(o => o !== e && o.contains(e)))
+      .map(e => { const r = e.getBoundingClientRect(); return {e:e, t:r.top - t0, b:r.bottom - t0}; }).filter(x => x.b > x.t).sort((a, b) => a.t - b.t);
+  }
+  /* 本当に 見える 範囲: 枠の 下が 窓の 外に 出る 画面も ある。a = 枠の 上から の ずれ・h = 高さ・t = 画面の 上 */
+  function view(sc){
+    const R = sc.getBoundingClientRect(); let t = Math.max(0, R.top), b = Math.min(window.innerHeight, R.top + sc.clientHeight);
+    for(let p = sc.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) if(/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowY)){ const r = p.getBoundingClientRect(); t = Math.max(t, r.top); b = Math.min(b, r.bottom); }
+    return {a:t - R.top, h:Math.max(0, b - t), t:t, l:R.left};
+  }
+  const PAD = 26;   /* ▲▼ の 表示の 分の 余白 */
+  function slide(sc, to){
+    to = Math.round(Math.max(0, Math.min(to, sc.scrollHeight - sc.clientHeight))); if(Math.abs(to - sc.scrollTop) < 2) return;
+    tipOff(); still = {x:ptr.x, y:ptr.y}; sc.scrollTo({top:to, behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  }
+  function fit(line){
+    const sc = scroller(), L = spots(); if(!sc || !L.length) return; const v = view(sc), H = v.h, cur = sc.scrollTop, max = Math.max(0, sc.scrollHeight - sc.clientHeight), cl = y => Math.max(0, Math.min(y - v.a, max));
+    const inn = (x, s) => x.t >= s + v.a - 1 && x.b <= s + v.a + H + 1, seen = s => L.filter(x => inn(x, s)).length;
+    if(seen(cur) === L.length) return;
+    const me = L.find(x => x.e === line || x.e.contains(line)) || L[0], C = [cur];
+    L.forEach(x => C.push(cl(x.t - PAD), cl(x.b + PAD - H), cl(x.t - 2), cl(x.b + 2 - H)));
+    let best = null;   /* 押した 行は 必ず 見える 所の うち いちばん 多く 入る → いちばん 動かない */
+    C.forEach(s => { if(me.b - me.t < H && !inn(me, s)) return; const n = seen(s), d = Math.abs(s - cur); if(!best || n > best.n || (n === best.n && d < best.d)) best = {s:s, n:n, d:d}; });
+    if(best) slide(sc, best.s);
+  }
+  /* 見えない 強調の 件数: 上の 端 「▲ n件」・下の 端 「▼ n件」。押すと その方へ */
+  function edges(){
+    const sc = scroller(); if(!sc) return; const L = spots(), v = view(sc), H = v.h, s = sc.scrollTop + v.a;
+    [['up', '▲', L.filter(x => x.t < s - 1)], ['dn', '▼', L.filter(x => x.t >= s - 1 && x.b > s + H + 1)]].forEach(([k, m, A]) => {
+      let b = document.getElementById('sim-edge-' + k); if(!A.length || H < 60){ if(b) b.style.display = 'none'; return; }
+      if(!b){ b = document.createElement('button'); b.type = 'button'; b.id = 'sim-edge-' + k; b.className = 'sim-edge'; b.title = '同じ ブッキング — 押すと そこへ スクロール'; document.body.appendChild(b);
+        b.addEventListener('click', () => { const S1 = scroller(), P = spots(), w = view(S1), h = w.h, c = S1.scrollTop + w.a;
+          if(k === 'up'){ const o = P.filter(x => x.t < c - 1); if(o.length) slide(S1, Math.max(o[0].t - PAD, Math.max(...o.map(x => x.b)) + PAD - h) - w.a); }
+          else { const o = P.filter(x => x.b > c + h + 1); if(o.length) slide(S1, Math.min(Math.max(...o.map(x => x.b)) + PAD - h, o[0].t - PAD) - w.a); } }); }
+      b.textContent = m + ' ' + A.length + '件'; b.style.display = 'block'; b.style.left = Math.round(v.l + sc.clientWidth / 2 - b.offsetWidth / 2) + 'px';
+      b.style.top = Math.round(k === 'up' ? v.t + 3 : v.t + H - b.offsetHeight - 3) + 'px';
+    });
+  }
+  const edgeSoon = () => { if(!edgeT) edgeT = requestAnimationFrame(() => { edgeT = 0; edges(); }); };
+  const ptr = {x:-1, y:-1};
+  document.addEventListener('scroll', edgeSoon, true); window.addEventListener('resize', edgeSoon);
   /* 説明の 小窓: 右 → 左 → 下 → 上 の 順に 入る 所。窓の 外には 出さない。マウスが 小窓へ 移る 間 (少し) は 消さない */
   let tipEl = null, tipT = 0;
   const tEsc = s => str(s).replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
@@ -123,7 +173,8 @@
   }
   function tipOff(){ clearTimeout(tipT); tipT = 0; tipEl = null; const d = document.getElementById('sim-tip'); if(d) d.style.display = 'none'; if(hov) hoverOff(); }
   const tipSoon = () => { if(tipEl && !tipT) tipT = setTimeout(tipOff, 220); };
-  const tipOver = ev => { const t = ev.target.closest ? ev.target : null; if(!t) return;
+  const tipOver = ev => { ptr.x = ev.clientX; ptr.y = ev.clientY; if(still){ if(Math.abs(ptr.x - still.x) < 3 && Math.abs(ptr.y - still.y) < 3) return; still = null; }
+    const t = ev.target.closest ? ev.target : null; if(!t) return;
     if(t.closest('#sim-tip')){ clearTimeout(tipT); tipT = 0; return; }
     const el = t.closest('#calGrid .sim-cpb, #calGrid .sim-lk, #calGrid .sim-db'); if(!el){ tipSoon(); return; }
     clearTimeout(tipT); tipT = 0; if(el === tipEl) return;
@@ -146,15 +197,17 @@
     try{ w.postMessage({type:'b05sim-select', id:id, bkg:L[goIx]}, location.origin); }catch(e){ say('B-06 に 知らせられません', 'err'); return; }
     goT = setTimeout(() => { if(id === goId) say('B-06 から 返事が ありません — B-06 を 再読み込み してください'); }, 10e3);
   }
-  const GO_TX = {hidden:'B-06 の 絞り込みで 見えません — B-06 の 案内の「解除」で 表示', range:'B-06 の Cut の 期間の 外です — B-06 の 案内の「解除」で 表示', none:'B-06 に この 番号は ありません',
+  const GO_TX = {none:'B-06 に この 番号は ありません',
     editing:'B-06 で 入力中です — 入力を 終えてから もう一度', wait:'B-06 は 読み込み中です — 少し 待って もう一度', err:'B-06 で 探せませんでした — もう一度 押してください'};
   window.addEventListener('message', ev => {
     const d = ev.data; if(ev.origin !== location.origin || ev.source !== SIM.opener || !d || d.type !== 'b05sim-select-r' || d.id !== goId) return;
     clearTimeout(goT); if(Object.prototype.hasOwnProperty.call(GO_TX, d.state)) say(GO_TX[d.state]);
   });
   document.addEventListener('click', ev => {
-    const t = ev.target.closest ? ev.target : null, el = t && !t.closest('.sim-cand') && t.closest('#calGrid .sim-cpb, #calGrid .sim-lk'); if(!el) return;
-    ev.stopPropagation(); ev.preventDefault(); goB06(el);
+    const t = ev.target.closest ? ev.target : null, el = t && !t.closest('.sim-cand') && t.closest('#calGrid .sim-cpb, #calGrid .sim-lk'); 
+    if(!el){ if(t && !t.closest('.sim-edge, #sim-tip')) keepOff(); return; }
+    ev.stopPropagation(); ev.preventDefault(); ptr.x = ev.clientX; ptr.y = ev.clientY;
+    const K = keysOf(el); keep = K.size ? {K:K} : null; mark(keep && keep.K); fit(el.closest('.sched-item, .sim-ln') || el); edges(); goB06(el);
   }, true);
 
   const _rc = renderCalendar;
@@ -162,7 +215,7 @@
   renderCalendar = function(){
     tipOff();
     const r = _rc.apply(this, arguments);
-    try{ setup(); const ym = curYm(); if(ym !== ym0){ ym0 = ym; if(q()) soon(0); } paint(); }catch(e){ console.warn('[B-05 SIM] 検索', e); }
+    try{ setup(); const ym = curYm(); if(ym !== ym0){ ym0 = ym; if(q()) soon(0); } paint(); if(keep) mark(keep.K); edges(); }catch(e){ console.warn('[B-05 SIM] 検索', e); }
     return r;
   };
 
@@ -176,6 +229,7 @@
     + '#sim-tip{position:fixed;display:none;z-index:900;box-sizing:border-box;width:max-content;max-width:280px;padding:7px 10px;border-radius:7px;background:#fff;color:#212529;border:1px solid #ced4da;box-shadow:0 4px 16px rgba(0,0,0,.35);font-size:12px;line-height:1.5;font-weight:400;overflow-wrap:anywhere}#sim-tip div+div{margin-top:1px}.sim-db{cursor:help}'
     + '.sim-cpb,.sim-lk{cursor:pointer}.sim-cpb:hover,.sim-lk:hover{text-decoration:underline}.sim-hov{outline:2px solid #f59f00;outline-offset:-1px;border-radius:3px}#calGrid.sim-hovon:not(.sim-find) .sim-hov{background:rgba(245,159,0,.28)!important}'
     + '#calGrid.sim-hovon:not(.sim-find) :is(.sched-item,.sim-ln,.sim-unarr):not(.sim-hov){opacity:.5}'
+    + '.sim-edge{position:fixed;display:none;z-index:120;border:1px solid #f59f00;background:#f59f00;color:#212529;border-radius:12px;padding:1px 10px;font-weight:700;font-size:12px;line-height:1.5;font-family:inherit;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.35)}'
     + '.sim-hit,.sim-hit *:not(.sim-bd):not(.match-badge){color:#ff6b6b!important;font-weight:700!important}[data-theme]:not([data-theme="dark"]) .sim-hit,[data-theme]:not([data-theme="dark"]) .sim-hit *:not(.sim-bd):not(.match-badge){color:#d6121f!important}';
   document.head.appendChild(css);
 })();
