@@ -1,4 +1,5 @@
-/* SIM v2.1 (B-06 v4.45 · 2026-12-28): 🔗 番号を クリック → B-06 の 窓で その ブッキングを 選択 (下の goB06 — 番号を 知らせる だけ)
+/* SIM v2.2 (B-06 v4.46 · 2026-12-28): 🔗・「未」 の 説明 = 自前の 小窓 (#sim-tip)。その 日の 枠の 外の 横に 出して 予定の 行を 隠さない
+   v2.1 (v4.45): 🔗 番号を クリック → B-06 の 窓で その ブッキングを 選択 (下の goB06 — 番号を 知らせる だけ)
    v2.0 (v4.44): 🔗 番号に マウスを のせると この月の 同じ ブッキングを 強調 (下の hover)
    v1.9 (v4.43): Booking 番号 検索 (見た目 だけ・書き込み なし)。
    カレンダーの 行 (sim-layer.js が 付けた data-b = その 行の Booking no.) の うち 合う もの = 赤い 太字・ほかは 薄く。
@@ -64,11 +65,43 @@
     const same = b => K.has(cpNorm(b));
     g.querySelectorAll('.sched-item, .sim-ln, .sim-unarr').forEach(e => { if(str(e.dataset.b).split('\n').some(same)) e.classList.add('sim-hov'); });
     g.classList.add('sim-hovon');
-    if(el.dataset.t0 == null) el.dataset.t0 = el.title;
-    const T = SIM.bkTrucks(same); el.title = (el.dataset.t0 ? el.dataset.t0 + '\n' : '') + 'この月 ' + T.n + '台' + (T.days.length ? ' (' + T.days.slice(0, 8).join('·') + (T.days.length > 8 ? '…' : '') + ')' : '') + (el.dataset.go ? '\nクリック: B-06 で 選択' : '');
   }
-  document.addEventListener('mouseover', ev => { const el = ev.target.closest && ev.target.closest('#calGrid .sim-cpb, #calGrid .sim-lk'); if(el === hov) return; if(el) hoverOn(el); else if(hov) hoverOff(); });
-  document.addEventListener('mouseleave', () => { if(hov) hoverOff(); });
+  /* 説明の 小窓: 右 → 左 → 下 → 上 の 順に 入る 所。窓の 外には 出さない。マウスが 小窓へ 移る 間 (少し) は 消さない */
+  let tipEl = null, tipT = 0;
+  const tEsc = s => str(s).replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
+  function tipText(el){
+    const L = [el.dataset.tip || ''];
+    el.querySelectorAll('[title]').forEach(e => { if(!e.classList.contains('sim-cand') && e.title) L.push('⚠ ' + e.title); });
+    if(!el.classList.contains('sim-db')){
+      const it = el.closest('.sched-item, .sim-ln'), K = new Set(str(it && it.dataset.b).split('\n').map(cpNorm).filter(Boolean));
+      if(K.size){ const T = SIM.bkTrucks(b => K.has(cpNorm(b))); L.push('この月 ' + T.n + '台' + (T.days.length ? ' (' + T.days.slice(0, 8).join('·') + (T.days.length > 8 ? '…' : '') + ')' : '')); }
+      if(el.dataset.go) L.push('クリック: B-06 で 選択');
+    }
+    return L.filter(Boolean).join('\n');
+  }
+  function tipShow(el){
+    let d = document.getElementById('sim-tip'); if(!d){ d = document.createElement('div'); d.id = 'sim-tip'; d.setAttribute('role', 'tooltip'); document.body.appendChild(d); }
+    d.innerHTML = tipText(el).split('\n').map(x => '<div>' + tEsc(x) + '</div>').join('');
+    d.style.left = d.style.top = '0px'; d.style.display = 'block';
+    const c = (el.closest('.cal-cell') || el).getBoundingClientRect(), e = el.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight, W = document.documentElement.clientWidth, H = window.innerHeight, G = 6, M = 4;
+    const cl = (v, hi) => Math.max(M, Math.min(v, hi));
+    let x, y, s;
+    if(c.right + G + w <= W - M){ s = 'right'; x = c.right + G; } else if(c.left - G - w >= M){ s = 'left'; x = c.left - G - w; }
+    if(s) y = cl(e.top - 4, H - h - M);
+    else { x = cl(e.left, W - w - M); if(c.bottom + G + h <= H - M){ s = 'below'; y = c.bottom + G; } else { s = 'above'; y = cl(c.top - G - h, H - h - M); } }
+    d.style.left = Math.round(x) + 'px'; d.style.top = Math.round(y) + 'px'; d.dataset.side = s;
+  }
+  function tipOff(){ clearTimeout(tipT); tipT = 0; tipEl = null; const d = document.getElementById('sim-tip'); if(d) d.style.display = 'none'; if(hov) hoverOff(); }
+  const tipSoon = () => { if(tipEl && !tipT) tipT = setTimeout(tipOff, 220); };
+  const tipOver = ev => { const t = ev.target.closest ? ev.target : null; if(!t) return;
+    if(t.closest('#sim-tip')){ clearTimeout(tipT); tipT = 0; return; }
+    const el = t.closest('#calGrid .sim-cpb, #calGrid .sim-lk, #calGrid .sim-db'); if(!el){ tipSoon(); return; }
+    clearTimeout(tipT); tipT = 0; if(el === tipEl) return;
+    if(hov) hoverOff(); tipEl = el; if(!el.classList.contains('sim-db')) hoverOn(el); tipShow(el); };
+  document.addEventListener('mouseover', tipOver); document.addEventListener('mousemove', tipOver);   /* mousemove = スクロールで 消えた 後 同じ 行の 上で 動かした 時 */
+  document.addEventListener('mouseleave', tipSoon);
+  document.addEventListener('scroll', ev => { if(tipEl && !(ev.target.closest && ev.target.closest('#sim-tip'))) tipOff(); }, true);
+  window.addEventListener('resize', tipOff); window.addEventListener('blur', tipSoon);
 
   /* 🔗 番号を クリック → この SIM を 開いた B-06 に 番号だけ 知らせる (postMessage)。B-06 の 窓は 前に 出さない・予定の 窓も 開かない。
      番号が 2 つ以上の 行は 押す たびに 次の 番号。B-06 は 結果を 返す (state) — 返事が なければ 古い 版 */
@@ -97,7 +130,7 @@
   const _rc = renderCalendar;
   let ym0 = '';
   renderCalendar = function(){
-    hoverOff();
+    tipOff();
     const r = _rc.apply(this, arguments);
     try{ setup(); const ym = curYm(); if(ym !== ym0){ ym0 = ym; if(q()) soon(0); } paint(); }catch(e){ console.warn('[B-05 SIM] 検索', e); }
     return r;
@@ -110,6 +143,7 @@
     + '#sim-q-r{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--text2);flex-wrap:wrap}'
     + '.sim-q-go{border:1px solid var(--accent);background:none;color:var(--accent);border-radius:6px;font-size:11px;font-weight:700;padding:2px 7px;cursor:pointer;font-family:inherit}.sim-q-go:hover{background:var(--accent);color:#fff}'
     + '.sim-find .sched-item:not(.sim-hit),.sim-find .sim-ln:not(.sim-hit),.sim-find .sim-unarr:not(.sim-hit),.sim-find .kari-section,.sim-find .sim-unreg{opacity:.3;filter:grayscale(1)}'
+    + '#sim-tip{position:fixed;display:none;z-index:900;box-sizing:border-box;width:max-content;max-width:280px;padding:7px 10px;border-radius:7px;background:#fff;color:#212529;border:1px solid #ced4da;box-shadow:0 4px 16px rgba(0,0,0,.35);font-size:12px;line-height:1.5;font-weight:400;overflow-wrap:anywhere}#sim-tip div+div{margin-top:1px}.sim-db{cursor:help}'
     + '.sim-cpb,.sim-lk{cursor:pointer}.sim-cpb:hover,.sim-lk:hover{text-decoration:underline}.sim-hov{outline:2px solid #f59f00;outline-offset:-1px;border-radius:3px}#calGrid.sim-hovon:not(.sim-find) .sim-hov{background:rgba(245,159,0,.28)!important}'
     + '#calGrid.sim-hovon:not(.sim-find) :is(.sched-item,.sim-ln,.sim-unarr):not(.sim-hov){opacity:.5}'
     + '.sim-hit,.sim-hit *:not(.sim-bd):not(.match-badge){color:#ff6b6b!important;font-weight:700!important}[data-theme]:not([data-theme="dark"]) .sim-hit,[data-theme]:not([data-theme="dark"]) .sim-hit *:not(.sim-bd):not(.match-badge){color:#d6121f!important}';

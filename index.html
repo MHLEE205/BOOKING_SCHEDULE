@@ -1836,7 +1836,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.45', date:'2026-12-28', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.46', date:'2026-12-28', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -9853,10 +9853,10 @@ function simBlock(b){
   if(isHidBk(b) && !S.showHid) out.push(['🙈 非表示', null, () => { S.showHid = true; }]);
   return out;
 }
-function simNote(tx, go){
+function simNote(tx, go, lb){
   const o = document.getElementById('b6-simnote'); if(o) o.remove(); if(!tx) return;
-  const d = document.createElement('div'); d.id = 'b6-simnote'; d.setAttribute('role', 'status'); d.innerHTML = '<span>'+esc(tx)+'</span><button class="go">解除</button><button class="x" title="閉じる">✕</button>';
-  d.querySelector('.go').addEventListener('click', () => { if(S.editing){ toast('入力を 終えてから 押してください', 'warn'); return; } d.remove(); go(); }); d.querySelector('.x').addEventListener('click', () => d.remove());
+  const d = document.createElement('div'); d.id = 'b6-simnote'; d.setAttribute('role', 'status'); d.innerHTML = '<span>'+esc(tx)+'</span><button class="go">'+(lb || '解除')+'</button><button class="x" title="閉じる">✕</button>';
+  d.querySelector('.go').addEventListener('click', () => { if(S.editing && !lb){ toast('入力を 終えてから 押してください', 'warn'); return; } d.remove(); go(); }); d.querySelector('.x').addEventListener('click', () => d.remove());
   document.body.appendChild(d);
 }
 function simShow(b, draw){
@@ -9904,12 +9904,46 @@ window.addEventListener('message', async ev => {
   if(st!=='old') try{ ev.source.postMessage({type:'b05sim-select-r', id:d.id, state:st}, location.origin); }catch(e){}
 });
 let b05SimWin = null;
-function openB05Sim(){
+/* v4.46: 別の 窓 (popup) で 開く。場所 = ① 人が 動かして 覚えた 所 (b6.simWin — b05sim/sim-win.js が 書く) ② B-06 が ない ほかの モニター いっぱい ③ 今の 画面 いっぱい。
+   ほかの モニターは ブラウザの 許可 (ウィンドウの 管理) が 要る — 聞くのは はじめの 1 回だけ、断られても ③ で 開く */
+async function simScreens(){
+  try{
+    if(!window.getScreenDetails || !window.screen.isExtended) return null;
+    let st = 'prompt'; try{ st = (await navigator.permissions.query({name:'window-management'})).state; }catch(e){}
+    if(st==='denied') return null;
+    if(st!=='granted'){ let asked = null; try{ asked = localStorage.getItem('b6.simAsk'); localStorage.setItem('b6.simAsk', '1'); }catch(e){} if(asked) return null; }
+    return await window.getScreenDetails();
+  }catch(e){ return null; }
+}
+function simRect(D){
+  const R1 = s => ({x:s.availLeft || 0, y:s.availTop || 0, w:s.availWidth, h:s.availHeight});
+  let p = null; try{ p = JSON.parse(localStorage.getItem('b6.simWin') || 'null'); }catch(e){}
+  if(p && ['x', 'y', 'w', 'h'].every(k => Number.isFinite(p[k])) && p.w >= 300 && p.h >= 200){
+    /* 上の 帯が どれかの 画面に 見える 時だけ (モニターを 外した 後に 見えない 所へ 出さない)。画面が 複数 で 許可が ない = 分からない → そのまま (ブラウザが 画面の 中へ 直す) */
+    const sc = D ? D.screens.map(R1) : window.screen.isExtended ? null : [R1(window.screen)];
+    if(!sc || sc.some(r => Math.min(p.x+p.w, r.x+r.w) - Math.max(p.x, r.x) >= 120 && p.y >= r.y-20 && p.y <= r.y+r.h-60)) return p;
+  }
+  const o = D ? D.screens.filter(s => s!==D.currentScreen).sort((a, b) => b.availWidth*b.availHeight - a.availWidth*a.availHeight)[0] : null;
+  return R1(o || window.screen);
+}
+let b05SimBusy = false;
+async function openB05Sim(){
   if(b05SimWin && !b05SimWin.closed){ try{ b05SimWin.focus(); }catch(e){} return; }
-  if(!window.name) window.name = 'LEENAI_B06';   /* v4.10: SIM の 「← B-06」 が この 窓を 前に 出す 名前 */
-  const w = window.open('b05sim/'+(CFG.DEMO ? '?demo=1' : ''), 'LEENAI_B05SIM');   /* noopener に しない (SIM が この タブの ログインを 借りる) */
-  if(!w){ toast('ポップアップが 止められました — このサイトの ポップアップを 許可してください', 'warn'); return; }
-  b05SimWin = w; try{ w.focus(); }catch(e){}
+  if(b05SimBusy) return; b05SimBusy = true;
+  try{
+    if(!window.name) window.name = 'LEENAI_B06';   /* v4.10: SIM の 「← B-06」 が この 窓を 前に 出す 名前 */
+    const D = window.getScreenDetails && window.screen.isExtended ? await simScreens() : null, r = simRect(D), n = Math.round;
+    /* 空の 番地で 開く = 同じ 名前の SIM が もう ある (B-06 を 読み直した 後) 時は 読み直さず その 窓を 使う。noopener に しない (SIM が この タブの ログインを 借りる) */
+    const w = window.open('', 'LEENAI_B05SIM', 'popup=yes,left='+n(r.x)+',top='+n(r.y)+',width='+n(r.w)+',height='+n(r.h));
+    if(!w){ simNote('B-05 SIM の 窓を 開けません でした — 「開く」 を もう一度 押してください。開かない 時は アドレス欄の 右の 印で ポップアップを 許可', openB05Sim, '開く'); return; }
+    simNote('');
+    let blank = true; try{ blank = !w.SIM; }catch(e){}
+    if(blank){
+      w.location.href = new URL('b05sim/'+(CFG.DEMO ? '?demo=1' : ''), location.href).href;
+      try{ w.resizeTo(n(r.w), n(r.h)); w.moveTo(n(r.x), n(r.y)); }catch(e){}   /* 枠を 含めた 大きさに 合わせる */
+    }
+    b05SimWin = w; try{ w.focus(); }catch(e){}
+  } finally { b05SimBusy = false; }
 }
 async function loadB05Tab(){
   const ym = $('#b5-month').value; if(!ym) return;
