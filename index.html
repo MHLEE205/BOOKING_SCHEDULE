@@ -1834,7 +1834,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.38', date:'2026-12-25', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.39', date:'2026-12-28', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -3598,6 +3598,20 @@ function allocPopOpen(){
   allocLinkPlace();
 }
 function allocToggle(){ if(allocPopOn()){ S.allocPop.focus(); return; } const p = $('#b6-alloc'); if(p && p.classList.contains('on')){ if(p.classList.contains('min')) allocMin(false); else allocClose(); } else allocOpen(); }
+/* v4.39 (Cowork 2026-12-28): 浮かぶ窓の 外 = B-06 の 画面 (#app の 中) を クリック → 割り当て を 自動で 最小化 (札に)。クリックした 所の 動きは そのまま。
+   しない 時: 右に固定・別ウィンドウ・ドラッグ (文字の 選択・列幅・窓の 移動)・📊 割り当て ボタン・#app の 外に 出る メニュー / 確認 / お知らせ */
+function allocAutoMin(){
+  let d0 = null;
+  window.addEventListener('pointerdown', ev => { d0 = null;
+    const t = ev.target; if(ev.button!==0 || !t.closest || !t.closest('#app') || t.closest('[data-alloc]')) return;
+    d0 = {x:ev.clientX, y:ev.clientY}; }, true);
+  window.addEventListener('pointercancel', () => { d0 = null; }, true);
+  window.addEventListener('pointerup', ev => {
+    const a = d0; d0 = null; if(!a || Math.abs(ev.clientX - a.x) + Math.abs(ev.clientY - a.y) >= 5) return;
+    const p = $('#b6-alloc');
+    if(p && p.classList.contains('on') && p.classList.contains('fl') && !p.classList.contains('min') && !p.classList.contains('drag')) allocMin(true);
+  }, true);
+}
 /* 地域の並び順 (人ごとに記憶) — 港の行で地域をドラッグ・表の見出しの ▲▼ で変更 (2026-11-12) */
 function regionsOrdered(){
   const o = S.regionOrder || [];
@@ -15342,6 +15356,7 @@ function initUI(){
   /* 割り当て: ETD・ETA の上のリンク */
   $('#b6-board').addEventListener('click', ev => { if(ev.target.closest('[data-alloc]')){ ev.stopPropagation(); allocToggle(); } }, true);
   $('#b-alloc').addEventListener('click', () => allocToggle());
+  allocAutoMin();
   $('#b6-board').addEventListener('scroll', () => allocLinkPlace(), {passive:true});
   window.addEventListener('resize', () => allocLinkPlace());
   $('#b6-board').addEventListener('click', ev => {
