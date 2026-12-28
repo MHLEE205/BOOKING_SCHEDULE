@@ -1479,6 +1479,9 @@ html.b6-emb .b6-sum{font-size:11px;gap:8px}
 .b6-t tr.b6-simpin>td{background-image:linear-gradient(rgba(232,89,12,.10),rgba(232,89,12,.10))}
 .b6-simtag{display:block;font-weight:700;font-size:10px;line-height:1.25;color:#e8590c;white-space:nowrap}.b6-t tr.bsel .b6-simtag{color:#fff}
 .b6-simtag button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0 0 0 3px}
+.b6-fbar .fqw{position:relative;display:inline-flex}.fqw #f-q{width:100%;min-width:0;padding-right:22px}
+#f-qx{position:absolute;right:3px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--text3);cursor:pointer;font-size:11px;padding:3px 4px}#f-qx:hover{color:var(--text)}#f-q:placeholder-shown+#f-qx{display:none}
+#f-q.b6-qfl{animation:b6qfl .5s ease-in-out 2}@keyframes b6qfl{50%{box-shadow:0 0 0 3px #e8590c}}
 #b6-simnote{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9000;display:flex;align-items:center;gap:10px;max-width:92vw;padding:8px 12px;border-radius:10px;background:var(--surface2);color:var(--text);border:1px solid #e8590c;box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:13px}
 #b6-simnote button{border:1px solid var(--border);background:none;color:var(--text);border-radius:6px;padding:3px 10px;cursor:pointer;font:inherit}#b6-simnote button.go{background:#e8590c;border-color:#e8590c;color:#fff;font-weight:700}
 </style>
@@ -1511,7 +1514,7 @@ html.b6-emb .b6-sum{font-size:11px;gap:8px}
         </select></span>
         <span hidden><input id="f-packer"><input type="checkbox" id="f-nopk"><input type="checkbox" id="f-del"></span>
         <span class="fg"><span class="fl">並び</span><select class="b6-sel" id="f-sort"><option value="cut" selected>Cut 昇順</option><option value="etd">ETD 昇順</option><option value="seq">入力順（エクセル行順）</option></select></span>
-        <input class="b6-in fq" id="f-q" placeholder="🔍 検索" title="検索: Booking no.・Invoice no.・船社・POD・本船名・Grade（英名・日本語名）・Packer（日本語・COMPASS の英名 どちらでも）・通関依頼・検査番号/備考&#10;日付も: 12/13・2026/12/13・12-13・12月13日 → OPEN・Cut・ETD・ETA・QTY の 日付（年が なければ どの 年でも）。ほかの 言葉と 一緒は 空白で 区切る（例: 12/13 ONE）">
+        <span class="fq fqw"><input class="b6-in" id="f-q" placeholder="🔍 検索" title="検索: Booking no.・Invoice no.・船社・POD・本船名・Grade（英名・日本語名）・Packer（日本語・COMPASS の英名 どちらでも）・通関依頼・検査番号/備考&#10;日付も: 12/13・2026/12/13・12-13・12月13日 → OPEN・Cut・ETD・ETA・QTY の 日付（年が なければ どの 年でも）。ほかの 言葉と 一緒は 空白で 区切る（例: 12/13 ONE）"><button type="button" id="f-qx" title="検索を 消す">✕</button></span>
         <span class="b6-fact"><button class="b6-btn b6-allocb" id="b-alloc" data-alloc="1" title="割り当て表 (販売・購買の残) を右に表示 / 閉じる">📊 割り当て</button>
         <button class="b6-btn b6-add" id="b-add">＋ ブッキング追加</button></span>
       </div>
@@ -1840,7 +1843,7 @@ const PARSE = (function(){
    ════════════════════════════════════════════ */
 
 /* ══════════ CONFIG ══════════ */
-const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.52', date:'2026-12-28', desc:'ブッキング承認・Packer日程配分の管理'};
+const APP = {sys:'B-06', name:'ブッキングスケジュール', version:'4.53', date:'2026-12-28', desc:'ブッキング承認・Packer日程配分の管理'};
 /* v3.32: ブラウザの 入力履歴 (自動完成の ドロップダウン) を 全部の 入力欄で 止める — B-06 自身の 候補窓・datalist は そのまま。
    Edge は autocomplete="off" を 無視する ことが あるので、name を 読み込みごとの ランダム値に (履歴の キーが 毎回 変わる)。 */
 const NOAC_SKIP = /^(checkbox|radio|button|submit|reset|file|color|range|hidden|image)$/i;
@@ -9815,7 +9818,7 @@ function slotInc(s){
 const slotPort = s => { const c = slotInc(s); return !!c && !c.ng && c.v.length > 0 && !c.v.some(v => /店頭/.test(v)); };   /* 港渡し と 決まって いる (② = 港 で ③ も 合う・まだ ない)。⚠ は 隠さず「要確認」で 出す */
 /* B-05 SIM(TEST) (b05sim/ — 別の 窓・同じ 出所) が 読む 窓口。読み取り だけ。SIM は この タブの ログインを 借りる (window.opener) */
 window.B6SIM = {
-  demo: CFG.DEMO,
+  demo: CFG.DEMO, ver: APP.version,   /* v4.53: 古い B-06 か を SIM が 見る */
   /* v4.49 (B-05 SIM マスター登録): 管理者の 社員コード (社員マスターの メールを ⚙設定 と 同じ 判定で 探す) */
   async adminCode(){ for(const [em, c] of (S.masters.staffEmail || new Map())) if(await cpAdminMail(em)) return c; return ''; },
   /* 管理者への ✉ を 文だけ 入れて 開く (送るのは 本人)。返す: ok / off = 管理者が B-06 を 開いて いない / none */
@@ -9927,10 +9930,20 @@ function simShow(b, why){
   if(why.length) simNote('フィルター中ですが 表示しています', null, '', 3000);
   return 'ok';
 }
-async function simSelect(raw){
+/* v4.53: SIM の 日付の 「B-06」 → 検索の 欄に その 日付を 入れる (検索 だけ・ほかの 絞り込みは そのまま)。関東 以外の 表を 見て いる 時は 関東へ */
+function simDate(d){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d) || addDays(d, 0)!==d) return 'none'; if(!S.ready) return 'wait'; if(S.editing) return 'editing';
+  ++simSelSeq; const tb = document.querySelector('.b6-tab[data-tab="board"]'); if(tb && !tb.classList.contains('on')) tb.click();
+  if((S.region!=='ALL' && S.region!=='KANTO') || (S.port && !B05_PORTS.includes(S.port))){ S.region = 'KANTO'; S.port = ''; }
+  const q = $('#f-q'); q.value = +d.slice(0, 4)+'/'+ +d.slice(5, 7)+'/'+ +d.slice(8); q.dispatchEvent(new Event('input', {bubbles:true}));
+  q.classList.remove('b6-qfl'); void q.offsetWidth; q.classList.add('b6-qfl'); setTimeout(() => q.classList.remove('b6-qfl'), 1100);
+  return 'ok';
+}
+/* stay = 今 選んで いる のが その 番号なら 次へ 進まない (SIM の 「B-06 を 表示」) */
+async function simSelect(raw, stay){
   const seq = ++simSelSeq, key = cpNorm(raw); if(!key) return 'none'; if(!S.ready) return 'wait'; if(S.editing) return 'editing';
   const same = b => !b.deleted && str(b.bkgno).split(/\r?\n/).some(x => cpNorm(x)===key), sel = S.selBk;
-  const next = (A, V) => { const at = A.findIndex(b => b.bookkey===sel); return at < 0 ? (V && V[0]) || A[0] : A[(at + 1) % A.length]; };
+  const next = (A, V) => { const at = A.findIndex(b => b.bookkey===sel); return at < 0 ? (V && V[0]) || A[0] : A[(at + (stay ? 0 : 1)) % A.length]; };
   let L = Array.from(S.bk.values()).filter(b => same(b) && !b._simOos).sort(cutCmp), b, why;
   if(L.length){
     const W = new Map(L.map(x => [x, simBlock(x)])); b = next(L, L.filter(x => !W.get(x).length)); why = W.get(b); simUnpin(false);
@@ -9948,9 +9961,10 @@ async function simSelect(raw){
 }
 window.addEventListener('message', async ev => {
   if(ev.origin!==location.origin || !ev.source || ev.source===window) return;
-  const d = ev.data; if(!d || typeof d!=='object' || d.type!=='b05sim-select' || typeof d.bkg!=='string' || !d.bkg.trim() || d.bkg.length > 60 || !Number.isInteger(d.id)) return;
+  const d = ev.data; if(!d || typeof d!=='object' || !Number.isInteger(d.id)) return;
+  const sel = d.type==='b05sim-select' && typeof d.bkg==='string' && !!d.bkg.trim() && d.bkg.length <= 60; if(!sel && !(d.type==='b05sim-date' && typeof d.d==='string' && d.d.length===10)) return;
   if(RO.on || B6_PARKED || S.lender) return;
-  let st = 'err'; try{ st = await simSelect(d.bkg); }catch(e){ console.warn('[B-06] SIM からの 選択', e); }
+  let st = 'err'; try{ st = sel ? await simSelect(d.bkg, d.stay===true) : simDate(d.d); }catch(e){ console.warn('[B-06] SIM からの 選択', e); }
   if(st!=='old') try{ ev.source.postMessage({type:'b05sim-select-r', id:d.id, state:st}, location.origin); }catch(e){}
 });
 let b05SimWin = null;
@@ -9981,7 +9995,7 @@ async function openB05Sim(){
   if(b05SimWin && !b05SimWin.closed){ try{ b05SimWin.focus(); }catch(e){} return; }
   if(b05SimBusy) return; b05SimBusy = true;
   try{
-    if(!window.name) window.name = 'LEENAI_B06';   /* v4.10: SIM の 「← B-06」 が この 窓を 前に 出す 名前 */
+    if(!window.name) window.name = 'LEENAI_B06';   /* v4.10: SIM の 「B-06 を 表示」 が この 窓を 前に 出す 名前 */
     const D = window.getScreenDetails && window.screen.isExtended ? await simScreens() : null, r = simRect(D), n = Math.round;
     /* 空の 番地で 開く = 同じ 名前の SIM が もう ある (B-06 を 読み直した 後) 時は 読み直さず その 窓を 使う。noopener に しない (SIM が この タブの ログインを 借りる) */
     const w = window.open('', 'LEENAI_B05SIM', 'popup=yes,left='+n(r.x)+',top='+n(r.y)+',width='+n(r.w)+',height='+n(r.h));
@@ -15335,6 +15349,7 @@ function initUI(){
   ['#f-appr','#f-nopk','#f-sort','#f-del','#f-view'].forEach(s => $(s).addEventListener('change', renderBoard));
   ['#f-packer','#f-q'].forEach(s => $(s).addEventListener('input', renderBoard));
   $('#f-q').addEventListener('input', qSearchSoon);
+  $('#f-qx').addEventListener('click', () => { const q = $('#f-q'); q.value = ''; q.dispatchEvent(new Event('input', {bubbles:true})); q.focus(); });
   $('#f-reload').addEventListener('click', loadBoard);
   $('#b6-cols').addEventListener('click', openColPick);
   $('#b6-cpgo').addEventListener('click', () => cpOpenApp(S._cpSelBk ? S.bk.get(S._cpSelBk) : null));

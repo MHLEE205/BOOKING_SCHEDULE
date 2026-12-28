@@ -1,4 +1,5 @@
-/* SIM v2.5 (B-06 v4.52 · 2026-12-28): 「未手配」 の 項目にも 説明の 小窓 (文は sim-plan.js の SIM.unpTip)
+/* SIM v2.6 (B-06 v4.53 · 2026-12-28): 「📋 B-06 を 表示」 = 強調中の ブッキングも B-06 で 選ぶ・日付の 「B-06」 = B-06 で その 日付を 検索・古い B-06 は 再読み込みの 案内
+   v2.5 (B-06 v4.52 · 2026-12-28): 「未手配」 の 項目にも 説明の 小窓 (文は sim-plan.js の SIM.unpTip)
    v2.4 (B-06 v4.51 · 2026-12-28): 🔗 を クリック → 同じ ブッキングの 強調を 残し (keep)、強調の 項目が なるべく 全部 見える 所まで 上下に スクロール (fit)・見えない 分は ▲▼ の 件数
    v2.3 (B-06 v4.48 · 2026-12-28): 🔗 の 小窓は 強調中の 同じ ブッキングの 項目も 隠さない 所に 出す (tipSpot)
    v2.2 (B-06 v4.46 · 2026-12-28): 🔗・「未」 の 説明 = 自前の 小窓 (#sim-tip)。その 日の 枠の 外の 横に 出して 予定の 行を 隠さない
@@ -187,37 +188,61 @@
 
   /* 🔗 番号を クリック → この SIM を 開いた B-06 に 番号だけ 知らせる (postMessage)。B-06 の 窓は 前に 出さない・予定の 窓も 開かない。
      番号が 2 つ以上の 行は 押す たびに 次の 番号。B-06 は 結果を 返す (state) — 返事が なければ 古い 版 */
-  let goId = 0, goT = 0, goLast = '', goIx = 0;
+  let goId = 0, goT = 0, goLast = '', goIx = 0, want = null;
+  const NEED = [4, 53], OLD = 'B-06 を 再読み込みしてください';   /* この SIM が 要る B-06 の 版 (古い 版 には ver が ない) */
+  function live(){ const w = SIM.opener; try{ return !!w && !w.closed && w.B6SIM ? w : null; }catch(e){ return null; } }
+  function oldB6(){ const w = live(); if(!w) return false; let v = []; try{ v = str(w.B6SIM.ver).split('.').map(Number); }catch(e){} return !(v[0] > NEED[0] || (v[0] === NEED[0] && v[1] >= NEED[1])); }
+  function paintOld(){ const e = document.getElementById('sim-b6old'); if(e) e.style.display = oldB6() ? '' : 'none'; }
+  setInterval(paintOld, 3000); window.addEventListener('focus', paintOld);
+  /* B-06 へ 知らせる。ms = B-06 を 今 開いた 時 用: 読み終わる まで (その 間だけ) くり返す */
+  function tell(msg, ms){ want = {msg:msg, end:Date.now() + (ms || 0)}; post(); }
+  function post(){
+    if(!want) return; const id = ++goId, more = Date.now() < want.end, w = live(); clearTimeout(goT);
+    if(w) try{ w.postMessage(Object.assign({id:id}, want.msg), location.origin); }catch(e){ if(!more){ say('B-06 に 知らせられません', 'err'); return; } }
+    goT = setTimeout(() => { if(id !== goId) return; if(more) post(); else say(oldB6() ? OLD : 'B-06 から 返事が ありません — ' + OLD); }, more ? 2e3 : 10e3);
+  }
+  /* 前に 出す + (あれば) 知らせる */
+  async function show(msg){
+    const r = await SIM.backToB06(); if(r === null) return; paintOld();
+    if(r === false && oldB6()){ say(OLD, 'warn'); if(msg && msg.type !== 'b05sim-select') return; }
+    if(msg) tell(msg, r ? 90e3 : live() ? 0 : 60e3);
+  }
+  SIM.showB06 = () => show(keep && keep.no ? {type:'b05sim-select', bkg:keep.no, stay:true} : null);
   const say = (m, t) => toast(m, t || 'info');
   function goB06(el){
     const L = str(el.dataset.go).split('\n').filter(Boolean); if(!L.length){ say('Booking 番号が まだ ないので B-06 で 選べません'); return; }
     goIx = goLast === el.dataset.go ? (goIx + 1) % L.length : 0; goLast = el.dataset.go;
-    const w = SIM.opener; let ok = false; try{ ok = !!w && !w.closed && !!w.B6SIM; }catch(e){}
-    if(!ok){ say('B-06 が 開いていません — 上の「← B-06」で 開けます'); return; }
-    const id = ++goId; clearTimeout(goT);
-    try{ w.postMessage({type:'b05sim-select', id:id, bkg:L[goIx]}, location.origin); }catch(e){ say('B-06 に 知らせられません', 'err'); return; }
-    goT = setTimeout(() => { if(id === goId) say('B-06 から 返事が ありません — B-06 を 再読み込み してください'); }, 10e3);
+    if(!live()) say('B-06 が 開いていません — 上の「📋 B-06 を 表示」で 開けます'); else tell({type:'b05sim-select', bkg:L[goIx]});
+    return L[goIx];
   }
   SIM.goB06 = goB06; SIM.goYm = go;   /* 上の 「未手配」 の 一覧 (sim-plan.js) も 同じ 道を 使う */
   const GO_TX = {none:'B-06 に この 番号は ありません',
     editing:'B-06 で 入力中です — 入力を 終えてから もう一度', wait:'B-06 は 読み込み中です — 少し 待って もう一度', err:'B-06 で 探せませんでした — もう一度 押してください'};
   window.addEventListener('message', ev => {
     const d = ev.data; if(ev.origin !== location.origin || ev.source !== SIM.opener || !d || d.type !== 'b05sim-select-r' || d.id !== goId) return;
-    clearTimeout(goT); if(Object.prototype.hasOwnProperty.call(GO_TX, d.state)) say(GO_TX[d.state]);
+    clearTimeout(goT); if(d.state === 'wait' && want && Date.now() < want.end){ goT = setTimeout(post, 1500); return; }
+    want = null; if(Object.prototype.hasOwnProperty.call(GO_TX, d.state)) say(GO_TX[d.state]);
   });
   document.addEventListener('click', ev => {
+    const db = ev.target.closest && ev.target.closest('.sim-dayb'); if(db){ ev.stopPropagation(); ev.preventDefault(); show({type:'b05sim-date', d:db.dataset.d}); return; }
     const t = ev.target.closest ? ev.target : null, el = t && !t.closest('.sim-cand') && t.closest('#calGrid .sim-cpb, #calGrid .sim-lk'); 
-    if(!el){ if(t && !t.closest('.sim-edge, #sim-tip')) keepOff(); return; }
+    if(!el){ if(t && !t.closest('.sim-edge, #sim-tip, #sim-back')) keepOff(); return; }
     ev.stopPropagation(); ev.preventDefault(); ptr.x = ev.clientX; ptr.y = ev.clientY;
-    const K = keysOf(el); keep = K.size ? {K:K} : null; mark(keep && keep.K); fit(el.closest('.sched-item, .sim-ln') || el); edges(); goB06(el);
+    const K = keysOf(el); keep = K.size ? {K:K} : null; mark(keep && keep.K); fit(el.closest('.sched-item, .sim-ln') || el); edges(); const no = goB06(el); if(keep) keep.no = no;
   }, true);
 
+  /* 日付の 見出しの 「B-06」 (マウスを のせた 時 だけ) */
+  function dayBtns(){
+    const C = document.getElementById('calGrid').children;
+    getMonthDays(S.currentYear, S.currentMonth).forEach(({date}, i) => { const h = C[i] && C[i].querySelector('.cell-header'), d = h && h.querySelector('.cell-date'); if(!d || date.getMonth() + 1 !== S.currentMonth) return;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'sim-dayb'; b.textContent = 'B-06'; b.dataset.d = date.getFullYear() + '-' + p2(date.getMonth() + 1) + '-' + p2(date.getDate()); b.title = 'B-06 で この 日付を 検索'; d.after(b); });
+  }
   const _rc = renderCalendar;
   let ym0 = '';
   renderCalendar = function(){
     tipOff();
     const r = _rc.apply(this, arguments);
-    try{ setup(); const ym = curYm(); if(ym !== ym0){ ym0 = ym; if(q()) soon(0); } paint(); if(keep) mark(keep.K); edges(); }catch(e){ console.warn('[B-05 SIM] 検索', e); }
+    try{ setup(); dayBtns(); paintOld(); const ym = curYm(); if(ym !== ym0){ ym0 = ym; if(q()) soon(0); } paint(); if(keep) mark(keep.K); edges(); }catch(e){ console.warn('[B-05 SIM] 検索', e); }
     return r;
   };
 
@@ -231,6 +256,7 @@
     + '#sim-tip{position:fixed;display:none;z-index:900;box-sizing:border-box;width:max-content;max-width:280px;padding:7px 10px;border-radius:7px;background:#fff;color:#212529;border:1px solid #ced4da;box-shadow:0 4px 16px rgba(0,0,0,.35);font-size:12px;line-height:1.5;font-weight:400;overflow-wrap:anywhere}#sim-tip div+div{margin-top:1px}.sim-db{cursor:help}'
     + '.sim-cpb,.sim-lk{cursor:pointer}.sim-cpb:hover,.sim-lk:hover{text-decoration:underline}.sim-hov{outline:2px solid #f59f00;outline-offset:-1px;border-radius:3px}#calGrid.sim-hovon:not(.sim-find) .sim-hov{background:rgba(245,159,0,.28)!important}'
     + '#calGrid.sim-hovon:not(.sim-find) :is(.sched-item,.sim-ln,.sim-unarr):not(.sim-hov){opacity:.5}'
+    + '.sim-dayb{display:none;flex:none;margin:0 auto 0 4px;border:1px solid #1c7ed6;background:#1c7ed6;color:#fff;border-radius:4px;font-size:9px;line-height:12px;font-weight:700;padding:0 4px;cursor:pointer;font-family:inherit}.cal-cell:hover .sim-dayb,.sim-dayb:focus-visible{display:block}.cal-cell.sun .sim-dayb{margin:0;padding:0 2px;font-size:8px}@media(max-width:1350px){.cell-header{position:relative}.sim-dayb{position:absolute;left:3px;top:100%;margin:1px 0 0;z-index:3}.cal-cell.sun .sim-dayb{left:1px;top:6px;margin:0}}'
     + '.sim-edge{position:fixed;display:none;z-index:120;border:1px solid #f59f00;background:#f59f00;color:#212529;border-radius:12px;padding:1px 10px;font-weight:700;font-size:12px;line-height:1.5;font-family:inherit;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.35)}'
     + '.sim-hit,.sim-hit *:not(.sim-bd):not(.match-badge){color:#ff6b6b!important;font-weight:700!important}[data-theme]:not([data-theme="dark"]) .sim-hit,[data-theme]:not([data-theme="dark"]) .sim-hit *:not(.sim-bd):not(.match-badge){color:#d6121f!important}';
   document.head.appendChild(css);

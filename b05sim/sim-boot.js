@@ -178,14 +178,38 @@
     addEventListener('beforeunload', function(ev){ if(SIM.unsaved && SIM.unsaved()){ ev.preventDefault(); ev.returnValue = ''; } });
   };
 
-  /* 2次: 「← B-06」 — 開いた B-06 の 窓を 前へ。無ければ 名前 (LEENAI_B06) の 窓、それも 無ければ 新しい タブで B-06 */
-  function backToB06(){
-    try{ if(SIM.opener && !SIM.opener.closed){ SIM.opener.focus(); return; } }catch(e){}
-    var url = '../' + (SIM.demo ? '?demo=1' : '');
-    var w = null; try{ w = window.open('', 'LEENAI_B06'); }catch(e){}
-    if(!w){ window.open(url, '_blank'); return; }
-    try{ if(w.location.href === 'about:blank') w.location.href = new URL(url, location.href).href; SIM.opener = w; }catch(e){}   /* v4.45: 開き直した B-06 と つなぐ (🔗 クリック・ログイン) */
-    try{ w.focus(); }catch(e){}
+  /* 「📋 B-06 を 表示」 (v4.53): 開いて いれば 前へ。閉じて いれば 開く — SIM の ない モニターが 分かれば そこに 別の 窓・分からなければ 今の 画面に タブで。
+     戻り値 = true: 新しく 開いた / false: もう ある / null: 開けない */
+  function frontB06(w){
+    var nm = ''; try{ if(!w.name) w.name = 'LEENAI_B06'; nm = w.name; w.focus(); }catch(e){}
+    setTimeout(function(){ if(!document.hasFocus()) return;   /* focus() を ブラウザが 無視 → 同じ 名前で 開く (読み直さない) */
+      try{ var x = nm && nm !== window.name ? window.open('', nm) : null; if(x && x !== w && x.location.href === 'about:blank') x.close(); w.focus(); }catch(e){}
+      setTimeout(function(){ if(document.hasFocus() && !document.hidden) LEENAI.toast('B-06 の 窓を 前に 出せない 時は タスクバーから 開いてください', 'info'); }, 500);
+    }, 250);
+  }
+  async function otherScreen(){   /* 許可は B-06 と 同じ (同じ サイト・聞くのは 1 回だけ) */
+    try{
+      if(!window.getScreenDetails || !window.screen.isExtended) return null;
+      var st = 'prompt'; try{ st = (await navigator.permissions.query({name:'window-management'})).state; }catch(e){}
+      if(st === 'denied') return null;
+      if(st !== 'granted'){ if(localStorage.getItem('b6.simAsk')) return null; localStorage.setItem('b6.simAsk', '1'); }
+      var D = await window.getScreenDetails();
+      return D.screens.filter(function(s){ return s !== D.currentScreen; }).sort(function(a, b){ return b.availWidth*b.availHeight - a.availWidth*a.availHeight; })[0] || null;
+    }catch(e){ return null; }
+  }
+  var b6Busy = false;
+  async function backToB06(){
+    try{ if(SIM.opener && !SIM.opener.closed){ frontB06(SIM.opener); return false; } }catch(e){}
+    if(b6Busy) return null; b6Busy = true;
+    try{
+      var s = await otherScreen(), w = null, n = Math.round, url = new URL('../' + (SIM.demo ? '?demo=1' : ''), location.href).href, neu = false;
+      try{ w = s ? window.open('', 'LEENAI_B06', 'popup=yes,left=' + n(s.availLeft) + ',top=' + n(s.availTop) + ',width=' + n(s.availWidth) + ',height=' + n(s.availHeight)) : window.open('', 'LEENAI_B06'); }catch(e){}
+      if(!w){ LEENAI.toast('B-06 の 窓を 開けません — アドレス欄の 右の 印で ポップアップを 許可して もう一度', 'warn'); return null; }
+      try{ neu = w.location.href === 'about:blank'; if(neu){ w.location.href = url; if(s){ w.resizeTo(n(s.availWidth), n(s.availHeight)); w.moveTo(n(s.availLeft), n(s.availTop)); } } }catch(e){}
+      SIM.opener = w;   /* v4.45: 開き直した B-06 と つなぐ (🔗 クリック・ログイン) */
+      try{ w.focus(); }catch(e){}
+      return neu;
+    } finally { b6Busy = false; }
   }
   SIM.backToB06 = backToB06;
   /* B-05 本体の LEENAI.init を 受け取って おく */
@@ -265,7 +289,7 @@
     h.innerHTML = '<div class="ln-logo">LEEN<span>AI</span></div><span class="ln-sys">' + esc(SIM.sys) + '</span><div class="ln-hdr-sep"></div>'
       + '<span class="ln-hdr-name">' + esc(SIM.name) + '</span><span class="ln-hdr-ver">v' + esc(initOpts.version) + ' · ' + esc(initOpts.date) + ' (元 B-05 ' + esc(SIM.src.commit) + ')</span>'
       + '<div class="ln-hdr-right"><span class="ln-user"><span class="ln-avatar">' + esc(u2.initials || '??') + '</span><span>' + esc(u2.name || u2.email) + '</span></span>'
-      + '<button class="ln-btn-ghost" id="sim-back" title="B-06 の 窓を 前に 出す（閉じていれば 開く）">← B-06</button><button class="ln-btn-ghost" id="sim-theme">テーマ</button></div>';
+      + '<span id="sim-b6old" style="display:none;color:#f59f00;font-size:12px;font-weight:700">⚠ B-06 を 再読み込みしてください</span><button id="sim-back" title="B-06 の 窓を 前に 出す（閉じていれば 開く）。🔗 で 強調中の ブッキングが あれば B-06 でも 選ぶ" style="border:1px solid #1c7ed6;background:#1c7ed6;color:#fff;border-radius:8px;padding:6px 14px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;white-space:nowrap">📋 B-06 を 表示</button><button class="ln-btn-ghost" id="sim-theme">テーマ</button></div>';
     var band = document.createElement('div'); band.id = 'sim-band';
     band.style.cssText = 'background:repeating-linear-gradient(45deg,#e8590c,#e8590c 12px,#d9480f 12px,#d9480f 24px);color:#fff;font-weight:700;text-align:center;padding:5px 10px;font-size:13px;letter-spacing:.5px';
     band.innerHTML = '🧪 シミュレーション(TEST) — 実データ（B-05）は変更されません <span id="sim-scope" style="font-weight:400;font-size:11px;margin-left:8px">対象: TOKYO・YOKOHAMA</span>' + (SIM.demo ? '　<span style="font-weight:400">[デモ — 合成データ・保存は この画面の メモリ だけ]</span>' : '')
@@ -275,7 +299,7 @@
     app.insertBefore(h, app.firstChild);
     var f = document.createElement('div'); f.className = 'ln-footer'; f.textContent = '✦ Powered by LEENAI Automation System — B-05 SIM(TEST)'; app.appendChild(f);
     document.getElementById('sim-theme').addEventListener('click', function(){ try{ LEENAI._toggleTheme(); }catch(e){} });
-    document.getElementById('sim-back').addEventListener('click', backToB06);
+    document.getElementById('sim-back').addEventListener('click', function(){ (SIM.showB06 || backToB06)(); });
     app.style.display = '';
     N.start();
     if(typeof SIM.beforeReady === 'function'){ try{ await SIM.beforeReady(); }catch(e){ console.error(e); } }
