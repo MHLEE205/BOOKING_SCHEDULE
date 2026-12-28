@@ -116,6 +116,14 @@
       b.style.top = Math.round(k === 'up' ? v.t + 3 : v.t + H - b.offsetHeight - 3) + 'px';
     });
   }
+  /* v4.54: 右の 列を たたむ・開く (sim-cal.js の foldCol) = カレンダーの 幅が 変わる → 小窓を 閉じ、見て いた 週を その まま・強調が あれば 合わせ直す。change = 幅を 変える 関数 */
+  SIM.relayout = function(change){
+    tipOff(); const sc = scroller(), g = document.getElementById('calGrid'); if(!sc || !g){ change(); return; }
+    const t = () => sc.getBoundingClientRect().top + view(sc).a, y0 = t(), c = sc.scrollTop > 0 && Array.from(g.children).find(x => x.getBoundingClientRect().bottom > y0 + 4), r0 = c && c.getBoundingClientRect(), f = c ? (y0 - r0.top) / r0.height : 0;
+    change();
+    if(c){ const r = c.getBoundingClientRect(); sc.scrollTop += r.top + Math.max(0, f) * r.height - t() + (f < 0 ? f * r0.height : 0); }
+    if(keep) fit(keep.line || g); edges();
+  };
   const edgeSoon = () => { if(!edgeT) edgeT = requestAnimationFrame(() => { edgeT = 0; edges(); }); };
   const ptr = {x:-1, y:-1};
   document.addEventListener('scroll', edgeSoon, true); window.addEventListener('resize', edgeSoon);
@@ -226,9 +234,9 @@
   document.addEventListener('click', ev => {
     const db = ev.target.closest && ev.target.closest('.sim-dayb'); if(db){ ev.stopPropagation(); ev.preventDefault(); show({type:'b05sim-date', d:db.dataset.d}); return; }
     const t = ev.target.closest ? ev.target : null, el = t && !t.closest('.sim-cand') && t.closest('#calGrid .sim-cpb, #calGrid .sim-lk'); 
-    if(!el){ if(t && !t.closest('.sim-edge, #sim-tip, #sim-back')) keepOff(); return; }
+    if(!el){ if(t && !t.closest('.sim-edge, #sim-tip, #sim-back, #sim-pc-x, #sim-pc-s')) keepOff(); return; }
     ev.stopPropagation(); ev.preventDefault(); ptr.x = ev.clientX; ptr.y = ev.clientY;
-    const K = keysOf(el); keep = K.size ? {K:K} : null; mark(keep && keep.K); fit(el.closest('.sched-item, .sim-ln') || el); edges(); const no = goB06(el); if(keep) keep.no = no;
+    const K = keysOf(el); keep = K.size ? {K:K, line:el.closest('.sched-item, .sim-ln') || el} : null; mark(keep && keep.K); fit(el.closest('.sched-item, .sim-ln') || el); edges(); const no = goB06(el); if(keep) keep.no = no;
   }, true);
 
   /* 日付の 見出しの 「B-06」 (マウスを のせた 時 だけ) */
