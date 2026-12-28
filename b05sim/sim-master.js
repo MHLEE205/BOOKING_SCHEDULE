@@ -1,3 +1,5 @@
+/* SIM v1.3 (B-06 v4.47 · 2026-12-28): COMPASS 運送業者 の 略称 = master_dray の b05_short が 先 (前 2 文字に 切らない)・無ければ 今まで通り short の 前 2 文字。
+     マスター登録 の ドレー(B-05略称) = 既存 会社に 付ける (b05_short の 空欄 だけ・short/name は 変えない)。同じ B-05略称 を 2 社に 付けない */
 /* SIM v1.2 (B-06 v4.27 · 2026-12-24): 未登録・登録 一覧は TOKYO・YOKOHAMA だけ (v1.1: 要求は SIM.net (sim-boot.js) を 通す・保存は 返事が 無ければ 読んで 確かめる) */
 /* B-05 SIM(TEST) — 共通マスター (sim-master.js). sim-layer.js の 後に 読む。
    写し (index.html) からは 実名・社内 ID の 定数を 消してある。中身は 共通マスター (SharePoint MASTER/) から 埋める:
@@ -71,6 +73,18 @@
     el.innerHTML = '<option value="">' + esc(firstLabel) + '</option>' + opts.map(o => '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>').join('');
     if(opts.some(o => o.value === cur)) el.value = cur;
   }
+  /* B-05略称 (マスターの b05_short) は 切らずに そのまま — ほかは 元の 決まり (前 2 文字) */
+  let b05Names = new Set();
+  const _gds = getDrayShort;
+  getDrayShort = function(s){ return b05Names.has(s) ? s : _gds(s); };
+  /* 前に 読んだ COMPASS の 行 (過去 月の 控え・登録の 前) も 今の マスターの 略称に 揃える */
+  SIM.fixDray = function(){
+    let n = 0;
+    (S.compassSchedules || []).forEach(c => { const d = c.drayGuid && DRAY_MASTER_BY_GUID[up(c.drayGuid)]; if(!d) return; const t = getDrayShort(d.short); if(c.drayShort !== t || c.isCyDirect){ c.drayShort = t; c.isCyDirect = false; n++; } });
+    if(!n) return;
+    S.compassByTruck = {}; Object.values(S.compassByDate || {}).forEach(L => L.forEach(c => { if(c.drayShort) S.compassByTruck[c.drayShort] = (S.compassByTruck[c.drayShort] || 0) + 1; }));
+    try{ renderSummary(); }catch(e){ console.warn('[B-05 SIM] 集計', e); }
+  };
   const getDrayShortSafe = s => { try{ return getDrayShort(s); }catch(e){ return s; } };
   function apply(){
     const O = SIM.demo ? null : SIM.orig0;
@@ -79,7 +93,8 @@
     /* ドレー GUID → 略称 */
     Object.keys(DRAY_MASTER_BY_GUID).forEach(k => delete DRAY_MASTER_BY_GUID[k]);
     Object.keys(DRAY_MASTER_BY_ID).forEach(k => delete DRAY_MASTER_BY_ID[k]);
-    const putD = r => { const o = {id:str(r.id), short:str(r.short), name:str(r.name)}; DRAY_MASTER_BY_GUID[up(r.guid)] = o; if(r.id) DRAY_MASTER_BY_ID[str(r.id)] = o; };
+    const putD = r => { const o = {id:str(r.id), short:str(r.b05_short).trim() || str(r.short), name:str(r.name)}; DRAY_MASTER_BY_GUID[up(r.guid)] = o; if(r.id) DRAY_MASTER_BY_ID[str(r.id)] = o; };
+    b05Names = new Set(dray.map(r => str(r.b05_short).trim()).filter(Boolean));
     dray.forEach(r => { if(!empty(r.guid)) putD(r); });
     if(O && O.drays){ const m = O.drays.filter(d => !DRAY_MASTER_BY_GUID[d.guid]); m.forEach(putD); if(m.length) SIM.sup.drays = m.length; }   /* 帯の 数 は paintBand で 対象 (TOKYO・YOKOHAMA) だけ 数える */
     /* B-05 の ドレー 選択肢・色 */
@@ -165,8 +180,8 @@
       const pd = pendDray.find(r => r.short === t || getDrayShortSafe(r.short) === t);
       if(pd){ pd.b05_short = t; if(color) pd.b05_color = color; return; }
       const cand = dray.find(r => empty(r.b05_short) && (str(r.short).trim() === t || getDrayShortSafe(str(r.short).trim()) === t));
-      if(cand) N.push({id:'truck:' + t, master:'dray', op:'fill', kind:'ドレー(B-05略称)', match:empty(cand.guid) ? {short:str(cand.short)} : {guid:str(cand.guid)}, label:str(cand.name || cand.short), set:{b05_short:t, b05_color:color}, note:'既存の 行の 空欄に'});
-      else N.push({id:'truck:' + t, master:'dray', op:'add', kind:'ドレー(B-05略称)', row:{short:t, name:t, b05_short:t, b05_color:color}, note:'マスターに 該当 会社 なし — 名前を 確認'});
+      N.push({id:'truck:' + t, master:'dray', op:'attach', kind:'ドレー(B-05略称)', truck:t, pick:cand ? dray.indexOf(cand) : -1, set:{b05_short:t, b05_color:color}, row:{short:t, name:t, b05_short:t, b05_color:color},
+        note:cand ? '名前が 合う 会社を 選んで あります — 違えば 選び直す' : 'マスターに 同じ 名前の 会社が ありません — どの 会社か 選んで ください'});
     });
     dray.forEach(r => { const b = str(r.b05_short).trim(); const c = (O.colors || {})[b]; if(b && c && empty(r.b05_color))
       N.push({id:'color:' + b, master:'dray', op:'fill', kind:'ドレー色', match:empty(r.guid) ? {short:str(r.short)} : {guid:str(r.guid)}, label:b, set:{b05_color:c}, note:'既存の 行の 空欄に'}); });
@@ -223,7 +238,18 @@
     let ov = document.getElementById('sim-reg-ov'); if(ov) ov.remove();
     ov = document.createElement('div'); ov.id = 'sim-reg-ov'; ov.className = 'modal-overlay open';
     const fld = (n, k, v) => '<label class="sim-rf"><span>' + esc(LABEL[k] || k) + '</span><input data-k="' + esc(k) + '" value="' + esc(v) + '"></label>';
+    /* 会社の 一覧: value = master_dray の 行の 番号 (SIM.M.dray) */
+    const comps = SIM.M.dray || [], fold = v => str(v).normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+    const optsOf = (q, cur) => { const k = fold(q), L = comps.map((r, x) => [r, x]).filter(([r, x]) => x === cur || !k || fold(str(r.name) + '|' + str(r.short) + '|' + str(r.b05_short) + '|' + str(r.id)).includes(k)), n = k ? comps.filter(r => fold(str(r.name) + '|' + str(r.short) + '|' + str(r.b05_short) + '|' + str(r.id)).includes(k)).length : comps.length;
+      return '<option value="-1">— 会社を 選ぶ（' + n + ' 社）—</option>' + L.map(([r, x]) => '<option value="' + x + '"' + (x === cur ? ' selected' : '') + '>' + esc(str(r.name) || '（名前なし）') + '　[' + esc(r.short) + ']' + (empty(r.b05_short) ? '' : '　※B-05略称 ' + esc(r.b05_short)) + '</option>').join(''); };
+    const attachRow = (n, i) => '<tr data-i="' + i + '" data-at="1"><td><input type="checkbox" class="sim-rc"' + (n.pick >= 0 ? ' checked' : '') + '></td><td><b>' + esc(n.kind) + '</b><br><b style="font-size:14px">' + esc(n.truck) + '</b><br><span class="muted">master_dray</span></td>'
+      + '<td><label class="sim-am"><input type="radio" name="sim-am' + i + '" value="fill" checked> 既存 会社に 付ける <span class="muted">（B-05略称 の 空欄 だけ。short・name は 変えません）</span></label>'
+      + '<div class="sim-af"><input type="text" class="sim-aq" placeholder="🔍 会社名・short で 絞る"> <select class="sim-as">' + optsOf('', n.pick) + '</select>'
+      + fld(n, 'b05_color', n.set.b05_color).replace('<input ', '<input class="sim-ac" ') + '</div>'
+      + '<label class="sim-am"><input type="radio" name="sim-am' + i + '" value="add"> 新しい 会社として 追加</label><div class="sim-aa" style="display:none">' + Object.keys(n.row).map(k => fld(n, k, n.row[k])).join('') + '</div>'
+      + '<div class="sim-aw"></div><div class="muted" style="font-size:10px">' + esc(n.note) + '</div></td><td><button class="btn btn-ghost btn-sm sim-r1">登録</button><div class="sim-rres"></div></td></tr>';
     const rows = list.map((n, i) => {
+      if(n.op === 'attach') return attachRow(n, i);
       const obj = n.op === 'add' ? n.row : n.set;
       return '<tr data-i="' + i + '"><td><input type="checkbox" class="sim-rc" checked></td><td><b>' + esc(n.kind) + '</b><br><span class="muted">master_' + esc(n.master) + ' · ' + (n.op === 'add' ? '行を 追加' : '空欄 補充: ' + esc(n.label)) + '</span></td>'
         + '<td>' + Object.keys(obj).map(k => fld(n, k, obj[k])).join('') + '<div class="muted" style="font-size:10px">' + esc(n.note || '') + '</div></td>'
@@ -238,23 +264,46 @@
     document.body.appendChild(ov);
     const close = () => ov.remove();
     ov.querySelector('#sim-reg-x').onclick = close; ov.querySelector('#sim-reg-close').onclick = close;
-    const collect = tr => { const n = clone(list[+tr.dataset.i]); const obj = {}; tr.querySelectorAll('input[data-k]').forEach(el => { obj[el.dataset.k] = el.value.trim(); });
+    const amode = tr => tr.querySelector('input[type=radio]:checked').value;
+    /* その 行の まま 登録 できない 理由 ('' = できる) */
+    const attachNg = tr => { const n = list[+tr.dataset.i];
+      const V = {}; tr.querySelectorAll('.sim-aa input[data-k]').forEach(el => { V[el.dataset.k] = el.value.trim(); });
+      const t = amode(tr) === 'add' ? V.b05_short : n.truck, x = +tr.querySelector('.sim-as').value, r = amode(tr) === 'add' ? null : comps[x];
+      if(amode(tr) === 'fill'){ if(!r) return '会社を 選んで ください'; if(!empty(r.b05_short)) return 'この 会社には もう B-05略称 「' + str(r.b05_short) + '」 が あります — 上書き しません'; }
+      const o = t && comps.find(c => c !== r && str(c.b05_short).trim() === t); return o ? 'B-05略称 「' + t + '」 は もう ' + str(o.name || o.short) + ' に あります — 2 社には 付けられません' : ''; };
+    const paintA = tr => { const add = amode(tr) === 'add', ng = attachNg(tr), x = +tr.querySelector('.sim-as').value, r = !add && comps[x];
+      tr.querySelector('.sim-af').style.display = add ? 'none' : ''; tr.querySelector('.sim-aa').style.display = add ? '' : 'none';
+      tr.querySelector('.sim-r1').disabled = !!ng;
+      tr.querySelector('.sim-aw').textContent = ng ? (add || r ? '⚠ ' + ng : '') : r && empty(r.guid) ? '⚠ この 会社は COMPASS GUID が 空 — 登録しても COMPASS の 行とは 合いません' : ''; };
+    ov.querySelectorAll('tr[data-at]').forEach(tr => { const sel = tr.querySelector('.sim-as'), ck = tr.querySelector('.sim-rc');
+      tr.querySelector('.sim-aq').addEventListener('input', ev => { sel.innerHTML = optsOf(ev.target.value, +sel.value); });
+      tr.addEventListener('change', ev => { if(ev.target === sel || ev.target.type === 'radio') ck.checked = !attachNg(tr); paintA(tr); });
+      tr.querySelector('.sim-aa').addEventListener('input', () => paintA(tr)); paintA(tr); });
+    const collect = tr => { const n = clone(list[+tr.dataset.i]);
+      if(n.op === 'attach'){
+        const ng = attachNg(tr); if(ng) return {ng:n.truck + ': ' + ng};
+        if(amode(tr) === 'add'){ const o = {}; tr.querySelectorAll('.sim-aa input[data-k]').forEach(el => { o[el.dataset.k] = el.value.trim(); }); return {id:n.id, master:'dray', op:'add', row:o}; }
+        const r = comps[+tr.querySelector('.sim-as').value];
+        return {id:n.id, master:'dray', op:'fill', match:empty(r.guid) ? {short:str(r.short)} : {guid:str(r.guid)}, same:{short:str(r.short), name:str(r.name)}, set:{b05_short:n.truck, b05_color:tr.querySelector('.sim-ac').value.trim()}};
+      }
+      const obj = {}; tr.querySelectorAll('input[data-k]').forEach(el => { obj[el.dataset.k] = el.value.trim(); });
       if(n.op === 'add') n.row = obj; else n.set = obj; return n; };
     const run = async (trs) => {
       const msg = ov.querySelector('#sim-reg-msg');
-      const items = trs.map(collect);
+      const all1 = trs.map(collect), bad = all1.filter(n => n.ng).map(n => n.ng), items = all1.filter(n => !n.ng);
+      if(!items.length){ msg.textContent = '⚠ ' + bad.join(' / '); return; }
       const by = {}; items.forEach(n => { (by[n.master] = by[n.master] || []).push(n); });
       ov.querySelectorAll('button').forEach(b => b.disabled = true);
-      const out = [];
+      const out = bad.map(x => '⚠ 見送り ' + x); let warn = bad.length > 0;
       for(const name of Object.keys(by)){
-        try{ const r = await masterWrite(name, by[name]); out.push('master_' + name + ': 追加 ' + r.added + '・空欄補充 ' + r.filled + (r.skipped.length ? '・見送り ' + r.skipped.length + ' (' + r.skipped.slice(0, 3).join(' / ') + ')' : '')); }
+        try{ const r = await masterWrite(name, by[name]); if(!r.added && !r.filled) warn = true; out.push('master_' + name + ': 追加 ' + r.added + '・空欄補充 ' + r.filled + (r.skipped.length ? '・見送り ' + r.skipped.length + ' (' + r.skipped.slice(0, 3).join(' / ') + ')' : '')); }
         catch(e){ out.push('master_' + name + ': ✖ ' + e.message); }
       }
       await readMasters(true); apply();
       try{ render(); }catch(e){}
       close(); openReg(onlyId && needs().some(n => n.id === onlyId) ? onlyId : null);
       const m2 = document.getElementById('sim-reg-msg'); if(m2) m2.innerHTML = out.map(esc).join('<br>');
-      toast('マスター登録: ' + out.join(' / '), out.some(s => s.indexOf('✖') >= 0) ? 'err' : 'ok');
+      toast('マスター登録: ' + out.join(' / '), warn || out.some(s => s.indexOf('✖') >= 0) ? 'err' : 'ok');
     };
     ov.querySelectorAll('.sim-r1').forEach(b => b.onclick = () => run([b.closest('tr')]));
     const ab = ov.querySelector('#sim-reg-all'); if(ab) ab.onclick = () => { const trs = Array.from(ov.querySelectorAll('tr[data-i]')).filter(tr => tr.querySelector('.sim-rc').checked); if(trs.length) run(trs); };
@@ -276,11 +325,13 @@
   }
   function portalAdmin(){ const em = str(LEENAI.user && LEENAI.user.email).toLowerCase(); return (SIM.M.staff || []).some(r => str(r.email).toLowerCase() === em && r.portal_admin === true); }
   const OKMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-  function applyOps(doc, ops){
+  function applyOps(doc, ops, name){
     doc.fields = Array.isArray(doc.fields) ? doc.fields : []; doc.items = Array.isArray(doc.items) ? doc.items : [];
     const res = {added:0, filled:0, skipped:[], errors:[], names:[], filledKeys:new Map()};
     const keyOf = (row) => (doc.unique || []).map(u => str(row[u])).join('|');
     const used = new Set((doc.unique || []).length ? doc.items.map(keyOf) : []);
+    /* 同じ B-05略称 を 2 つの 会社に 付けない (ドレー だけ — 品目の 略称は 同じで よい) */
+    const dupB = (v, r) => name === 'dray' && !empty(v) ? doc.items.find(x => x !== r && str(x.b05_short).trim() === str(v).trim()) : null;
     const need = new Set();
     ops.forEach(op => Object.keys(op.op === 'add' ? op.row : op.set).forEach(k => need.add(k)));
     need.forEach(k => { if(!doc.fields.some(f => f.key === k)) doc.fields.push({key:k, label:LABEL[k] || k}); });   /* 新しい 欄 = fields の 最後に */
@@ -295,12 +346,17 @@
         });
         if(row.guid && doc.items.some(r => up(r.guid) === up(row.guid) && str(r.kind) === str(row.kind))){ res.skipped.push('GUID が 既に ある ' + str(row.name || row.guid)); return; }
         if((doc.unique || []).length){ const k = keyOf(row); if(used.has(k)){ res.skipped.push('キー重複 ' + k); return; } used.add(k); }
+        { const o = dupB(row.b05_short); if(o){ res.skipped.push('B-05略称 ' + row.b05_short + ' は もう ' + str(o.name || o.short) + ' に あります'); return; } }
         doc.items.push(row); res.added++; res.names.push(str(row.name || row.short || row.code || row.item_code || row.guid));
       } else {
         const mk = Object.keys(op.match)[0], mv = op.match[mk];
-        const idx = doc.items.findIndex(r => mk === 'guid' ? up(r[mk]) === up(mv) : str(r[mk]).trim() === str(mv).trim());
+        const idx = doc.items.findIndex(r => (mk === 'guid' ? up(r[mk]) === up(mv) : str(r[mk]).trim() === str(mv).trim()) && (!op.same || Object.keys(op.same).every(k => str(r[k]) === op.same[k])));
         if(idx < 0){ res.skipped.push('行が 見つからない ' + mv); return; }
         const r = doc.items[idx]; let n = 0;
+        if(name === 'dray' && !empty(op.set.b05_short)){
+          if(!empty(r.b05_short) && str(r.b05_short).trim() !== str(op.set.b05_short).trim()){ res.skipped.push('既に B-05略称 ' + r.b05_short + ' あり ' + str(r.name || r.short)); return; }   /* 色だけ 入れる ことも しない */
+          const o = dupB(op.set.b05_short, r); if(o){ res.skipped.push('B-05略称 ' + op.set.b05_short + ' は もう ' + str(o.name || o.short) + ' に あります'); return; }
+        }
         Object.entries(op.set).forEach(([k, v]) => { if(!empty(v) && empty(r[k])){ r[k] = v; n++; const s = res.filledKeys.get(idx) || new Set(); s.add(k); res.filledKeys.set(idx, s); } else if(!empty(v)) res.skipped.push('既に 値 あり ' + str(r.name || r.short) + '.' + k); });
         if(n){ res.filled++; res.names.push(str(r.name || r.short) + '(' + Object.keys(op.set).join('・') + ')'); }
       }
@@ -329,7 +385,7 @@
       const doc = clone(cur.doc);
       if(doc.edit_admin === true && !portalAdmin()) throw new Error('この マスターは 管理者 (portal_admin) だけ 編集 できます');
       const before = clone(doc.items || []);
-      const res = applyOps(doc, ops);
+      const res = applyOps(doc, ops, name);
       if(res.errors.length) throw new Error(res.errors.slice(0, 3).join(' / '));
       if(!res.added && !res.filled) return res;
       verifyAdditive(before, doc.items, res.filledKeys);
@@ -364,6 +420,7 @@
 
   const css = document.createElement('style');
   css.textContent = '.sim-unreg{cursor:pointer;display:inline-block;font-size:9px;font-weight:700;color:#c92a2a;border:1px dashed #c92a2a;border-radius:3px;padding:0 3px;margin:1px 0}.sim-unreg:hover{background:#c92a2a;color:#fff}'
-    + '.sim-regt td{vertical-align:top}.sim-rf{display:inline-flex;flex-direction:column;margin:0 6px 4px 0;font-size:10px;color:var(--text2)}.sim-rf input{font-size:12px;padding:2px 4px;width:150px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:4px}';
+    + '.sim-regt td{vertical-align:top}.sim-rf{display:inline-flex;flex-direction:column;margin:0 6px 4px 0;font-size:10px;color:var(--text2)}.sim-rf input{font-size:12px;padding:2px 4px;width:150px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:4px}'
+    + '.sim-am{display:block;font-size:12px;margin:2px 0}.sim-af,.sim-aa{margin:2px 0 6px 20px}.sim-aq,.sim-as{font-size:12px;padding:3px 6px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:4px;margin:0 4px 4px 0}.sim-aq{width:170px}.sim-as{width:300px}.sim-aw{color:var(--danger);font-size:11px;font-weight:700}';
   document.head.appendChild(css);
 })();

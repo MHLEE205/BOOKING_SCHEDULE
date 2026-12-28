@@ -469,6 +469,7 @@
   const _render = render;
   render = function(){
     const ym = curYm();
+    if(SIM.fixDray) try{ SIM.fixDray(); }catch(e){ console.warn(e); }   /* v4.47: ドレー 略称 = マスターの B-05略称 が 先 */
     if(SIM.scanExtra) try{ SIM.scanExtra(); }catch(e){ console.warn(e); }
     computeMatch();
     _render.apply(this, arguments);
