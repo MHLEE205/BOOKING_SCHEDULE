@@ -1,4 +1,5 @@
-/* SIM v2.2 (B-06 v4.46 · 2026-12-28): 🔗・「未」 の 説明 = 自前の 小窓 (#sim-tip)。その 日の 枠の 外の 横に 出して 予定の 行を 隠さない
+/* SIM v2.3 (B-06 v4.48 · 2026-12-28): 🔗 の 小窓は 強調中の 同じ ブッキングの 項目も 隠さない 所に 出す (tipSpot)
+   v2.2 (B-06 v4.46 · 2026-12-28): 🔗・「未」 の 説明 = 自前の 小窓 (#sim-tip)。その 日の 枠の 外の 横に 出して 予定の 行を 隠さない
    v2.1 (v4.45): 🔗 番号を クリック → B-06 の 窓で その ブッキングを 選択 (下の goB06 — 番号を 知らせる だけ)
    v2.0 (v4.44): 🔗 番号に マウスを のせると この月の 同じ ブッキングを 強調 (下の hover)
    v1.9 (v4.43): Booking 番号 検索 (見た目 だけ・書き込み なし)。
@@ -79,6 +80,33 @@
     }
     return L.filter(Boolean).join('\n');
   }
+  /* 🔗 の 小窓の 場所: 強調中の 項目 (画面に 見える 分)・マウスの 行・その 日の 行 を 1 つも 隠さない 最初の 所。
+     順番 = 枠の 右 → 左 (高さは マウスの 行に 近い 順) → 下 → 上 → 枠の 中の 余白 (下・上) → 画面の 四隅。どこも だめ = 隠す 強調の 数が いちばん 少ない 所 (マウスの 行は 隠さない) */
+  function tipSpot(el, c, e, w, h, W, H, G, M){
+    const grid = document.getElementById('calGrid'), P = 3, cl = (v, hi) => Math.max(M, Math.min(v, hi));
+    let V = {l:0, t:0, r:W, b:H};   /* 見える 範囲 = 窓 と スクロールする 枠 */
+    for(let p = grid; p && p !== document.body && p !== document.documentElement; p = p.parentElement) if(/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflow)){ const r = p.getBoundingClientRect(); V = {l:Math.max(V.l, r.left), t:Math.max(V.t, r.top), r:Math.min(V.r, r.right), b:Math.min(V.b, r.bottom)}; }
+    const line = el.closest('.sched-item, .sim-ln') || el, cell = el.closest('.cal-cell') || grid, K = new Map();
+    const put = (x, k) => { const r = x.getBoundingClientRect(), o = {l:Math.max(r.left, V.l) - P, t:Math.max(r.top, V.t) - P, r:Math.min(r.right, V.r) + P, b:Math.min(r.bottom, V.b) + P, k:k}; if(o.r - o.l > 2*P && o.b - o.t > 2*P) K.set(x, o); };
+    cell.querySelectorAll('.sched-item, .sim-ln, .sim-unarr').forEach(x => put(x, 1));
+    grid.querySelectorAll('.sim-hov').forEach(x => put(x, 1000));
+    put(line, 1e6);
+    const B = Array.from(K.values()), cost = (x, y, q) => B.reduce((t, o) => t + (x < o.r - q && x + w > o.l + q && y < o.b - q && y + h > o.t + q ? o.k : 0), 0);   /* q = 余白 P を 引く 分 */
+    const yM = H - h - M, xM = W - w - M, y0 = cl(e.top - 4, yM), L = [];
+    const side = (x, s) => { if(x < M || x > xM) return;
+      const ys = [y0]; B.forEach(o => { if(x < o.r && x + w > o.l) ys.push(o.b + 1, o.t - h - 1); });
+      ys.filter(y => y >= M && y <= yM && y + h > c.top && y < c.bottom).sort((a, b) => Math.abs(a - y0) - Math.abs(b - y0)).forEach(y => L.push([x, y, s])); };
+    side(c.right + G, 'right'); side(c.left - G - w, 'left');
+    const xs = [cl(e.left, xM), cl(c.right - w, xM), cl(c.left, xM)];
+    if(c.bottom + G + h <= H - M) xs.forEach(x => L.push([x, c.bottom + G, 'below']));
+    if(c.top - G - h >= M) xs.forEach(x => L.push([x, c.top - G - h, 'above']));
+    [c.bottom - h - 2, c.top + 2].forEach(y => { if(y >= M && y <= yM) xs.forEach(x => L.push([x, y, 'inside'])); });
+    [[xM, M], [xM, yM], [M, M], [M, yM]].forEach(([x, y]) => L.push([cl(x, xM), cl(y, yM), 'corner']));
+    const free = L.find(p => !cost(p[0], p[1], 0)); if(free) return free;
+    let best = null, bc = Infinity;
+    for(const p of L){ const k = cost(p[0], p[1], P); if(k < bc){ best = p; bc = k; if(!k) break; } }   /* 余白 なしで 本当に 重なる 数 */
+    return best;
+  }
   function tipShow(el){
     let d = document.getElementById('sim-tip'); if(!d){ d = document.createElement('div'); d.id = 'sim-tip'; d.setAttribute('role', 'tooltip'); document.body.appendChild(d); }
     d.innerHTML = tipText(el).split('\n').map(x => '<div>' + tEsc(x) + '</div>').join('');
@@ -86,8 +114,10 @@
     const c = (el.closest('.cal-cell') || el).getBoundingClientRect(), e = el.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight, W = document.documentElement.clientWidth, H = window.innerHeight, G = 6, M = 4;
     const cl = (v, hi) => Math.max(M, Math.min(v, hi));
     let x, y, s;
-    if(c.right + G + w <= W - M){ s = 'right'; x = c.right + G; } else if(c.left - G - w >= M){ s = 'left'; x = c.left - G - w; }
-    if(s) y = cl(e.top - 4, H - h - M);
+    if(!el.classList.contains('sim-db')) [x, y, s] = tipSpot(el, c, e, w, h, W, H, G, M);
+    else if(c.right + G + w <= W - M){ s = 'right'; x = c.right + G; } else if(c.left - G - w >= M){ s = 'left'; x = c.left - G - w; }
+    if(y != null){}
+    else if(s) y = cl(e.top - 4, H - h - M);
     else { x = cl(e.left, W - w - M); if(c.bottom + G + h <= H - M){ s = 'below'; y = c.bottom + G; } else { s = 'above'; y = cl(c.top - G - h, H - h - M); } }
     d.style.left = Math.round(x) + 'px'; d.style.top = Math.round(y) + 'px'; d.dataset.side = s;
   }
