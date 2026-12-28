@@ -1,3 +1,4 @@
+/* SIM v1.5 (B-06 v4.50 · 2026-12-28): 営業所の 名前は 記号・括弧・空白の 違いを 無視して 比べる (plantOf)。照合の 相手に master_packer_addr (PACKER_CODE・PLANT_NAME) も 読む — 読むだけ */
 /* SIM v1.4 (B-06 v4.49 · 2026-12-28): TOKYO・YOKOHAMA の 担当・補助 (pol_staff) も「既存 会社の B-05略称 の 空欄」だけ 登録できる (ほかは 管理者 だけ — 担当は ✉ で 依頼)。
      保存の 直前に sim-guard.js が pol_staff・staff を 読み直し、中身も 比べて 確かめる。登録 画面 = 質問 1 行ずつ */
 /* SIM v1.3 (B-06 v4.47 · 2026-12-28): COMPASS 運送業者 の 略称 = master_dray の b05_short が 先 (前 2 文字に 切らない)・無ければ 今まで通り short の 前 2 文字。
@@ -54,6 +55,7 @@
   const NAMES = ['staff', 'dray', 'dray_packer', 'hscode'];
   SIM.M = {}; SIM.Merr = {};
   async function readMasters(fresh){
+    plantIx = null;
     for(const n of NAMES){
       try{ SIM.M[n] = (await LEENAI.master.get(n, fresh ? {fresh:true} : undefined)) || []; delete SIM.Merr[n]; }
       catch(e){ SIM.M[n] = []; SIM.Merr[n] = e && e.message || String(e); }
@@ -139,7 +141,7 @@
   }
   SIM.applyMasters = apply;
   /* つながった 後に マスターを 読み直す (失敗した 時 だけ) */
-  SIM.healMaster = async function(){ await readMasters(true); await loadRole(); if(!SIM.orig0){ SIM._origP = null; SIM.orig0 = parseOrig(await SIM.loadOrigText()); } apply(); await loadPackerMaster(); render(); };
+  SIM.healMaster = async function(){ await readMasters(true); await loadRole(); await loadPlants(); if(!SIM.orig0){ SIM._origP = null; SIM.orig0 = parseOrig(await SIM.loadOrigText()); } apply(); await loadPackerMaster(); render(); };
   SIM.paintBand = () => paintBand();
 
   /* 帯: マスター未整備 */
@@ -204,8 +206,38 @@
   }
   SIM.needs = needs;
 
+  /* ══ 営業所の 名前 合わせ (v4.50 — 表示・照合だけ、マスターには 書かない) ══
+     ① 記号 (ハイフン類・括弧・空白・_) を 除いて 同じ (長音「ー」は 残す): 例 会社-工場 = 会社(工場)
+     ② だめなら COMPASS 購買元コード = PACKER_CODE (記号 無視・大文字) の 中で、工場名を 含み 会社名も 合う (株式会社・商店・紙業 などの 違いは よい) 行が ちょうど 1 件 の 時だけ */
+  const plantNorm = v => str(v).normalize('NFKC').toUpperCase().replace(/[-\u00AD\u2010-\u2015\u2043\u2212()\s_]/g, '');
+  const coStem = v => { const a = plantNorm(str(v).normalize('NFKC').replace(/\(株\)|\(有\)|株式会社|有限会社|合資会社/g, '')), b = a.replace(/(商店|商会|商事|紙業|紙材|紙料|産業|資源)$/, ''); return b || a; };
+  /* 名前 → {co: 会社の 所, pl: 工場の 所} */
+  const plantParts = v => { const t = str(v).normalize('NFKC').trim(), m = t.match(/^([^(]*)\(([^)]+)\)/) || t.match(/^(.+?)[-\u2010-\u2015\u2212_]\s*(.+)$/); return m ? {co:coStem(m[1]), pl:plantNorm(m[2]).replace(/(営業所|工場)$/, '')} : {co:'', pl:plantNorm(t)}; };
+  let plantIx = null;
+  function plantIndex(){
+    if(plantIx) return plantIx;
+    const exact = new Map(), code = new Map(), put = n => { const k = plantNorm(n); if(k && !exact.has(k)) exact.set(k, str(n).trim()); };
+    (SIM.M.dray_packer || []).forEach(r => { if(/^(工場|圧縮場)$/.test(str(r.kind).trim())) put(r.name); });
+    (SIM.packerAddr || []).forEach(r => { put(r.plant); const c = plantNorm(r.packer_code); if(c && !empty(r.plant)){ if(!code.has(c)) code.set(c, []); code.get(c).push(str(r.plant).trim()); } });
+    return (plantIx = {exact:exact, code:code, memo:new Map()});
+  }
+  /* 返す = マスターの 書き方の 名前 ('' = 見つからない・決まらない) */
+  function plantOf(p, code){
+    if(empty(p)) return '';
+    const X = plantIndex(), k = str(p) + '|' + str(code); if(X.memo.has(k)) return X.memo.get(k);
+    let out = X.exact.get(plantNorm(p)) || '';
+    if(!out){ const a = plantParts(p), L = a.pl.length < 2 || a.pl === 'UC' ? [] : Array.from(new Set(X.code.get(plantNorm(code)) || [])).filter(n => { const b = plantParts(n); return plantNorm(n).includes(a.pl) && (!a.co || !b.co || a.co === b.co); });
+      if(L.length === 1) out = L[0]; }
+    X.memo.set(k, out); return out;
+  }
+  SIM.plantOf = plantOf;
+  const _gps = getPlantShort, _fsl = formatScheduleLine;
+  getPlantShort = function(p){ return _gps(plantOf(p) || p); };
+  formatScheduleLine = function(packerName, plantName){ const a = Array.from(arguments); a[1] = plantOf(plantName, packerName) || plantName; return _fsl.apply(this, a); };
+  async function loadPlants(){ plantIx = null; if(SIM.demo) return; try{ SIM.packerAddr = (await LEENAI.master.get('packer_addr')) || []; }catch(e){ SIM.packerAddr = SIM.packerAddr || []; console.warn('[B-05 SIM] master_packer_addr を 読めません', e); } }
+
   /* SIM の 画面で マスターに 無い もの を 拾う (render の たび) */
-  function plantKnown(p){ return PLANT_SHORT.some(([full]) => { const key = (full.match(/[(（]([^)）]+)[)）]/) || [null, full])[1]; return p === full || p.indexOf(key) >= 0; }); }
+  function plantKnown(p, code){ return !!plantOf(p, code) || PLANT_SHORT.some(([full]) => { const key = (full.match(/[(（]([^)）]+)[)）]/) || [null, full])[1]; return p === full || p.indexOf(key) >= 0; }); }
   SIM.scanExtra = function(){
     if(!SIM.isAdmin && !SIM.canFill) return;
     SIM.extra.clear();
@@ -214,7 +246,7 @@
     (S.compassSchedules || []).forEach(c => {
       if(!SIM.portOk(c.pol)) return;   /* ほかの 港・POL 不明 = 対象外 */
       if(c.drayGuid && !DRAY_MASTER_BY_GUID[c.drayGuid]) SIM.extra.set('xdray:' + c.drayGuid, {type:'dray', val:c.drayGuid, d:c.date});
-      if(c.plant && !plantKnown(c.plant)) SIM.extra.set('xplant:' + c.plant, {type:'plant', val:c.plant, d:c.date});
+      if(c.plant && !plantKnown(c.plant, c.packerCode)) SIM.extra.set('xplant:' + c.plant, {type:'plant', val:c.plant, d:c.date});
       if(c.itemCode && SIM.M.hscode && !SIM.M.hscode.some(r => str(r.item_code).trim() === c.itemCode)) SIM.extra.set('xitem:' + c.itemCode, {type:'item', val:c.itemCode, ja:c.itemJa, d:c.date});
     });
   };
@@ -474,6 +506,7 @@
     SIM.orig0 = SIM.demo ? null : parseOrig(t);
     await readMasters(false);
     await loadRole();
+    await loadPlants();
     apply();
   };
   /* 担当・補助 か (画面用 — cfg/cols の 権限と 同じ 根拠: 社員マスターの メール → 社員コード → pol_staff の 担当・補助。表に ない 港 = pol "*")。本当の 検査は sim-guard.js */

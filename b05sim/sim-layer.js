@@ -271,7 +271,7 @@
     const one = cs => new Set(cs.map(bkOf)).size === 1;
     const pkR = r => getPackerShort(str(r.packer)), pkC = c => getPackerShort(str(c.packerCode));
     const LV = [[r => { const L = out.get(recId(r)); return L && L.length === 1 ? L[0].guid || normBkg(L[0].bkg) : ''; }, bkOf], [r => normBkg(r.leenai_bkgno || r.bkgno), c => normBkg(c.bkgNo)],
-      [r => pkR(r) && pkR(r) + '|' + getPlantShort(str(r.packer)), c => pkC(c) && pkC(c) + '|' + getPlantShort(str(c.plant))], [pkR, pkC]];
+      [r => pkR(r) && pkR(r) + '|' + getPlantShort(str(r.packer)), c => pkC(c) && pkC(c) + '|' + getPlantShort((SIM.plantOf && SIM.plantOf(c.plant, c.packerCode)) || str(c.plant))], [pkR, pkC]];
     const give = (r, cs) => { const L = out.get(recId(r)) || [], t = cs.splice(0, rem.get(r)); rem.set(r, rem.get(r) - t.length);
       t.forEach(c => { done.add(c); const k = bkOf(c); if(!k) return; let e = L.find(x => (x.guid || normBkg(x.bkg)) === k); if(!e) L.push(e = {guid:str(c.bkgGuid).toLowerCase(), bkg:firstLine(c.bkgNo), pol:c.pol, n:0}); e.n++; });
       if(L.length && SIM.schedOk(r)) out.set(recId(r), L); };
