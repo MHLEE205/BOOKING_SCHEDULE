@@ -1,4 +1,5 @@
-/* SIM v1.5 (B-06 v4.32 · 2026-12-24): COMPASS 作業・ドレー と ✓ の 予定は その ブッキングと 自動 連結 表示 (保存しない)
+/* SIM v1.7 (B-06 v4.41 · 2026-12-28): カレンダーの COMPASS ✓ の 行に 🔗 Booking no.・全部 連結済の 日の SIM · B-06 は 1 行に 畳む (表示 だけ)
+   v1.5 (B-06 v4.32 · 2026-12-24): COMPASS 作業・ドレー と ✓ の 予定は その ブッキングと 自動 連結 表示 (保存しない)
    v1.4 (v4.31): ⚠ 要確認 (作業・ドレー の 渡し条件 ≠ ルール)
    v1.3 (v4.30): カレンダーの 未手配 も 港渡し (例外ルールの 後) は 出さない
    v1.2 (v4.27): 대상 TOKYO·YOKOHAMA 한정·지난 未手配 숨김 (v1.1: 요청은 SIM.net (sim-boot.js) 으로, 저장 확인·자동 회복) */
@@ -326,7 +327,7 @@
   }
   function cellSection(ds, dayScheds){
     const M = SIM.match; if(!M) return '';
-    let h = '';
+    let h = '', all = 0, okN = 0;   /* v4.41: all = 対象の 予定・okN = COMPASS か 人が 連結して ⚠ も ない 予定 */
     (dayScheds || []).forEach(s => {
       const id = recId(s), st = stateOf(id), m = M.res.get(id);
       const badge = st === 'add' ? '<span class="sim-bd add">SIM新規</span>' : st === 'mod' ? '<span class="sim-bd mod">SIM変更</span>' : '';
@@ -335,22 +336,48 @@
       else if(m && m.slot) link = '<span class="sim-lk" title="B-06 と 連結 (' + esc(m.how) + ')">🔗 ' + slotInfo(m.slot) + (m.how === '選択' ? ' <span class="sim-cand" data-rec="' + esc(id) + '" title="選び直す">✎</span>' : '') + (m.cpNg ? ' <span style="color:#f59f00;font-weight:700" title="COMPASS: ' + esc(m.cpNg) + '">COMPASS と 違う ⚠</span>' : '') + '</span>';
       else if(m && m.cands) link = '<span class="sim-cand" data-rec="' + esc(id) + '">候補 ' + m.cands.length + '</span>';
       else link = M.slots.length || SIM.b6.ym === M.ym ? '<span class="sim-no">B-06 未連結</span>' : '';
+      if(SIM.schedOk(s)){ all++; if(linkedOk(m)) okN++; }
       if(!SIM.schedOk(s)) link = '';   /* 対象外の 港 — B-06 とは つながない */
       if(!badge && !link) return;
       h += '<div class="sim-ln' + (st ? ' ' + st : '') + '">' + badge + '<span class="sim-who">' + esc(s.truck) + ' ' + esc(str(s.time || 'フリー').slice(0, 5)) + ' ' + esc(s.hon) + '本</span> ' + link + '</div>';
     });
+    const lines = h; h = '';
     const f = SIM.F[M.ym + '.json'];
     if(f) Object.entries(f.doc.sched.del).forEach(([id, d]) => { const o = d.orig || {};
       if(str(o.leenai_scheddate).slice(0, 10) === ds) h += '<div class="sim-ln del"><span class="sim-bd del">SIM削除</span><s>' + esc(o.leenai_truck) + ' ' + esc(o.leenai_packer) + ' ' + esc(o.leenai_scheduletime) + ' ' + esc(o.leenai_hon) + '本</s></div>'; });
-    M.unarr.filter(x => x.d === ds && (SIM.showPast || !SIM.isPast(x.cycut))).forEach(x => {
+    const un = M.unarr.filter(x => x.d === ds && (SIM.showPast || !SIM.isPast(x.cycut)));
+    un.forEach(x => {
       h += '<div class="sim-unarr" data-slot="' + esc(x.key) + '" title="B-06 に あるが B-05 に 無い — クリックで SIM に 追加">未手配 ' + esc(x.short || x.packer) + ' ' + (x.n == null ? '?' : esc(M.left(x))) + '本' + (x.d2 ? ' (〜' + esc(fmtMD(x.d2)) + ')' : '') + '<br>' + slotInfo(x) + '</div>';
     });
     if(SIM.unregChips) h += SIM.unregChips(ds);
+    if(all && okN === all && !un.length)   /* 全部 連結済 → 予定の 行だけ 畳む (SIM削除・未登録 は 出した まま)。開いた 状態は 覚えない */
+      return '<div class="sim-sec"><div class="sim-lbl sim-fold" title="クリック = 開く / 畳む">🧪 SIM · B-06 ' + okN + '/' + all + ' 連結済 <span>▸</span></div><div hidden>' + lines + '</div>' + h + '</div>';
+    h = lines + h;
     return h ? '<div class="sim-sec"><div class="sim-lbl">🧪 SIM · B-06</div>' + h + '</div>' : '';
   }
+  /* COMPASS (B-06 の ブッキングが 分かる もの だけ) か 人の 連結 で、⚠ が ない */
+  function linkedOk(m){
+    if(!m) return false;
+    if(m.cp) return m.cp.every(e => e.slot && !e.slot.chk);
+    return m.how === '選択' && !!m.slot && !m.slot.chk && !m.cpNg;
+  }
+  /* v4.41: COMPASS の 行 (元 B-05 の ✓) に その 行の ブッキング。元の 表示と 同じ 並び (時間順) で 1 行ずつ 対応・数が 合わなければ 何も しない */
+  function cpLineBkg(html, ds, compassDay){
+    const M = SIM.match, day = compassDay || (S.compassByDate || {})[ds] || []; if(!M || !M.slots.length || !day.length) return html;
+    const L = day.slice().sort((a, b) => !a.time ? 1 : !b.time ? -1 : a.time < b.time ? -1 : 1);
+    const re = /<div class="sched-item compass(-ng)?"[^>]*>[\s\S]*?<\/div>/g; if((html.match(re) || []).length !== L.length) return html;
+    let i = 0;
+    return html.replace(re, (t, ng) => { const c = L[i++];
+      if(ng || (str(c.pol).trim() && !SIM.portOk(c.pol))) return t;
+      const bk = cpBook({guid:str(c.bkgGuid).toLowerCase(), bkg:firstLine(c.bkgNo)}, M.slots); if(!bk) return t;
+      const x = M.slots.filter(y => y.bookkey === bk).sort((a, b) => inR(ds, b) - inR(ds, a) || Math.abs(Date.parse(a.d) - Date.parse(ds)) - Math.abs(Date.parse(b.d) - Date.parse(ds)))[0];
+      const tip = '本船: ' + (firstLine(x.vessel) || '—') + '\nCY Cut: ' + (fmtMD(x.cycut) || '—') + '\n搬入先: ' + (firstLine(x.delivery) || '—');
+      return t.slice(0, -6) + '<span class="sim-cpb" title="' + esc(tip) + '">🔗 ' + esc(firstLine(x.bkgRaw) || firstLine(c.bkgNo) || '(BKG 未定)') + '</span></div>'; });
+  }
   const _bch = buildCellHTML;
-  buildCellHTML = function(date, ds, slots, dayScheds){
+  buildCellHTML = function(date, ds, slots, dayScheds, fulfillment, compassDay){
     let html = _bch.apply(this, arguments);
+    try{ html = cpLineBkg(html, ds, compassDay); }catch(e){ console.warn('[B-05 SIM] 🔗BKG', e); }
     const sec = cellSection(ds, dayScheds);
     if(sec){ const i = html.lastIndexOf('<div class="sched-section">'); html = i >= 0 ? html.slice(0, i) + sec + html.slice(i) : html + sec; }
     return html;
@@ -451,6 +478,8 @@
 
   /* クリック: 候補 / 未手配 (日付の セルの クリック より 先に 受ける) */
   document.addEventListener('click', ev => {
+    const fo = ev.target.closest && ev.target.closest('.sim-fold');
+    if(fo){ ev.stopPropagation(); ev.preventDefault(); closePick(); const b = fo.nextElementSibling; b.hidden = !b.hidden; fo.querySelector('span').textContent = b.hidden ? '▸' : '▾'; return; }
     const c = ev.target.closest && ev.target.closest('.sim-cand, .sim-unarr');
     if(!c) { if(!ev.target.closest || !ev.target.closest('.sim-pick')) closePick(); return; }
     ev.stopPropagation(); ev.preventDefault();
@@ -604,6 +633,7 @@
     + '.sim-ln{font-size:10px;line-height:1.35;color:var(--text2);margin:1px 0}.sim-ln.add{color:var(--text)}.sim-ln.del{opacity:.7}.sim-who{color:var(--text)}'
     + '.sim-bd{display:inline-block;font-size:9px;font-weight:700;padding:0 3px;border-radius:3px;margin-right:3px;background:var(--surface2);border:1px solid var(--border)}'
     + '.sim-bd.add{background:#e8590c;color:#fff;border-color:#e8590c}.sim-bd.mod{background:#f59f00;color:#000;border-color:#f59f00}.sim-bd.del{background:#868e96;color:#fff;border-color:#868e96}'
+    + '.sim-fold{cursor:pointer}.sim-fold:hover{text-decoration:underline}.sim-cpb{display:inline-block;font-size:9px;font-weight:400;color:#4dabf7;margin-left:4px;white-space:nowrap}[data-theme="light"] .sim-cpb{color:#1864ab}'
     + '.sim-lk{font-size:10px}.sim-cp{color:#4dabf7}[data-theme="light"] .sim-cp{color:#1864ab}.sim-no{font-size:9px;color:var(--text3)}'
     + '.sim-cand{cursor:pointer;font-size:10px;color:#e8590c;border:1px solid #e8590c;border-radius:3px;padding:0 3px;font-weight:700}.sim-cand:hover{background:#e8590c;color:#fff}'
     + '.sim-unarr{cursor:pointer;font-size:10px;line-height:1.35;border:1.5px dashed #e8590c;border-radius:5px;padding:2px 4px;margin:2px 0;color:var(--text2)}.sim-unarr:hover{background:rgba(232,89,12,.12)}'
