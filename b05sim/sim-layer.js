@@ -1,4 +1,5 @@
-/* SIM v1.7 (B-06 v4.41 · 2026-12-28): カレンダーの COMPASS ✓ の 行に 🔗 Booking no.・全部 連結済の 日の SIM · B-06 は 1 行に 畳む (表示 だけ)
+/* SIM v1.8 (B-06 v4.42 · 2026-12-28): 連結済の 予定は SIM · B-06 の 一覧に 出さない (畳む 行は やめた)・COMPASS の 行と 一覧の 判断を 揃えた (cpPairs)
+   v1.7 (B-06 v4.41 · 2026-12-28): カレンダーの COMPASS ✓ の 行に 🔗 Booking no.・全部 連結済の 日の SIM · B-06 は 1 行に 畳む (表示 だけ)
    v1.5 (B-06 v4.32 · 2026-12-24): COMPASS 作業・ドレー と ✓ の 予定は その ブッキングと 自動 連結 表示 (保存しない)
    v1.4 (v4.31): ⚠ 要確認 (作業・ドレー の 渡し条件 ≠ ルール)
    v1.3 (v4.30): カレンダーの 未手配 も 港渡し (例外ルールの 後) は 出さない
@@ -241,38 +242,56 @@
   }
   const recId = s => s._dvId || s.id;
   const inR = (d, sl) => sl.d2 ? (d >= sl.d && d <= sl.d2) : d === sl.d;
-  /* v4.32: COMPASS 作業・ドレー の 行 → 予定 (Map: 予定 id → [{guid,bkg,n}])。元 B-05 の ✓ (日付 + ドレー + 時間、時間が 違う 時は その日 その ドレーが 1 件 だけ) が 付く 予定 だけ。
-     1 行 = 1本・予定の 本数 まで。どの 予定の 行か 決まらない 時 (同じ 日・ドレー・時間に 予定が 複数 で ブッキングも 違う、行の 方が 多く ブッキングも 違う) は 入れない */
+  /* v4.32・v4.42: COMPASS 作業・ドレー の 行 → 予定 (Map: 予定 id → [{guid,bkg,n}])。1 行 = 1本・予定の 本数 まで。同じ 日・同じ ドレーの 中で:
+     ① 時間が 同じ 行と 予定を 組にする。ブッキングが 1 つなら それ。② ブッキングが いくつも ある 時は 予定の Booking no. → 圧縮場(工場) → 圧縮場 の 順に 分ける。
+     ③ 時間の 合う 予定が ない 行・余った 行は、残りの 予定が 1 件 だけで 元 B-05 も ✓ に した 時 その 予定へ。
+     それでも 1 つに 決まらない ものは 入れない (一覧に 未連結・COMPASS の 行に「?」)。out.used = 予定に 入った 行 */
   const cpTime = t => { t = str(t).trim(); return !t || t === 'フリー' ? '' : t; };
   const recTime = r => cpTime(r.leenai_scheduletime || r.time);
   const recHon = r => Math.max(1, +(r.leenai_hon || r.hon) || 1);
   function cpPairs(ym){
-    const G = new Map(), out = new Map();
+    const G = new Map(), out = new Map(), done = out.used = new Set();
     (S.compassSchedules || []).forEach(c => { if(!c.drayShort || !str(c.date).startsWith(ym) || (str(c.pol).trim() && !SIM.portOk(c.pol))) return;
       const k = c.date + '|' + c.drayShort; if(!G.has(k)) G.set(k, {C:[], R:[]}); G.get(k).C.push(c); });
     if(!G.size) return out;
     (S.schedules || []).forEach(r => { const g = G.get(r.date + '|' + r.truck); if(g) g.R.push(r); });
     const bkOf = c => str(c.bkgGuid).toLowerCase() || normBkg(c.bkgNo);
+    const one = cs => new Set(cs.map(bkOf)).size === 1;
+    const pkR = r => getPackerShort(str(r.packer)), pkC = c => getPackerShort(str(c.packerCode));
+    const LV = [[r => normBkg(r.leenai_bkgno || r.bkgno), c => normBkg(c.bkgNo)],
+      [r => pkR(r) && pkR(r) + '|' + getPlantShort(str(r.packer)), c => pkC(c) && pkC(c) + '|' + getPlantShort(str(c.plant))], [pkR, pkC]];
+    const give = (r, cs) => { const m = new Map();
+      cs.splice(0, recHon(r)).forEach(c => { done.add(c); const k = bkOf(c); if(!k) return; if(!m.has(k)) m.set(k, {guid:str(c.bkgGuid).toLowerCase(), bkg:firstLine(c.bkgNo), n:0}); m.get(k).n++; });
+      if(m.size && SIM.schedOk(r)) out.set(recId(r), Array.from(m.values())); };
+    const sure = (rs, cs) => rs.length === 1 && (one(cs) || cs.length <= recHon(rs[0]));
+    const giveOne = (rs, cs) => {   /* ブッキングは 1 つ — 名前の 合う 予定から 順に */
+      const rank = r => { const i = LV.findIndex(([a, b]) => a(r) && cs.some(c => b(c) === a(r))); return i < 0 ? LV.length : i; };
+      rs.map(r => [rank(r), r]).sort((a, b) => a[0] - b[0]).forEach(([, r]) => { if(cs.length) give(r, cs); }); };
+    /* 戻り値 = 余った 行 (決まらない 行は 入れない) */
+    function solve(rs, cs){
+      rs = rs.slice(); cs = cs.slice(); const spill = [];
+      if(one(cs)){ giveOne(rs, cs); return cs; }
+      if(sure(rs, cs)){ give(rs[0], cs); return cs; }
+      LV.forEach(([a, b]) => { new Set(rs.map(a).filter(Boolean)).forEach(k => {
+        const rk = rs.filter(r => a(r) === k), ck = cs.filter(c => b(c) === k); if(!ck.length) return;
+        rs = rs.filter(r => rk.indexOf(r) < 0); cs = cs.filter(c => ck.indexOf(c) < 0);
+        if(one(ck)){ giveOne(rk, ck); spill.push(...ck); } else if(sure(rk, ck)) give(rk[0], ck); }); });
+      if(!rs.length) return spill.concat(cs);
+      if(cs.length && sure(rs, cs)){ give(rs[0], cs); return spill.concat(cs); }
+      return spill;
+    }
     G.forEach(({C, R}) => {
       if(!R.length) return;
       const ok = new Set();   /* 元 B-05 の ✓ */
-      C.slice().sort((a, b) => !a.time ? 1 : !b.time ? -1 : a.time < b.time ? -1 : 1).forEach(c => {
+      C = C.slice().sort((a, b) => !a.time ? 1 : !b.time ? -1 : a.time < b.time ? -1 : 1);
+      C.forEach(c => {
         let r = R.find(x => !ok.has(x) && recTime(x) === cpTime(c.time));
         if(!r){ const L = R.filter(x => !ok.has(x)); if(L.length === 1) r = L[0]; }
         if(r) ok.add(r); });
-      const put = (rs, cs) => {
-        if(!rs.every(r => ok.has(r))) return;
-        const one = new Set(cs.map(bkOf)).size === 1, need = rs.reduce((t, r) => t + recHon(r), 0);
-        if(rs.length > 1 ? !(one && cs.length >= need) : !(one || cs.length <= need)) return;
-        let i = 0;
-        rs.forEach(r => { const m = new Map();
-          cs.slice(i, i + recHon(r)).forEach(c => { const k = bkOf(c); if(!k) return; if(!m.has(k)) m.set(k, {guid:str(c.bkgGuid).toLowerCase(), bkg:firstLine(c.bkgNo), n:0}); m.get(k).n++; });
-          i += recHon(r); if(m.size && SIM.schedOk(r)) out.set(recId(r), Array.from(m.values())); });
-      };
       const T = new Map(), restC = [], used = new Set();
       C.forEach(c => { const t = cpTime(c.time); if(!T.has(t)) T.set(t, []); T.get(t).push(c); });
-      T.forEach((cs, t) => { const rs = R.filter(r => recTime(r) === t); if(!rs.length){ restC.push(...cs); return; } rs.forEach(r => used.add(r)); put(rs, cs); });
-      const restR = R.filter(r => !used.has(r)); if(restR.length === 1 && restC.length) put(restR, restC);
+      T.forEach((cs, t) => { const rs = R.filter(r => recTime(r) === t); if(!rs.length){ restC.push(...cs); return; } rs.forEach(r => used.add(r)); restC.push(...solve(rs, cs)); });
+      const restR = R.filter(r => !used.has(r)); if(restR.length === 1 && restC.length && ok.has(restR[0])) solve(restR, restC);
     });
     return out;
   }
@@ -327,7 +346,7 @@
   }
   function cellSection(ds, dayScheds){
     const M = SIM.match; if(!M) return '';
-    let h = '', all = 0, okN = 0;   /* v4.41: all = 対象の 予定・okN = COMPASS か 人が 連結して ⚠ も ない 予定 */
+    let h = '';
     (dayScheds || []).forEach(s => {
       const id = recId(s), st = stateOf(id), m = M.res.get(id);
       const badge = st === 'add' ? '<span class="sim-bd add">SIM新規</span>' : st === 'mod' ? '<span class="sim-bd mod">SIM変更</span>' : '';
@@ -336,24 +355,19 @@
       else if(m && m.slot) link = '<span class="sim-lk" title="B-06 と 連結 (' + esc(m.how) + ')">🔗 ' + slotInfo(m.slot) + (m.how === '選択' ? ' <span class="sim-cand" data-rec="' + esc(id) + '" title="選び直す">✎</span>' : '') + (m.cpNg ? ' <span style="color:#f59f00;font-weight:700" title="COMPASS: ' + esc(m.cpNg) + '">COMPASS と 違う ⚠</span>' : '') + '</span>';
       else if(m && m.cands) link = '<span class="sim-cand" data-rec="' + esc(id) + '">候補 ' + m.cands.length + '</span>';
       else link = M.slots.length || SIM.b6.ym === M.ym ? '<span class="sim-no">B-06 未連結</span>' : '';
-      if(SIM.schedOk(s)){ all++; if(linkedOk(m)) okN++; }
+      if(!badge && linkedOk(m)) return;   /* v4.42: 連結済 は 出さない — 見る ものだけ */
       if(!SIM.schedOk(s)) link = '';   /* 対象外の 港 — B-06 とは つながない */
       if(!badge && !link) return;
       h += '<div class="sim-ln' + (st ? ' ' + st : '') + '">' + badge + '<span class="sim-who">' + esc(s.truck) + ' ' + esc(str(s.time || 'フリー').slice(0, 5)) + ' ' + esc(s.hon) + '本</span> ' + link + '</div>';
     });
-    const lines = h; h = '';
     const f = SIM.F[M.ym + '.json'];
     if(f) Object.entries(f.doc.sched.del).forEach(([id, d]) => { const o = d.orig || {};
       if(str(o.leenai_scheddate).slice(0, 10) === ds) h += '<div class="sim-ln del"><span class="sim-bd del">SIM削除</span><s>' + esc(o.leenai_truck) + ' ' + esc(o.leenai_packer) + ' ' + esc(o.leenai_scheduletime) + ' ' + esc(o.leenai_hon) + '本</s></div>'; });
-    const un = M.unarr.filter(x => x.d === ds && (SIM.showPast || !SIM.isPast(x.cycut)));
-    un.forEach(x => {
+    M.unarr.filter(x => x.d === ds && (SIM.showPast || !SIM.isPast(x.cycut))).forEach(x => {
       h += '<div class="sim-unarr" data-slot="' + esc(x.key) + '" title="B-06 に あるが B-05 に 無い — クリックで SIM に 追加">未手配 ' + esc(x.short || x.packer) + ' ' + (x.n == null ? '?' : esc(M.left(x))) + '本' + (x.d2 ? ' (〜' + esc(fmtMD(x.d2)) + ')' : '') + '<br>' + slotInfo(x) + '</div>';
     });
-    if(SIM.unregChips) h += SIM.unregChips(ds);
-    if(all && okN === all && !un.length)   /* 全部 連結済 → 予定の 行だけ 畳む (SIM削除・未登録 は 出した まま)。開いた 状態は 覚えない */
-      return '<div class="sim-sec"><div class="sim-lbl sim-fold" title="クリック = 開く / 畳む">🧪 SIM · B-06 ' + okN + '/' + all + ' 連結済 <span>▸</span></div><div hidden>' + lines + '</div>' + h + '</div>';
-    h = lines + h;
-    return h ? '<div class="sim-sec"><div class="sim-lbl">🧪 SIM · B-06</div>' + h + '</div>' : '';
+    const chips = SIM.unregChips ? SIM.unregChips(ds) : '';
+    return h || chips ? '<div class="sim-sec">' + (h ? '<div class="sim-lbl">🧪 SIM · B-06</div>' : '') + h + chips + '</div>' : '';
   }
   /* COMPASS (B-06 の ブッキングが 分かる もの だけ) か 人の 連結 で、⚠ が ない */
   function linkedOk(m){
@@ -372,7 +386,8 @@
       const bk = cpBook({guid:str(c.bkgGuid).toLowerCase(), bkg:firstLine(c.bkgNo)}, M.slots); if(!bk) return t;
       const x = M.slots.filter(y => y.bookkey === bk).sort((a, b) => inR(ds, b) - inR(ds, a) || Math.abs(Date.parse(a.d) - Date.parse(ds)) - Math.abs(Date.parse(b.d) - Date.parse(ds)))[0];
       const tip = '本船: ' + (firstLine(x.vessel) || '—') + '\nCY Cut: ' + (fmtMD(x.cycut) || '—') + '\n搬入先: ' + (firstLine(x.delivery) || '—');
-      return t.slice(0, -6) + '<span class="sim-cpb" title="' + esc(tip) + '">🔗 ' + esc(firstLine(x.bkgRaw) || firstLine(c.bkgNo) || '(BKG 未定)') + '</span></div>'; });
+      const q = !M.cp.used.has(c);   /* どの 予定の 行か 決まらない */
+      return t.slice(0, -6) + '<span class="sim-cpb" title="' + esc(tip + (q ? '\n? = B-05 の どの 予定の 行か 決められません（同じ 日・ドレーに 似た 予定が 複数）' : '')) + '">🔗 ' + esc(firstLine(x.bkgRaw) || firstLine(c.bkgNo) || '(BKG 未定)') + (q ? ' <b>?</b>' : '') + '</span></div>'; });
   }
   const _bch = buildCellHTML;
   buildCellHTML = function(date, ds, slots, dayScheds, fulfillment, compassDay){
@@ -478,8 +493,6 @@
 
   /* クリック: 候補 / 未手配 (日付の セルの クリック より 先に 受ける) */
   document.addEventListener('click', ev => {
-    const fo = ev.target.closest && ev.target.closest('.sim-fold');
-    if(fo){ ev.stopPropagation(); ev.preventDefault(); closePick(); const b = fo.nextElementSibling; b.hidden = !b.hidden; fo.querySelector('span').textContent = b.hidden ? '▸' : '▾'; return; }
     const c = ev.target.closest && ev.target.closest('.sim-cand, .sim-unarr');
     if(!c) { if(!ev.target.closest || !ev.target.closest('.sim-pick')) closePick(); return; }
     ev.stopPropagation(); ev.preventDefault();
@@ -633,7 +646,7 @@
     + '.sim-ln{font-size:10px;line-height:1.35;color:var(--text2);margin:1px 0}.sim-ln.add{color:var(--text)}.sim-ln.del{opacity:.7}.sim-who{color:var(--text)}'
     + '.sim-bd{display:inline-block;font-size:9px;font-weight:700;padding:0 3px;border-radius:3px;margin-right:3px;background:var(--surface2);border:1px solid var(--border)}'
     + '.sim-bd.add{background:#e8590c;color:#fff;border-color:#e8590c}.sim-bd.mod{background:#f59f00;color:#000;border-color:#f59f00}.sim-bd.del{background:#868e96;color:#fff;border-color:#868e96}'
-    + '.sim-fold{cursor:pointer}.sim-fold:hover{text-decoration:underline}.sim-cpb{display:inline-block;font-size:9px;font-weight:400;color:#4dabf7;margin-left:4px;white-space:nowrap}[data-theme="light"] .sim-cpb{color:#1864ab}'
+    + '.sim-cpb{display:inline-block;font-size:9px;font-weight:400;color:#4dabf7;margin-left:4px;white-space:nowrap}[data-theme="light"] .sim-cpb{color:#1864ab}'
     + '.sim-lk{font-size:10px}.sim-cp{color:#4dabf7}[data-theme="light"] .sim-cp{color:#1864ab}.sim-no{font-size:9px;color:var(--text3)}'
     + '.sim-cand{cursor:pointer;font-size:10px;color:#e8590c;border:1px solid #e8590c;border-radius:3px;padding:0 3px;font-weight:700}.sim-cand:hover{background:#e8590c;color:#fff}'
     + '.sim-unarr{cursor:pointer;font-size:10px;line-height:1.35;border:1.5px dashed #e8590c;border-radius:5px;padding:2px 4px;margin:2px 0;color:var(--text2)}.sim-unarr:hover{background:rgba(232,89,12,.12)}'
